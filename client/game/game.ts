@@ -86,6 +86,10 @@ export class Game {
     return this.loaded;
   }
 
+  get currentMap(): LoadedMap | null {
+    return this.map;
+  }
+
   get currentRole(): Role {
     return this.role;
   }

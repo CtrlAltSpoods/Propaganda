@@ -36,7 +36,8 @@ export const LEAFLET_BLIND_MS = 3500;
 export const MEGAPHONE_RADIUS = 14;
 export const MEGAPHONE_COOLDOWN_MS = 35_000;
 
-export const LOADING_TIMEOUT_MS = 25_000;
+/** The round starts without players who are still loading after this. */
+export const LOADING_TIMEOUT_MS = 45_000;
 export const ROUND_END_MS = 9000;
 export const MATCH_END_MS = 15_000;
 

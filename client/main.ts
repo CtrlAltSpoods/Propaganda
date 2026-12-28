@@ -12,7 +12,7 @@ import { api } from './net/api.ts';
 import { ServerClock } from './net/clock.ts';
 import { createConnection } from './net/connection.ts';
 import { createRenderer } from './render/index.ts';
-import { createUi } from './ui/index.ts';
+import { createUi, usePropIcons } from './ui/index.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const root = document.querySelector<HTMLElement>('#ui')!;
@@ -163,13 +163,16 @@ const input = createInput({
   },
 });
 
+const loadMap = createMapLoader((id) => maps.find((m) => m.id === id)?.name ?? room?.mapName ?? 'Imported map');
+
 const game = new Game({
   renderer, audio, ui, input, clock, send,
   settings: () => settings,
   selfId: () => selfId,
   room: () => room,
-  loadMap: createMapLoader((id) => maps.find((m) => m.id === id)?.name ?? room?.mapName ?? 'Imported map'),
+  loadMap,
 });
+usePropIcons((id) => renderer.propIcon(game.currentMap, id));
 
 // ------------------------------------------------------------------ screens
 
@@ -248,6 +251,9 @@ function setRoom(next: RoomState | null): void {
       ui.set({ result });
     }
     ui.set({ room: next });
+    // Imported maps can be large: fetch them while everyone is still in the lobby.
+    const { mapId } = next.settings;
+    if (next.phase === 'lobby' && mapId !== had?.settings.mapId && !builtinMap(mapId)) loadMap(mapId).catch(() => {});
     if (had?.code !== next.code) history.replaceState(null, '', `${location.pathname}?room=${encodeURIComponent(next.code)}`);
   }
   updateScreen();

@@ -56,7 +56,7 @@ export interface GameRenderer {
   stats(): { fps: number; drawCalls: number; triangles: number };
 }
 
-// client/render/glb.ts: export function loadGlbVisual(url: string): Promise<GlbVisual>  (three GLTFLoader)
+// client/render/glb.ts: export function loadGlbVisual(url: string, renderer?: WebGLRenderer): Promise<GlbVisual>
 export interface GlbVisual {
   /** Everything visible that is not a prop or a marker. */
   scenery: import('three').Object3D;

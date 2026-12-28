@@ -275,7 +275,7 @@ describe('hostile and broken files', () => {
 describe('map store', () => {
   let dir: string;
   const log: Logger = { info: () => {}, warn: () => {}, error: () => {} };
-  beforeAll(async () => { dir = await mkdtemp(join(tmpdir(), 'propaganda-maps-')); });
+  beforeAll(async () => { dir = await mkdtemp(join(tmpdir(), 'propergander-maps-')); });
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
   it('saves, lists, reloads and deletes', async () => {

@@ -79,7 +79,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     const mapFile = /^\/api\/maps\/([^/]+)\/file\.glb$/.exec(url.pathname);
     if (mapFile && method === 'GET') {
       const file = maps.glbPath(mapId(mapFile[1]!));
-      if (file && await sendFile(req, res, file, 'no-cache')) return;
+      if (file && await sendFile(req, res, file, 'private, max-age=31536000, immutable')) return;
       throw new HttpError(404, 'That map does not exist.');
     }
 
