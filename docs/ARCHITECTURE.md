@@ -40,6 +40,7 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
 | `GET /api/auth/discord` | Starts Discord sign-in |
 | `GET /api/auth/discord/callback` | Finishes it, redirects to `/` (or `/?error=discord`) |
 | `POST /api/logout` | Ends the session |
+| `GET /api/health` | `{ ok: true }` with status 200 once the server can take players |
 | `GET /api/rooms` | `RoomSummary[]` |
 | `GET /api/maps` | `MapSummary[]` |
 | `POST /api/maps?name=...` | Raw GLB body, returns `{ summary, warnings }` |
@@ -47,3 +48,16 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
 | `DELETE /api/maps/:id` | Uploader only |
 
 Errors are `{ error: string }` with a message fit for players. A share link is `/?room=CODE`.
+
+## Settings and hosting
+
+It ships as one Docker container for Unraid ([UNRAID.md](UNRAID.md)). The server reads:
+
+- `PORT` (3000) and `DATA_DIR` (`./data`; `/data` in Docker). Write nothing outside `DATA_DIR`.
+- `PUBLIC_URL` (`http://localhost:PORT`): builds the Discord redirect; `https:` turns on Secure cookies. Empty means unset.
+- `TRUST_PROXY=1`: take the client address from `X-Forwarded-For`. Otherwise ignore that header.
+- `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`: both or neither; empty means unset.
+- `SESSION_SECRET`: if unset, create a random one and keep it in `DATA_DIR`, so restarts do not sign players out.
+
+On `SIGTERM` the server closes rooms and exits within five seconds. Runtime code may
+import only `dependencies`, not `devDependencies`.

@@ -1,0 +1,40 @@
+# Running on Unraid
+
+The container serves the game, the API and multiplayer on one port. Everything
+it must keep lives in `/data`: imported maps and the key that signs sessions.
+
+## Install
+
+Once the image has been published to `ghcr.io/ctrlaltspoods/propaganda`:
+
+1. In an Unraid terminal, add the template:
+
+       wget -P /boot/config/plugins/dockerMan/templates-user https://raw.githubusercontent.com/CtrlAltSpoods/Propaganda/main/unraid/propaganda.xml
+
+2. Open **Docker > Add Container** and pick **propaganda** under *User templates*.
+3. Check that the port is free, then **Apply**. The game is at `http://<unraid address>:3000`.
+
+To build on the server instead, with no published image, clone the repository
+there and run `docker compose up -d --build` (needs the Compose plugin).
+
+## Playing over the internet
+
+Put it behind your reverse proxy (such as Nginx Proxy Manager or SWAG) with
+HTTPS, and:
+
+- turn on **WebSocket support** for the proxy host, or nobody can join a room;
+- allow request bodies of at least 50 MB, or larger map imports fail;
+- set **Public address** to the HTTPS address, and **Behind a reverse proxy** to `1`.
+
+Discord sign-in also needs an application; see `DISCORD.md` when it lands.
+
+## Settings
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PUBLIC_URL` | `http://localhost:<port>` | Address players open. HTTPS here makes cookies HTTPS-only. |
+| `TRUST_PROXY` | off | `1` reads the player's address from the proxy's headers. |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | empty | Both set turns on Discord sign-in. |
+| `SESSION_SECRET` | created in `/data` | Signs session cookies. |
+| `PUID`, `PGID` | `99`, `100` | Owner of the data folder. |
+| `PORT`, `DATA_DIR` | `3000`, `/data` | Leave alone in Docker. |

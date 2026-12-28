@@ -10,4 +10,6 @@ Needs Node 22 or newer.
     npm test
     npm run typecheck
 
+To host it, see [running on Unraid](docs/UNRAID.md).
+
 See [how it is put together](docs/ARCHITECTURE.md) and [who builds what](docs/PARTS.md).

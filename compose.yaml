@@ -1,0 +1,19 @@
+# docker compose up -d --build
+# Settings come from a .env file next to this one. It is never committed.
+services:
+  propaganda:
+    build: .
+    image: propaganda:local
+    container_name: propaganda
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-3000}:3000"
+    volumes:
+      - ./data:/data
+    environment:
+      PUID: ${PUID:-99}
+      PGID: ${PGID:-100}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
