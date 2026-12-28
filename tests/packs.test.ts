@@ -133,6 +133,8 @@ describe('the client', () => {
   /** Answers like the server, in pieces, and keeps count. */
   const asked: string[] = [];
   let fail = 0;
+  /** Keeps a download from finishing, however fast the computer is. */
+  let stall = false;
   const server = async (input: string, init?: RequestInit): Promise<Response> => {
     asked.push(input);
     if (input === '/packs/index.json') return Response.json(index);
@@ -143,7 +145,8 @@ describe('the client', () => {
     return new Response(new ReadableStream({
       async start(c) {
         for (let i = 0; i < bytes.length; i += 65536) {
-          await new Promise((r) => setTimeout(r, 1));
+          await new Promise((r) => setImmediate(r));
+          while (stall && !init?.signal?.aborted) await new Promise((r) => setTimeout(r, 1));
           if (init?.signal?.aborted) return c.error(init.signal.reason);
           c.enqueue(new Uint8Array(bytes.subarray(i, i + 65536)));
         }
@@ -163,6 +166,7 @@ describe('the client', () => {
   beforeEach(() => {
     asked.length = 0;
     fail = 0;
+    stall = false;
     vi.stubGlobal('fetch', server);
     return () => vi.unstubAllGlobals();
   });
@@ -204,6 +208,7 @@ describe('the client', () => {
 
   it('stops when another map is chosen', async () => {
     const { loader, seen } = await begin();
+    stall = true;
     const map = loader.load('inn');
     await vi.waitFor(() => expect(count('/inn/')).toBe(1));
     loader.prefetch(BUILTIN_MAPS[0]!.id);
