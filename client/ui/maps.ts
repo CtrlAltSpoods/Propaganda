@@ -64,7 +64,7 @@ export function mapLibrary(ctx: Ctx, pickLabel: string, onPick: (map: MapSummary
 
   // ---- importing
   let file: File | null = null;
-  const input = h('input', { type: 'file', accept: '.glb,model/gltf-binary', class: 'unseen', onchange: () => { take(input.files?.[0]); input.value = ''; } });
+  const input = h('input', { type: 'file', accept: '.glb,.bsp,model/gltf-binary', class: 'unseen', onchange: () => { take(input.files?.[0]); input.value = ''; } });
   const problem = h('p', { class: 'error', role: 'alert' });
   const fileName = h('p', { class: 'facts' });
   const name = h('input', { type: 'text', maxlength: MAX_MAP_NAME, required: true, autocomplete: 'off' });
@@ -77,7 +77,7 @@ export function mapLibrary(ctx: Ctx, pickLabel: string, onPick: (map: MapSummary
   const working = h('div', {}, progress, bar);
   const drop = h('div', { class: 'import' },
     h('div', {}, h('h3', {}, 'Import your own map'),
-      h('p', {}, `Realistic, cartoon or anything between: an imported map keeps its own materials and lighting. Use a .glb file up to ${megabytes(MAX_GLB_BYTES)}.`),
+      h('p', {}, `Realistic, cartoon or anything between: an imported map keeps its own materials and lighting. Use a .glb file, or a Source engine .bsp map, up to ${megabytes(MAX_GLB_BYTES)}.`),
       h('p', { class: 'hint' }, 'Once it is in, you can tick which of its objects players disguise themselves as. Objects named PROP_ are ticked already. With none ticked, the game adds its own furniture.')),
     h('div', { class: 'import-side' }, button('Choose a file', () => input.click(), 'pick'), form, working, outcome, problem, input));
   const pickButton = drop.querySelector<HTMLButtonElement>('.pick')!;
