@@ -3,6 +3,11 @@
  * came from in `tools/realistic/sources.lock.json`. Nothing here is committed
  * except that record: the sources stay at their origin, pinned by checksum.
  *
+ * To add an asset, call the function for it in a bake script. The first run
+ * records it here and in docs/ASSETS.md; commit both. From then on only the
+ * recorded address and checksum are used, and a file that differs stops the
+ * bake. To accept a changed file, delete its entry from the record first.
+ *
  * Poly Haven: every asset is CC0. Its API asks for a User-Agent naming the tool.
  * Microsoft Rocketbox: MIT, fetched file by file from its GitHub repository at
  * a pinned commit.
@@ -11,10 +16,14 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ledger } from './ledger.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const CACHE = join(ROOT, '.asset-cache');
+/** Bake scripts write packs/<map id>/map.glb and map.lite.glb, or packs/people/<name>.glb and .lite.glb. */
+export const PACKS = join(ROOT, 'packs');
 const LOCK = join(ROOT, 'tools', 'realistic', 'sources.lock.json');
+const LEDGER = join(ROOT, 'docs', 'ASSETS.md');
 const AGENT = { 'User-Agent': 'prop-hunt-asset-fetcher/0.1' };
 
 /** The Rocketbox commit every file is taken from. */
@@ -36,15 +45,27 @@ export interface LockEntry {
   files: Record<string, LockFile>;
 }
 
-type Lock = Record<string, LockEntry>;
+export type Lock = Record<string, LockEntry>;
 
 function readLock(): Lock {
   return existsSync(LOCK) ? (JSON.parse(readFileSync(LOCK, 'utf8')) as Lock) : {};
 }
 
-function writeLock(lock: Lock): void {
-  const sorted = Object.fromEntries(Object.entries(lock).sort(([a], [b]) => a.localeCompare(b)));
-  writeFileSync(LOCK, `${JSON.stringify(sorted, null, 2)}\n`);
+const sorted = (lock: Lock): Lock => Object.fromEntries(Object.entries(lock).sort(([a], [b]) => a.localeCompare(b)));
+
+/** Writes the record and docs/ASSETS.md, which is made from it. */
+export function writeLock(lock: Lock): void {
+  writeFileSync(LOCK, `${JSON.stringify(sorted(lock), null, 2)}\n`);
+  writeFileSync(LEDGER, ledger(sorted(lock)));
+}
+
+/** Adds to the record. Reads it again first, because other downloads may have finished meanwhile. */
+function record(key: string, entry: LockEntry): void {
+  const lock = readLock();
+  const files = { ...lock[key]?.files, ...entry.files };
+  if (lock[key] && JSON.stringify(lock[key].files) === JSON.stringify(files)) return;
+  lock[key] = { ...entry, files };
+  writeLock(lock);
 }
 
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
@@ -62,16 +83,19 @@ async function get(url: string): Promise<Uint8Array> {
   }
 }
 
-/** Fetches one file unless the cache already holds the bytes the lock names. */
+/** Fetches one file unless the cache already holds it. A recorded file must have the recorded bytes. */
 async function file(path: string, url: string, known: LockFile | undefined): Promise<LockFile> {
+  if (known && known.url !== url) {
+    throw new Error(`${path} was recorded from ${known.url}, but would now come from ${url}. Delete its entry from sources.lock.json to accept that.`);
+  }
   if (existsSync(path)) {
     const bytes = readFileSync(path);
     const sum = sha256(bytes);
-    if (!known || (known.sha256 === sum && known.url === url)) return { url, sha256: sum, bytes: bytes.length };
+    if (!known || known.sha256 === sum) return { url, sha256: sum, bytes: bytes.length };
   }
   const bytes = await get(url);
   const sum = sha256(bytes);
-  if (known && known.url === url && known.sha256 !== sum) {
+  if (known && known.sha256 !== sum) {
     throw new Error(`${url} no longer matches its recorded checksum. Check the source before accepting the change.`);
   }
   mkdirSync(dirname(path), { recursive: true });
@@ -79,37 +103,44 @@ async function file(path: string, url: string, known: LockFile | undefined): Pro
   return { url, sha256: sum, bytes: bytes.length };
 }
 
+/** Brings a recorded asset into `dir` from the record alone. False when it is not recorded. */
+async function recorded(key: string, dir: string): Promise<LockEntry | null> {
+  const had = readLock()[key];
+  if (!had) return null;
+  for (const [name, f] of Object.entries(had.files)) await file(join(dir, name), f.url, f);
+  return had;
+}
+
 interface PhFile { url: string; include?: Record<string, { url: string }> }
 
-async function polyHavenInfo(id: string): Promise<{ authors: string[] }> {
+async function polyHavenAuthors(id: string): Promise<string[]> {
   const info = JSON.parse(new TextDecoder().decode(await get(`https://api.polyhaven.com/info/${id}`))) as { authors?: Record<string, string> };
-  return { authors: Object.keys(info.authors ?? {}) };
+  return Object.keys(info.authors ?? {});
 }
 
 async function polyHavenFiles(id: string): Promise<Record<string, Record<string, Record<string, PhFile>>>> {
   return JSON.parse(new TextDecoder().decode(await get(`https://api.polyhaven.com/files/${id}`)));
 }
 
+async function recordPolyHaven(key: string, id: string, kind: 'model' | 'texture' | 'hdri', dir: string, urls: Record<string, string>): Promise<void> {
+  const files: Record<string, LockFile> = {};
+  for (const [name, url] of Object.entries(urls)) files[name] = await file(join(dir, name), url, undefined);
+  record(key, {
+    id, kind, source: 'Poly Haven', licence: 'CC0-1.0', page: `https://polyhaven.com/a/${id}`, authors: await polyHavenAuthors(id), files,
+  });
+}
+
 /** A Poly Haven model as glTF with textures at `res`. Returns the path of the .gltf. */
 export async function model(id: string, res: '1k' | '2k' = '1k'): Promise<string> {
-  const lock = readLock();
   const key = `model/${id}@${res}`;
   const dir = join(CACHE, 'polyhaven', 'models', `${id}_${res}`);
-  const had = lock[key];
-  const main = had && Object.keys(had.files).find((f) => f.endsWith('.gltf'));
-  if (had && main && Object.keys(had.files).every((f) => existsSync(join(dir, f)))) return join(dir, main);
-  const files = await polyHavenFiles(id);
-  const gltf = files.gltf?.[res]?.gltf;
+  const had = await recorded(key, dir);
+  if (had) return join(dir, Object.keys(had.files).find((f) => f.endsWith('.gltf'))!);
+  const gltf = (await polyHavenFiles(id)).gltf?.[res]?.gltf;
   if (!gltf) throw new Error(`Poly Haven has no ${res} glTF for ${id}`);
   const name = gltf.url.split('/').pop()!;
-  const out: Record<string, LockFile> = {};
-  out[name] = await file(join(dir, name), gltf.url, had?.files[name]);
-  for (const [rel, f] of Object.entries(gltf.include ?? {})) out[rel] = await file(join(dir, rel), f.url, had?.files[rel]);
-  lock[key] = {
-    id, kind: 'model', source: 'Poly Haven', licence: 'CC0-1.0', page: `https://polyhaven.com/a/${id}`,
-    authors: (await polyHavenInfo(id)).authors, files: out,
-  };
-  writeLock(lock);
+  const included = Object.entries(gltf.include ?? {}).map(([rel, f]) => [rel, f.url]);
+  await recordPolyHaven(key, id, 'model', dir, { [name]: gltf.url, ...Object.fromEntries(included) });
   return join(dir, name);
 }
 
@@ -117,66 +148,46 @@ export interface TextureSet { color: string; normal: string; arm: string }
 
 /** A Poly Haven surface: colour, OpenGL normal map, and AO/roughness/metal packed in one. */
 export async function texture(id: string, res: '1k' | '2k' = '2k'): Promise<TextureSet> {
-  const lock = readLock();
   const key = `texture/${id}@${res}`;
   const dir = join(CACHE, 'polyhaven', 'textures', `${id}_${res}`);
-  const had = lock[key];
-  const files = had && Object.keys(had.files).every((f) => existsSync(join(dir, f))) ? null : await polyHavenFiles(id);
-  const out: Record<string, LockFile> = {};
-  const paths = {} as TextureSet;
-  for (const [slot, map] of [['color', 'Diffuse'], ['normal', 'nor_gl'], ['arm', 'arm']] as const) {
-    const name = `${slot}.jpg`;
-    if (files) {
+  if (!await recorded(key, dir)) {
+    const files = await polyHavenFiles(id);
+    const urls: Record<string, string> = {};
+    for (const [slot, map] of [['color', 'Diffuse'], ['normal', 'nor_gl'], ['arm', 'arm']] as const) {
       const f = files[map]?.[res]?.jpg;
       if (!f) throw new Error(`Poly Haven has no ${res} ${map} JPEG for ${id}`);
-      out[name] = await file(join(dir, name), f.url, had?.files[name]);
+      urls[`${slot}.jpg`] = f.url;
     }
-    paths[slot] = join(dir, name);
+    await recordPolyHaven(key, id, 'texture', dir, urls);
   }
-  if (files) {
-    lock[key] = {
-      id, kind: 'texture', source: 'Poly Haven', licence: 'CC0-1.0', page: `https://polyhaven.com/a/${id}`,
-      authors: (await polyHavenInfo(id)).authors, files: out,
-    };
-    writeLock(lock);
-  }
-  return paths;
+  return { color: join(dir, 'color.jpg'), normal: join(dir, 'normal.jpg'), arm: join(dir, 'arm.jpg') };
 }
 
 /** A Poly Haven panorama as Radiance .hdr. */
 export async function hdri(id: string, res: '1k' | '2k' = '1k'): Promise<string> {
-  const lock = readLock();
   const key = `hdri/${id}@${res}`;
-  const path = join(CACHE, 'polyhaven', 'hdris', `${id}_${res}.hdr`);
-  const had = lock[key];
-  if (had && existsSync(path)) return path;
-  const f = (await polyHavenFiles(id)).hdri?.[res]?.hdr;
-  if (!f) throw new Error(`Poly Haven has no ${res} HDR for ${id}`);
-  lock[key] = {
-    id, kind: 'hdri', source: 'Poly Haven', licence: 'CC0-1.0', page: `https://polyhaven.com/a/${id}`,
-    authors: (await polyHavenInfo(id)).authors, files: { [`${id}_${res}.hdr`]: await file(path, f.url, had?.files[`${id}_${res}.hdr`]) },
-  };
-  writeLock(lock);
-  return path;
+  const dir = join(CACHE, 'polyhaven', 'hdris');
+  const name = `${id}_${res}.hdr`;
+  if (!await recorded(key, dir)) {
+    const f = (await polyHavenFiles(id)).hdri?.[res]?.hdr;
+    if (!f) throw new Error(`Poly Haven has no ${res} HDR for ${id}`);
+    await recordPolyHaven(key, id, 'hdri', dir, { [name]: f.url });
+  }
+  return join(dir, name);
 }
 
 /** Files from the Rocketbox repository, by path inside it. Returns their local paths. */
 export async function rocketbox(id: string, kind: 'person' | 'animation', paths: string[]): Promise<string[]> {
-  const lock = readLock();
   const key = `${kind}/${id}`;
-  const had = lock[key];
-  const out: Record<string, LockFile> = {};
+  const known = readLock()[key]?.files ?? {};
+  const files: Record<string, LockFile> = {};
   const local: string[] = [];
   for (const p of paths) {
     const to = join(CACHE, 'rocketbox', p);
     const url = `https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/${ROCKETBOX_COMMIT}/${p.split('/').map(encodeURIComponent).join('/')}`;
-    out[p] = await file(to, url, had?.files[p]);
+    files[p] = await file(to, url, known[p]);
     local.push(to);
   }
-  lock[key] = {
-    id, kind, source: 'Microsoft Rocketbox', licence: 'MIT',
-    page: 'https://github.com/microsoft/Microsoft-Rocketbox', files: out,
-  };
-  writeLock(lock);
+  record(key, { id, kind, source: 'Microsoft Rocketbox', licence: 'MIT', page: 'https://github.com/microsoft/Microsoft-Rocketbox', files });
   return local;
 }
