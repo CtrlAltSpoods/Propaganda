@@ -1,10 +1,377 @@
-import type { GameRenderer } from '../contracts.ts';
+/**
+ * The renderer. Built-in maps are drawn as retro posters; imported maps that
+ * ask for the natural look keep their own materials and lighting.
+ */
+import * as THREE from 'three';
+import { INK } from '../../shared/palette.ts';
+import { activeProps } from '../../shared/maps/index.ts';
+import { getProp } from '../../shared/props/catalog.ts';
+import type { ActiveProp, LoadedMap, MapDef, MapLook, Vec3 } from '../../shared/types.ts';
+import type { Frame, GameRenderer, GlbVisual, Quality } from '../contracts.ts';
+import { Cast } from './characters.ts';
+import { Effects } from './effects.ts';
+import { loadGlbVisual } from './glb.ts';
+import { Icons } from './icons.ts';
+import { createMaterials, createPost, createSky, styleFor, type Materials, type Style } from './look.ts';
+import { ViewModel } from './viewmodel.ts';
+import { World } from './world.ts';
 
-/** Placeholder renderer that draws nothing. */
-export function createRenderer(_canvas: HTMLCanvasElement): GameRenderer {
+export { drawPoster, posterDataUrl, POSTER_FONT } from './posters.ts';
+
+interface QualitySpec {
+  pixelRatio: number;
+  samples: number;
+  shadow: number;
+  lamps: number;
+  /** Share of the full draw distance. */
+  reach: number;
+  anisotropy: number;
+}
+
+const QUALITY: Record<Quality, QualitySpec> = {
+  low: { pixelRatio: 0.8, samples: 0, shadow: 0, lamps: 4, reach: 0.6, anisotropy: 1 },
+  medium: { pixelRatio: 1.25, samples: 0, shadow: 2048, lamps: 8, reach: 1, anisotropy: 4 },
+  high: { pixelRatio: 2, samples: 4, shadow: 4096, lamps: 12, reach: 1, anisotropy: 8 },
+};
+
+interface Stage {
+  map: LoadedMap;
+  style: Style;
+  mats: Materials;
+  world: World;
+  cast: Cast;
+  effects: Effects;
+  glb: GlbVisual | null;
+  env: THREE.WebGLRenderTarget | null;
+}
+
+/** A small display stand, shown behind the menus before any map is chosen. */
+function idleMap(): MapDef {
+  const ring = ['armchair', 'floor_lamp', 'crate', 'potted_plant', 'radio', 'chair', 'globe', 'barrel', 'bust', 'mailbox'];
   return {
-    loadMap: async () => {}, showcase: async () => {}, render: () => {}, renderIdle: () => {},
-    event: () => {}, setQuality: () => {}, resize: () => {}, propIcon: () => '',
-    stats: () => ({ fps: 0, drawCalls: 0, triangles: 0 }),
+    id: '_idle', name: 'Showroom', tagline: '', description: '',
+    look: {
+      skyTop: INK.teal, skyHorizon: INK.cream, fog: INK.cream, fogNear: 25, fogFar: 90,
+      sunColor: '#fff0cf', sunIntensity: 2.2, sunDir: [0.5, 0.9, 0.4],
+      ambientSky: INK.sky, ambientGround: INK.brown, ambientIntensity: 0.9,
+    },
+    bounds: { min: [-9, -1, -9], max: [9, 5, 9] },
+    killY: -5,
+    pieces: [
+      { shape: 'cylinder', size: [60, 1, 60], pos: [0, -0.5, 0], color: INK.tan, seg: 24 },
+      { shape: 'cylinder', size: [15, 0.3, 15], pos: [0, 0.15, 0], color: INK.red, seg: 24 },
+      { shape: 'cylinder', size: [14, 0.3, 14], pos: [0, 0.2, 0], color: INK.cream, seg: 24 },
+      { shape: 'cylinder', size: [3.2, 0.7, 3.2], pos: [0, 0.65, 0], color: INK.navy, seg: 12 },
+      { shape: 'cylinder', size: [3.5, 0.15, 3.5], pos: [0, 1.05, 0], color: INK.mustard, seg: 12 },
+      ...[0, 1, 2].map((i) => {
+        const a = (i / 3) * Math.PI * 2 + 0.5;
+        return { shape: 'box' as const, size: [2.4, 3.4, 0.2] as Vec3, pos: [Math.sin(a) * 8.2, 1.9, Math.cos(a) * 8.2] as Vec3, rot: [0, a, 0] as Vec3, color: INK.charcoal };
+      }),
+    ],
+    props: [
+      { prop: 'sofa', pos: [0, 1.125, 0], yaw: 0.4 },
+      ...ring.map((prop, i) => {
+        const a = (i / ring.length) * Math.PI * 2;
+        return { prop, pos: [Math.sin(a) * 4.6, 0.35, Math.cos(a) * 4.6] as Vec3, yaw: a };
+      }),
+    ],
+    posters: [0, 1, 2].map((i) => {
+      const a = (i / 3) * Math.PI * 2 + 0.5;
+      return { pos: [Math.sin(a) * 8.08, 2, Math.cos(a) * 8.08] as Vec3, yaw: a + Math.PI, width: 1.9, height: 2.8, art: i * 4 };
+    }),
+    lamps: [],
+    spawns: { props: [{ pos: [0, 0.35, 3], yaw: 0 }], hunters: [{ pos: [0, 0.35, -3], yaw: 0 }] },
+  };
+}
+
+function disposeGlb(glb: GlbVisual): void {
+  const seen = new Set<THREE.Material>();
+  const drop = (o: THREE.Object3D) => o.traverse((c) => {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.geometry.dispose();
+    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+      if (seen.has(mat)) continue;
+      seen.add(mat);
+      for (const v of Object.values(mat)) if ((v as THREE.Texture | null)?.isTexture) (v as THREE.Texture).dispose();
+      mat.dispose();
+    }
+  });
+  drop(glb.scenery);
+  glb.props.forEach(drop);
+}
+
+export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  gl.autoClear = false;
+  gl.info.autoReset = false;
+  gl.shadowMap.enabled = true;
+  gl.shadowMap.type = THREE.PCFShadowMap;
+
+  const scene = new THREE.Scene();
+  const overlay = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 300);
+  camera.rotation.order = 'YXZ';
+  const sky = createSky();
+  const hemi = new THREE.HemisphereLight('#ffffff', '#806040', 1);
+  const sun = new THREE.DirectionalLight('#ffffff', 2);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.035;
+  const fog = new THREE.Fog(INK.cream, 30, 120);
+  scene.fog = fog;
+  scene.add(sky.mesh, hemi, sun, sun.target);
+
+  const post = createPost();
+  const view = new ViewModel();
+  const icons = new Icons();
+  const iconMats = createMaterials('poster');
+  const pmrem = new THREE.PMREMGenerator(gl);
+
+  let quality: Quality = 'medium';
+  let stage: Stage | null = null;
+  let loadId = 0;
+  let showcasing = false;
+  let idleStarted = false;
+  let time = 0;
+  let orbit = 0;
+  let fps = 60;
+  let width = 0, height = 0, ratio = 0;
+  let drawCalls = 0, triangles = 0;
+  let firstPerson = false;
+
+  function fit(force = false): void {
+    const q = QUALITY[quality];
+    const w = Math.max(1, canvas.clientWidth || canvas.width);
+    const h = Math.max(1, canvas.clientHeight || canvas.height);
+    const dpr = window.devicePixelRatio || 1;
+    const r = quality === 'low' ? Math.min(dpr, 1) * q.pixelRatio : Math.min(dpr, q.pixelRatio);
+    if (!force && w === width && h === height && r === ratio) return;
+    width = w; height = h; ratio = r;
+    gl.setPixelRatio(r);
+    gl.setSize(w, h, false);
+    post.setSize(Math.max(1, Math.floor(w * r)), Math.max(1, Math.floor(h * r)), q.samples);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+
+  function applyLook(look: MapLook, def: MapDef, style: Style, env: THREE.Texture | null): void {
+    const q = QUALITY[quality];
+    const natural = style === 'natural';
+    sky.set(look, style);
+    fog.color.set(look.fog);
+    fog.near = look.fogNear;
+    fog.far = look.fogFar;
+    hemi.color.set(look.ambientSky);
+    hemi.groundColor.set(look.ambientGround);
+    // Natural maps take most of their ambient light from the sky image instead.
+    hemi.intensity = natural && env ? look.ambientIntensity * 0.25 : look.ambientIntensity;
+    scene.environment = natural ? env : null;
+    scene.environmentIntensity = look.ambientIntensity;
+    sun.color.set(look.sunColor);
+    sun.intensity = look.sunIntensity;
+
+    const min = new THREE.Vector3(...def.bounds.min), max = new THREE.Vector3(...def.bounds.max);
+    const centre = min.clone().add(max).multiplyScalar(0.5);
+    const radius = Math.min(90, min.distanceTo(max) / 2);
+    const dir = new THREE.Vector3(...look.sunDir).normalize();
+    sun.position.copy(centre).addScaledVector(dir, radius * 1.6);
+    sun.target.position.copy(centre);
+    const cam = sun.shadow.camera;
+    cam.left = cam.bottom = -radius;
+    cam.right = cam.top = radius;
+    cam.near = 0.5;
+    cam.far = radius * 3.4;
+    cam.updateProjectionMatrix();
+    sun.castShadow = q.shadow > 0;
+    if (q.shadow && sun.shadow.mapSize.x !== q.shadow) {
+      sun.shadow.mapSize.set(q.shadow, q.shadow);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+
+    camera.far = Math.max(120, Math.max(look.fogFar * 1.15, natural ? radius * 4 : 0) * q.reach);
+    camera.updateProjectionMatrix();
+    post.setStyle(style, { ink: 1, halftone: quality === 'low' ? 0.6 : 1, grain: 1 }, look.exposure ?? 1);
+    view.setLook(stage?.mats ?? iconMats, look.ambientSky, look.ambientGround, look.ambientIntensity, look.sunColor, look.sunIntensity, natural ? env : null);
+    stage?.world.setLampBudget(q.lamps);
+    stage?.glb?.scenery.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+        const tex = (mat as THREE.MeshStandardMaterial).map;
+        if (tex && tex.anisotropy !== q.anisotropy) {
+          tex.anisotropy = q.anisotropy;
+          tex.needsUpdate = true;
+        }
+      }
+    });
+  }
+
+  function dropStage(): void {
+    if (!stage) return;
+    scene.remove(stage.world.group, stage.cast.group, stage.effects.group);
+    overlay.remove(stage.cast.tags);
+    stage.effects.dispose();
+    stage.cast.dispose();
+    stage.world.dispose();
+    stage.mats.dispose();
+    stage.env?.dispose();
+    if (stage.glb) disposeGlb(stage.glb);
+    stage = null;
+  }
+
+  async function loadMap(map: LoadedMap, active: ActiveProp[]): Promise<void> {
+    const id = ++loadId;
+    let glb: GlbVisual | null = null;
+    if (map.def.glbUrl) {
+      try {
+        // The importer reuses this WebGL context to decode compressed textures.
+        const load = loadGlbVisual as (url: string, renderer?: THREE.WebGLRenderer) => Promise<GlbVisual>;
+        glb = await load(map.def.glbUrl, gl);
+      } catch (err) {
+        console.warn('Map visuals failed to load; showing collision shapes instead.', err);
+      }
+    }
+    if (id !== loadId) {
+      if (glb) disposeGlb(glb);
+      return;
+    }
+    dropStage();
+    const style = styleFor(map.def);
+    const mats = createMaterials(style);
+    const world = new World(map, active, glb, mats);
+    const cast = new Cast(world, mats);
+    const effects = new Effects(world, cast, mats);
+    let env: THREE.WebGLRenderTarget | null = null;
+    if (style === 'natural') {
+      // The sky itself is the ambient light for physically based materials.
+      sky.set(map.def.look, style);
+      const skyScene = new THREE.Scene();
+      const dome = sky.mesh.clone();
+      dome.position.set(0, 0, 0);
+      dome.scale.setScalar(50);
+      skyScene.add(dome);
+      env = pmrem.fromScene(skyScene, 0.02, 1, 100);
+    }
+    stage = { map, style, mats, world, cast, effects, glb, env };
+    scene.add(world.group, cast.group, effects.group);
+    overlay.add(cast.tags);
+    fit(true);
+    applyLook(map.def.look, map.def, style, env?.texture ?? null);
+    // Compile now, so the first visible frame does not hitch.
+    gl.compile(scene, camera);
+    showcasing = false;
+  }
+
+  function draw(dt: number, frame: Frame | null): void {
+    fit();
+    time += dt;
+    if (dt > 0) fps += (1 / dt - fps) * Math.min(1, dt * 4);
+    firstPerson = !!frame?.viewModel;
+    camera.updateMatrixWorld();
+    sky.mesh.position.copy(camera.position);
+    sky.mesh.scale.setScalar(camera.far * 0.9);
+    if (stage) {
+      stage.world.highlight(frame ? frame.highlightProp : -1);
+      stage.world.update(dt, camera.position, time);
+      stage.cast.update(frame?.players ?? [], frame?.decoys ?? [], dt, camera);
+      stage.effects.update(dt);
+    }
+    gl.info.reset();
+    gl.setRenderTarget(post.target);
+    gl.setClearColor(fog.color, 1);
+    gl.clear();
+    gl.render(scene, camera);
+    if (frame?.viewModel) {
+      const self = frame.players.find((p) => p.isSelf);
+      view.update(dt, camera.aspect, frame.camera.yaw, frame.camera.pitch, !!self?.moving && self.grounded);
+      // The gun keeps the front sliver of the depth range, so it never pokes into walls.
+      const ctx = gl.getContext();
+      ctx.depthRange(0, 0.04);
+      gl.render(view.scene, view.camera);
+      ctx.depthRange(0, 1);
+    }
+    post.draw(gl, camera, fog);
+    if (stage && stage.cast.tags.children.length) gl.render(overlay, camera);
+    drawCalls = gl.info.render.calls;
+    triangles = gl.info.render.triangles;
+  }
+
+  return {
+    loadMap,
+
+    async showcase(map) {
+      await loadMap(map, activeProps(map.def, 7));
+      showcasing = true;
+    },
+
+    render(frame) {
+      showcasing = false;
+      const c = frame.camera;
+      camera.position.set(...c.pos);
+      camera.rotation.set(c.pitch, c.yaw, 0);
+      if (camera.fov !== c.fov) {
+        camera.fov = c.fov;
+        camera.updateProjectionMatrix();
+      }
+      draw(frame.dt, frame);
+    },
+
+    renderIdle(dt) {
+      if (!stage && !idleStarted) {
+        idleStarted = true;
+        const def = idleMap();
+        void loadMap({ def }, activeProps(def, 1)).then(() => { showcasing = true; });
+      }
+      if (stage) {
+        const { min, max } = stage.map.def.bounds;
+        const span = Math.max(max[0] - min[0], max[2] - min[2]);
+        orbit += dt * (showcasing ? 0.07 : 0.03);
+        const r = span * 0.3, cx = (min[0] + max[0]) / 2, cz = (min[2] + max[2]) / 2;
+        const floor = Math.max(min[1], 0);
+        camera.position.set(cx + Math.sin(orbit) * r, floor + Math.min(9, 2.4 + span * 0.07) + Math.sin(orbit * 0.7) * 0.8, cz + Math.cos(orbit) * r);
+        camera.lookAt(cx, floor + 1.4, cz);
+        if (camera.fov !== 55) {
+          camera.fov = 55;
+          camera.updateProjectionMatrix();
+        }
+      }
+      draw(dt, null);
+    },
+
+    event(event, selfId) {
+      if (!stage) return;
+      const own = event.e === 'shot' && event.by === selfId && firstPerson;
+      if (own) view.kick();
+      stage.effects.event(event, selfId, own ? view.muzzle(camera) : null);
+    },
+
+    setQuality(q) {
+      if (q === quality) return;
+      quality = q;
+      fit(true);
+      if (stage) applyLook(stage.map.def.look, stage.map.def, stage.style, stage.env?.texture ?? null);
+    },
+
+    resize: () => fit(true),
+
+    propIcon(map, propId) {
+      const key = `${map?.def.id ?? ''}:${propId}`;
+      const had = icons.get(key);
+      if (had) return had;
+      const def = getProp(map, propId);
+      if (!def) return '';
+      // A prop from an imported file can only be drawn while that map is loaded.
+      const live = stage && map && stage.map.def.id === map.def.id ? stage : null;
+      if (def.glbNode && !live) return '';
+      const temp = live ? null : new World({ def: { ...idleMap(), pieces: [], props: [], posters: [] } }, [], null, iconMats);
+      const object = (live?.world ?? temp!).propObject(propId);
+      if (!object) return '';
+      const url = icons.draw(gl, key, object, def.size, live?.env?.texture ?? null);
+      temp?.dispose();
+      return url;
+    },
+
+    stats: () => ({ fps: Math.round(fps), drawCalls, triangles }),
   };
 }

@@ -1,0 +1,116 @@
+/**
+ * A test stage for the renderer alone: open /render/preview.html on the dev
+ * server. Not part of the game; nothing imports it.
+ *
+ *   ?map=<built-in id>   which map (default: the first)
+ *   ?style=natural       force the natural look
+ *   ?q=low|medium|high   quality
+ *   ?fp=1                first person with the stamp gun
+ *   ?idle=1              the showcase flight
+ *   ?t=<seconds>         freeze the clock, for repeatable pictures
+ */
+import { EYE_HEIGHT } from '../../shared/constants.ts';
+import { activeProps, BUILTIN_MAPS, builtinMap } from '../../shared/maps/index.ts';
+import type { GameEvent } from '../../shared/protocol.ts';
+import type { MapDef, Vec3 } from '../../shared/types.ts';
+import type { Quality, RenderPlayer } from '../contracts.ts';
+import { createRenderer, posterDataUrl } from './index.ts';
+
+const q = new URLSearchParams(location.search);
+const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
+const panel = document.querySelector<HTMLElement>('#panel')!;
+const renderer = createRenderer(canvas);
+renderer.setQuality((q.get('q') as Quality | null) ?? 'medium');
+
+let def: MapDef = builtinMap(q.get('map') ?? '') ?? BUILTIN_MAPS[0]!;
+if (q.get('style') === 'natural') def = { ...def, look: { ...def.look, style: 'natural' } };
+const map = { def };
+const active = activeProps(def, 42);
+const idle = q.get('idle') === '1';
+const firstPerson = q.get('fp') === '1';
+const frozen = q.has('t') ? Number(q.get('t')) : null;
+
+const hunterSpawn = def.spawns.hunters[0]!;
+const propSpawn = def.spawns.props[0]!;
+const mid: Vec3 = [(hunterSpawn.pos[0] + propSpawn.pos[0]) / 2, propSpawn.pos[1], (hunterSpawn.pos[2] + propSpawn.pos[2]) / 2];
+const sample = active[0];
+
+function players(t: number): RenderPlayer[] {
+  const walk = (i: number, r: number): Vec3 => [mid[0] + Math.sin(t * 0.8 + i * 2) * r, mid[1], mid[2] + Math.cos(t * 0.8 + i * 2) * r];
+  const yawOf = (i: number) => t * 0.8 + i * 2 + Math.PI / 2 + Math.PI;
+  const base = { pitch: Math.sin(t) * 0.3, moving: true, grounded: true, isSelf: false, showName: false };
+  return [
+    { ...base, id: 'h1', name: 'Inspector Plum', pos: walk(0, 2.5), yaw: yawOf(0), role: 'hunter', prop: null, showName: true },
+    { ...base, id: 'h2', name: 'Inspector Sprout', pos: [mid[0] + 3, mid[1], mid[2]], yaw: t * 0.5, role: 'hunter', prop: null, moving: false },
+    { ...base, id: 'p1', name: 'Citizen Mop', pos: walk(1, 3.5), yaw: yawOf(1), role: 'prop', prop: null, showName: true },
+    { ...base, id: 'p2', name: 'Citizen Bun', pos: [mid[0] - 3, mid[1] + Math.abs(Math.sin(t * 3)) * 0.8, mid[2] + 1], yaw: 1, role: 'prop', prop: null, grounded: Math.abs(Math.sin(t * 3)) < 0.15, moving: false },
+    { ...base, id: 'p3', name: 'A chair', pos: walk(2, 4.5), yaw: yawOf(2), role: 'prop', prop: sample?.prop ?? 'chair' },
+    ...(firstPerson ? [{ ...base, id: 'me', name: 'Me', pos: [mid[0], mid[1], mid[2] + 6] as Vec3, yaw: 0, role: 'hunter' as const, prop: null, isSelf: true }] : []),
+  ];
+}
+
+function fire(n: number): void {
+  const at: Vec3 = [mid[0] + 1.5, mid[1], mid[2] - 1];
+  const eye: Vec3 = [mid[0], mid[1] + EYE_HEIGHT, mid[2] + 6];
+  const target: Vec3 = sample ? [sample.pos[0], sample.pos[1] + 0.4, sample.pos[2]] : [mid[0], mid[1], mid[2] - 8];
+  const events: GameEvent[] = [
+    { e: 'shot', by: 'me', from: eye, to: target, hit: 'prop' },
+    { e: 'shot', by: 'me', from: eye, to: [mid[0] - 2, mid[1], mid[2]], hit: 'world' },
+    { e: 'caught', victim: 'p3', by: 'h1', pos: at, prop: sample?.prop ?? null },
+    { e: 'taunt', by: 'p1', id: 0, pos: at, forced: false },
+    { e: 'leaflets', by: 'p1', pos: at },
+    { e: 'megaphone', by: 'h1', pos: at },
+    { e: 'decoyBroken', id: 1, pos: at },
+    { e: 'hunterDown', victim: 'h2', pos: at },
+    { e: 'disguise', by: 'p1', pos: at },
+    { e: 'damage', victim: 'h1', amount: 20 },
+  ];
+  renderer.event(events[n % events.length]!, 'me');
+}
+
+async function start(): Promise<void> {
+  if (idle) await renderer.showcase(map);
+  else await renderer.loadMap(map, active);
+
+  const kinds = [...new Set(active.map((p) => p.prop))].slice(0, 14);
+  panel.innerHTML = kinds.map((id) => `<img src="${renderer.propIcon(map, id)}" title="${id}">`).join('')
+    + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `<img class="poster" src="${posterDataUrl(i, 160, 240)}">`).join('');
+
+  let last = performance.now();
+  let t = frozen ?? 0;
+  let shot = 0, nextShot = 1;
+  if (frozen !== null) {
+    // Run the clock up to the chosen moment, so effects are mid-flight.
+    for (let i = 0; i < 6; i++) fire(i);
+  }
+  const loop = (now: number) => {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (frozen === null) t += dt;
+    if (frozen === null && t > nextShot) {
+      fire(shot++);
+      nextShot = t + 1.2;
+    }
+    if (idle) {
+      renderer.renderIdle(dt);
+    } else {
+      const orbit = frozen ?? t * 0.15;
+      renderer.render({
+        dt: frozen === null ? dt : 1 / 60,
+        camera: firstPerson
+          ? { pos: [mid[0], mid[1] + EYE_HEIGHT, mid[2] + 6], yaw: Math.sin(t * 0.4) * 0.3, pitch: -0.1, fov: 80 }
+          : { pos: [mid[0] + Math.sin(orbit) * 9, mid[1] + 3.2, mid[2] + Math.cos(orbit) * 9], yaw: orbit, pitch: -0.25, fov: 70 },
+        players: players(t),
+        decoys: [{ id: 1, prop: sample?.prop ?? 'crate', pos: [mid[0] + 1, mid[1], mid[2] + 2], yaw: 0.5 }],
+        highlightProp: sample?.index ?? -1,
+        viewModel: firstPerson,
+      });
+    }
+    const s = renderer.stats();
+    document.title = `${s.fps} fps, ${s.drawCalls} calls, ${s.triangles} tris`;
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+void start();

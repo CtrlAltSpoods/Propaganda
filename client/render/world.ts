@@ -1,0 +1,405 @@
+/** Builds the visible map: static pieces, props, posters and lamps. */
+import * as THREE from 'three';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { partGeometry } from '../../shared/geometry.ts';
+import { INK } from '../../shared/palette.ts';
+import { getProp } from '../../shared/props/catalog.ts';
+import * as propParts from '../../shared/props/parts.ts';
+import type { ActiveProp, Lamp, LoadedMap, Part, PropDef, Vec3 } from '../../shared/types.ts';
+import type { GlbVisual } from '../contracts.ts';
+import { SURF, toonGradient, type Materials } from './look.ts';
+import { posterTexture } from './posters.ts';
+
+const color = new THREE.Color();
+
+/**
+ * Merges parts into one geometry with vertex colours and surface kinds.
+ * `glass` picks the see-through parts or everything else.
+ */
+export function mergeParts(parts: readonly Part[], glass: boolean, smooth = false): THREE.BufferGeometry | null {
+  const picked = parts.filter((p) => (p.surface === 'glass') === glass);
+  if (!picked.length) return null;
+  const geos = picked.map((p) => {
+    const g = partGeometry(p);
+    if (!smooth || p.shape === 'box' || p.shape === 'wedge') return g;
+    // Round shapes lose their facets; caps and rims stay crisp.
+    const round = toCreasedNormals(g, 0.9);
+    if (round !== g) g.dispose();
+    return round;
+  });
+  const total = geos.reduce((n, g) => n + g.getAttribute('position').count, 0);
+  const position = new Float32Array(total * 3);
+  const normal = new Float32Array(total * 3);
+  const colors = new Float32Array(total * 3);
+  const surf = new Float32Array(total);
+  const pbr = new Float32Array(total * 2);
+  let at = 0;
+  geos.forEach((g, i) => {
+    const part = picked[i]!;
+    const count = g.getAttribute('position').count;
+    position.set(g.getAttribute('position').array, at * 3);
+    normal.set(g.getAttribute('normal').array, at * 3);
+    color.set(part.color);
+    for (let v = 0; v < count; v++) {
+      colors[(at + v) * 3] = color.r;
+      colors[(at + v) * 3 + 1] = color.g;
+      colors[(at + v) * 3 + 2] = color.b;
+    }
+    surf.fill(SURF[part.surface ?? 'matte'], at, at + count);
+    const fine = part as Part & { roughness?: number; metalness?: number };
+    const rough = fine.roughness ?? (part.surface === 'metal' ? 0.38 : part.surface === 'glass' ? 0.08 : 0.82);
+    const metal = fine.metalness ?? (part.surface === 'metal' ? 0.85 : 0);
+    for (let v = at; v < at + count; v++) {
+      pbr[v * 2] = Math.max(0.04, rough);
+      pbr[v * 2 + 1] = metal;
+    }
+    at += count;
+    g.dispose();
+  });
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  out.setAttribute('aSurf', new THREE.BufferAttribute(surf, 1));
+  out.setAttribute('aPbr', new THREE.BufferAttribute(pbr, 2));
+  return out;
+}
+
+/**
+ * Catalogue props have a second, more believable set of shapes for natural
+ * maps. Read through the namespace so this builds before that part lands.
+ */
+const naturalPropParts = (propParts as { naturalPropParts?: (id: string) => Part[] | null }).naturalPropParts;
+
+interface PropModel {
+  def: PropDef;
+  opaque: THREE.BufferGeometry | null;
+  glass: THREE.BufferGeometry | null;
+  /** Imported visual, cloned for each use. */
+  glb: THREE.Object3D | null;
+}
+
+export interface WorldHit {
+  point: THREE.Vector3;
+  normal: THREE.Vector3;
+}
+
+let haloTexture: THREE.Texture | null = null;
+function halo(): THREE.Texture {
+  if (!haloTexture) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.25, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    haloTexture = new THREE.CanvasTexture(c);
+    haloTexture.colorSpace = THREE.SRGBColorSpace;
+  }
+  return haloTexture;
+}
+
+export class World {
+  readonly group = new THREE.Group();
+  readonly map: LoadedMap;
+  private readonly mats: Materials;
+  private readonly models = new Map<string, PropModel>();
+  private readonly owned: { dispose(): void }[] = [];
+  private readonly solid: THREE.Object3D[] = [];
+  private readonly placed = new Map<number, ActiveProp>();
+  private readonly lamps: Lamp[];
+  private readonly lights: THREE.PointLight[] = [];
+  private lampTimer = 0;
+  private readonly marker = new THREE.Group();
+  private readonly markerMat = new THREE.MeshBasicMaterial({ color: INK.mustard, side: THREE.BackSide, fog: false });
+  private marked = -1;
+  private readonly ray = new THREE.Raycaster();
+
+  constructor(map: LoadedMap, active: readonly ActiveProp[], glb: GlbVisual | null, mats: Materials) {
+    this.map = map;
+    this.mats = mats;
+    this.lamps = map.def.lamps;
+    this.owned.push(this.markerMat);
+    this.buildPieces();
+    if (glb) this.addScenery(glb.scenery);
+    else if (map.triangles && !map.def.pieces.length) this.addTriangles(map.triangles);
+    for (const def of map.def.customProps ?? []) {
+      if (def.glbNode) this.models.set(def.id, { def, opaque: null, glass: null, glb: glb?.props.get(def.glbNode) ?? null });
+    }
+    this.buildProps(active);
+    this.buildPosters();
+    this.buildLampGlow();
+    this.marker.visible = false;
+    this.group.add(this.marker);
+  }
+
+  private mesh(geo: THREE.BufferGeometry, mat: THREE.Material, shadow: boolean): THREE.Mesh {
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = shadow;
+    m.receiveShadow = true;
+    this.owned.push(geo);
+    this.group.add(m);
+    return m;
+  }
+
+  private buildPieces(): void {
+    const pieces = this.map.def.pieces;
+    const sets: [typeof pieces, boolean][] = [
+      [pieces.filter((p) => p.shadow !== false), true],
+      [pieces.filter((p) => p.shadow === false), false],
+    ];
+    for (const [set, shadow] of sets) {
+      const opaque = mergeParts(set, false, this.mats.style === 'natural');
+      if (opaque) this.solid.push(this.mesh(opaque, this.mats.opaque, shadow));
+      const glass = mergeParts(set, true, this.mats.style === 'natural');
+      if (glass) this.solid.push(this.mesh(glass, this.mats.glass, false));
+    }
+  }
+
+  private addScenery(scenery: THREE.Object3D): void {
+    const poster = this.mats.style === 'poster';
+    scenery.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.castShadow = m.receiveShadow = true;
+      if (!poster) return;
+      // A map that asks for the poster look gets its materials flattened to ink.
+      const flat = (src: THREE.Material): THREE.Material => {
+        const s = src as THREE.MeshStandardMaterial;
+        const t = new THREE.MeshToonMaterial({
+          color: s.color ?? new THREE.Color(INK.paper), map: s.map ?? null, gradientMap: toonGradient(),
+          vertexColors: s.vertexColors, transparent: s.transparent, opacity: s.opacity,
+          alphaTest: s.alphaTest, side: s.side,
+        });
+        this.owned.push(t);
+        return t;
+      };
+      m.material = Array.isArray(m.material) ? m.material.map(flat) : flat(m.material);
+    });
+    this.group.add(scenery);
+    this.solid.push(scenery);
+  }
+
+  /** Last resort for an imported map whose file would not load: show what is collided with. */
+  private addTriangles(tris: Float32Array): void {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(tris, 3));
+    geo.computeVertexNormals();
+    const cols = new Float32Array(tris.length);
+    color.set(INK.paper);
+    for (let i = 0; i < cols.length; i += 3) color.toArray(cols, i);
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    this.solid.push(this.mesh(geo, this.mats.opaque, true));
+  }
+
+  private model(id: string): PropModel | null {
+    let m = this.models.get(id);
+    if (!m) {
+      const def = getProp(this.map, id);
+      if (!def) return null;
+      const natural = this.mats.style === 'natural';
+      const parts = (natural && naturalPropParts?.(def.id)) || def.parts;
+      m = { def, opaque: mergeParts(parts, false, natural), glass: mergeParts(parts, true, natural), glb: null };
+      if (!m.opaque && !m.glass) {
+        // No shapes at all (a missing GLB node, say): show the hit box.
+        m.opaque = mergeParts([{ shape: 'box', size: def.size, pos: [0, def.size[1] / 2, 0], color: INK.tan }], false);
+      }
+      if (m.opaque) this.owned.push(m.opaque);
+      if (m.glass) this.owned.push(m.glass);
+      this.models.set(id, m);
+    } else if (!m.glb && !m.opaque) {
+      m.opaque = mergeParts([{ shape: 'box', size: m.def.size, pos: [0, m.def.size[1] / 2, 0], color: INK.tan }], false);
+      if (m.opaque) this.owned.push(m.opaque);
+    }
+    return m;
+  }
+
+  /**
+   * A fresh object showing a prop, base at the origin. Players in disguise and
+   * decoys use this, with the same geometry and material as the real thing.
+   */
+  propObject(id: string): THREE.Object3D | null {
+    const m = this.model(id);
+    if (!m) return null;
+    if (m.glb) {
+      const o = m.glb.clone();
+      o.traverse((c) => { c.castShadow = c.receiveShadow = true; });
+      return o;
+    }
+    const g = new THREE.Group();
+    for (const [geo, mat, shadow] of [[m.opaque, this.mats.opaque, true], [m.glass, this.mats.glass, false]] as const) {
+      if (!geo) continue;
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+    }
+    return g;
+  }
+
+  private buildProps(active: readonly ActiveProp[]): void {
+    const byKind = new Map<string, ActiveProp[]>();
+    for (const p of active) {
+      this.placed.set(p.index, p);
+      let list = byKind.get(p.prop);
+      if (!list) byKind.set(p.prop, (list = []));
+      list.push(p);
+    }
+    const dummy = new THREE.Object3D();
+    for (const [id, list] of byKind) {
+      const m = this.model(id);
+      if (!m) continue;
+      if (m.glb) {
+        for (const p of list) {
+          const o = m.glb.clone();
+          o.position.set(...p.pos);
+          o.rotation.y = p.yaw;
+          o.traverse((c) => { c.castShadow = c.receiveShadow = true; });
+          this.group.add(o);
+          this.solid.push(o);
+        }
+        continue;
+      }
+      for (const [geo, mat, shadow] of [[m.opaque, this.mats.opaque, true], [m.glass, this.mats.glass, false]] as const) {
+        if (!geo) continue;
+        const inst = new THREE.InstancedMesh(geo, mat, list.length);
+        list.forEach((p, i) => {
+          dummy.position.set(...p.pos);
+          dummy.rotation.set(0, p.yaw, 0);
+          dummy.updateMatrix();
+          inst.setMatrixAt(i, dummy.matrix);
+        });
+        inst.instanceMatrix.needsUpdate = true;
+        inst.computeBoundingSphere();
+        inst.castShadow = shadow;
+        inst.receiveShadow = true;
+        this.group.add(inst);
+        this.solid.push(inst);
+        this.owned.push(inst);
+      }
+    }
+  }
+
+  private buildPosters(): void {
+    for (const p of this.map.def.posters) {
+      const tex = posterTexture(p.art, p.width / p.height);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(p.width, p.height), this.mats.textured(tex));
+      mesh.position.set(...p.pos);
+      mesh.rotation.y = p.yaw;
+      mesh.receiveShadow = true;
+      this.owned.push(mesh.geometry);
+      this.group.add(mesh);
+    }
+  }
+
+  private buildLampGlow(): void {
+    if (!this.lamps.length) return;
+    for (const l of this.lamps) {
+      const mat = new THREE.SpriteMaterial({
+        map: halo(), color: l.color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
+        opacity: 0.55, fog: true,
+      });
+      const s = new THREE.Sprite(mat);
+      s.position.set(...l.pos);
+      s.scale.setScalar(Math.min(1.6, 0.5 + l.intensity * 0.25));
+      this.owned.push(mat);
+      this.group.add(s);
+    }
+  }
+
+  /** How many lamps may shine at once. Changing it recompiles materials, so do it rarely. */
+  setLampBudget(n: number): void {
+    const want = Math.min(n, this.lamps.length);
+    while (this.lights.length > want) this.group.remove(this.lights.pop()!);
+    while (this.lights.length < want) {
+      const l = new THREE.PointLight('#ffffff', 0, 10, 2);
+      this.lights.push(l);
+      this.group.add(l);
+    }
+    this.lampTimer = 0;
+  }
+
+  /** Hands the light budget to the lamps nearest the camera. */
+  update(dt: number, cam: THREE.Vector3, time: number): void {
+    this.lampTimer -= dt;
+    if (this.lights.length && this.lampTimer <= 0) {
+      this.lampTimer = 0.25;
+      const d = (l: Lamp) => (l.pos[0] - cam.x) ** 2 + (l.pos[1] - cam.y) ** 2 + (l.pos[2] - cam.z) ** 2;
+      const near = this.lights.length >= this.lamps.length ? this.lamps : [...this.lamps].sort((a, b) => d(a) - d(b));
+      this.lights.forEach((light, i) => {
+        const l = near[i]!;
+        light.position.set(...l.pos);
+        light.color.set(l.color);
+        light.distance = l.range;
+        // Candela with inverse-square falloff, as the maps were tuned.
+        light.intensity = l.intensity;
+      });
+    }
+    if (this.marker.visible) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+      this.markerMat.color.set(INK.mustard).lerp(color.set(INK.cream), pulse * 0.6);
+    }
+  }
+
+  /** Rings the prop the player could turn into. -1 clears it. */
+  highlight(index: number): void {
+    if (index === this.marked) return;
+    this.marked = index;
+    this.marker.clear();
+    const p = this.placed.get(index);
+    const m = p && this.model(p.prop);
+    if (!p || !m) {
+      this.marker.visible = false;
+      return;
+    }
+    const [sx, sy, sz] = m.def.size;
+    const grow = 0.07;
+    const shell = (geo: THREE.BufferGeometry): THREE.Mesh => {
+      const mesh = new THREE.Mesh(geo, this.markerMat);
+      mesh.scale.set(1 + grow / sx, 1 + grow / sy, 1 + grow / sz);
+      mesh.position.y = (-sy / 2) * (grow / sy);
+      return mesh;
+    };
+    if (m.opaque) this.marker.add(shell(m.opaque));
+    if (m.glass) this.marker.add(shell(m.glass));
+    if (m.glb) {
+      const box = new THREE.BoxGeometry(sx, sy, sz).translate(0, sy / 2, 0);
+      this.owned.push(box);
+      this.marker.add(shell(box));
+    }
+    this.marker.position.set(...p.pos);
+    this.marker.rotation.y = p.yaw;
+    this.marker.visible = true;
+  }
+
+  /** Where a shot from `from` to `to` met the scenery, if it ended on any. */
+  raycast(from: Vec3, to: Vec3): WorldHit | null {
+    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
+    const dist = a.distanceTo(b);
+    if (dist < 1e-3) return null;
+    this.ray.set(a, b.sub(a).divideScalar(dist));
+    this.ray.far = dist + 0.6;
+    for (const hit of this.ray.intersectObjects(this.solid, true)) {
+      if (hit.distance < dist - 0.6 || !hit.face) continue;
+      const normal = hit.face.normal.clone();
+      const obj = hit.object as THREE.InstancedMesh;
+      if (obj.isInstancedMesh && hit.instanceId !== undefined) {
+        const m = new THREE.Matrix4();
+        obj.getMatrixAt(hit.instanceId, m);
+        normal.transformDirection(m);
+      }
+      normal.transformDirection(hit.object.matrixWorld);
+      if (normal.dot(this.ray.ray.direction) > 0) normal.negate();
+      return { point: hit.point, normal };
+    }
+    return null;
+  }
+
+  dispose(): void {
+    this.group.removeFromParent();
+    this.owned.forEach((o) => o.dispose());
+  }
+}
