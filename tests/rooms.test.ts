@@ -292,7 +292,7 @@ describe('cheating', () => {
     expect(room.bans).toEqual([{ id: 'g_bob', name: 'bob', reason: 'host' }, { id: 'g_cat', name: 'cat', reason: 'cheating' }]);
 
     expect(room.addHuman(who('bobby'), link, 'bob-pc')).toBe('banned');
-    expect([room.unban('g_bob'), room.unban('g_bob')]).toEqual([true, false]);
+    expect([room.unban('g_bob'), room.unban('g_bob'), room.unban('g_cat')]).toEqual([true, false, false]);
     expect(room.addHuman(who('bobby'), link, 'bob-pc')).toBeNull();
     expect(room.addHuman(who('cat'), link, null)).toBe('banned');
   });

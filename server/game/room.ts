@@ -265,9 +265,9 @@ export class Room {
     return true;
   }
 
-  /** Lets them come back. False when they were not banned. */
+  /** Lifts a ban the host made. Whoever was caught cheating stays out until there is a new room. False when nothing was lifted. */
   unban(id: string): boolean {
-    const was = this.banned.delete(id);
+    const was = this.banned.get(id)?.reason === 'host' && this.banned.delete(id);
     if (was) this.tellBans();
     return was;
   }

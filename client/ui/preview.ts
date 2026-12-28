@@ -36,14 +36,14 @@ if (grain) {
 
 // ---- made-up state
 const person = (id: string, name: string, more: Partial<RoomPlayer> = {}): RoomPlayer => ({
-  id, name, avatarUrl: null, kind: 'guest', role: 'prop', alive: true, connected: true, ready: true, prefers: 'any', score: 0, catches: 0, ping: 32, ...more,
+  id, name, avatarUrl: null, kind: 'guest', role: 'prop', alive: true, connected: true, ready: true, prefers: 'any', muted: false, score: 0, catches: 0, ping: 32, ...more,
 });
 const imported = (id: string, name: string, more: Partial<MapSummary> = {}): MapSummary => ({
   id, name, tagline: '', description: 'Imported map', imported: true, propCount: 48, ownerId: 'g_me', ...more,
 });
 const maps = [...BUILTIN_MAPS.map((m) => summarise(m)), imported('m_1', 'Abandoned hospital (photoscanned)', { propCount: 212, suggestedPlayers: [6, 14] }), imported('m_2', 'Bubblegum Bay', { ownerId: 'g_x' })];
 const room: RoomState = {
-  code: 'K7PQ', hostId: q.has('guest') ? 'g_2' : 'g_me', settings: { ...DEFAULT_SETTINGS, bots: 2, mapId: q.get('map') ?? 'print_works' }, mapName: 'The Print Works', phase: 'lobby', phaseEndsAt: 0, round: 2,
+  code: 'K7PQ', hostId: q.has('guest') ? 'g_2' : 'g_me', settings: { ...DEFAULT_SETTINGS, bots: 2, mapId: q.get('map') ?? 'print_works' }, mapId: 'print_works', mapName: 'The Print Works', phase: 'lobby', phaseEndsAt: 0, round: 2,
   players: [
     person('g_me', 'Robin', { score: 260, role: scene.startsWith('hunt') || scene === 'blindfold' ? 'hunter' : 'prop' }), person('g_2', 'Sideboard Sid', { ready: false, score: 410, role: 'hunter', catches: 3 }),
     person('d_3', 'WWWWWWWWWWWWWWWWWWWW', { kind: 'discord', alive: false, score: 80 }), person('b_1', 'Comrade Cushion', { kind: 'bot' }), person('b_2', 'Ottoman', { kind: 'bot', role: 'hunter' }),
