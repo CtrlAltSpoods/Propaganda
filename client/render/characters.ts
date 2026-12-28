@@ -222,7 +222,11 @@ export class Cast {
   private readonly decoys = new Map<number, { prop: string; object: THREE.Object3D }>();
 
   /** people holds realistic characters; without it everyone is drawn from blocks. */
-  constructor(private readonly world: World, private readonly mats: Materials, private readonly people: People | null = null) {}
+  constructor(
+    private readonly world: World, private readonly mats: Materials, private readonly people: People | null = null,
+    /** Called with each new figure, disguise and decoy; a realistic map uses it to light them from its probes. */
+    public dress: ((o: THREE.Object3D) => void) | null = null,
+  ) {}
 
   position(id: string): THREE.Vector3 | null {
     return this.actors.get(id)?.last ?? null;
@@ -252,6 +256,7 @@ export class Cast {
           height: p.prop ? getProp(this.world.map, p.prop)?.size[1] ?? 1 : PERSON.height,
         };
         this.actors.set(p.id, a);
+        this.dress?.(object);
         this.group.add(object);
       }
       const dx = p.pos[0] - a.last.x, dz = p.pos[2] - a.last.z;
@@ -295,6 +300,7 @@ export class Cast {
         e?.object.removeFromParent();
         e = { prop: d.prop, object: this.world.propObject(d.prop) ?? new THREE.Group() };
         this.decoys.set(d.id, e);
+        this.dress?.(e.object);
         this.group.add(e.object);
       }
       e.object.position.set(...d.pos);

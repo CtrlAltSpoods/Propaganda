@@ -7,10 +7,14 @@ import { getProp } from '../../shared/props/catalog.ts';
 import * as propParts from '../../shared/props/parts.ts';
 import type { ActiveProp, Lamp, LoadedMap, Part, PropDef, Vec3 } from '../../shared/types.ts';
 import type { GlbVisual } from '../contracts.ts';
-import { SURF, toonGradient, type Materials } from './look.ts';
+import { assignLamps, type LampSpot } from './lamps.ts';
+import { isGlass, makeGlass, SURF, toonGradient, type Materials } from './look.ts';
 import { posterTexture } from './posters.ts';
+import { probeDistance, roomAt, type ProbeSpec } from './probes.ts';
+import { type Sight, sightSwitch } from './sight.ts';
 
 const color = new THREE.Color();
+const one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
 
 /**
  * Merges parts into one geometry with vertex colours and surface kinds.
@@ -113,19 +117,56 @@ export class World {
   private readonly lamps: Lamp[];
   private readonly lights: THREE.PointLight[] = [];
   private lampTimer = 0;
+  /** Lamps found in a realistic map's file, lit by a few lights that move between them. */
+  readonly spots: LampSpot[] = [];
+  private readonly slots: { light: THREE.PointLight; lamp: number; want: number; fade: number }[] = [];
+  private shadowLights = 0;
+  private shadowEvery = 1;
+  private frame = 0;
+  /** Furniture and ornaments by room, so those of rooms out of sight can be left undrawn. */
+  private sight: Sight | null = null;
+  private readonly placedThings: { o: THREE.Object3D; at: Vec3 }[] = [];
+  private scenery: THREE.Object3D | null = null;
+  private roomThings: THREE.Object3D[][] = [];
+  private roomShown: boolean[] = [];
+  /** Which probe zone a point is in; set by the renderer once the probes exist. */
+  zoneOf: ((p: Vec3) => number) | null = null;
   private readonly marker = new THREE.Group();
   private readonly markerMat = new THREE.MeshBasicMaterial({ color: INK.mustard, side: THREE.BackSide, fog: false });
   private marked = -1;
   private readonly ray = new THREE.Raycaster();
 
-  constructor(map: LoadedMap, active: readonly ActiveProp[], glb: GlbVisual | null, mats: Materials) {
+  /** `realistic` takes the lamps out of the map's file and lights them itself. */
+  constructor(
+    map: LoadedMap, active: readonly ActiveProp[], glb: GlbVisual | null, mats: Materials, private readonly realistic = false,
+    /** A realistic map's rooms: furniture is drawn a room at a time. */
+    private readonly rooms: readonly ProbeSpec[] = [],
+  ) {
     this.map = map;
     this.mats = mats;
     this.lamps = map.def.lamps;
     this.owned.push(this.markerMat);
     this.buildPieces();
-    if (glb) this.addScenery(glb.scenery);
-    else if (map.triangles && !map.def.pieces.length) this.addTriangles(map.triangles);
+    if (glb && realistic) {
+      this.takeLamps(glb.scenery);
+      for (const root of [glb.scenery, ...glb.props.values()]) this.glaze(root);
+    }
+    if (glb) {
+      this.addScenery(glb.scenery);
+      this.clearPanes(glb.scenery);
+      if (realistic) {
+        this.scenery = glb.scenery;
+        // Nothing in the building moves, so its placing is worked out once.
+        glb.scenery.updateMatrixWorld(true);
+        glb.scenery.traverse((o) => { o.matrixAutoUpdate = false; });
+        // Walls shade from the face the sun strikes, not their inner one: otherwise light
+        // creeps round a thin wall onto whatever is fixed to its inside, such as a ceiling moulding.
+        glb.scenery.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (mesh.isMesh) for (const mat of [mesh.material].flat()) mat.shadowSide = THREE.DoubleSide;
+        });
+      }
+    } else if (map.triangles && !map.def.pieces.length) this.addTriangles(map.triangles);
     for (const def of map.def.customProps ?? []) {
       if (def.glbNode) this.models.set(def.id, { def, opaque: null, glass: null, glb: glb?.props.get(def.glbNode) ?? null });
     }
@@ -227,6 +268,7 @@ export class World {
     if (m.glb) {
       const o = m.glb.clone();
       o.traverse((c) => { c.castShadow = c.receiveShadow = true; });
+      this.clearPanes(o);
       return o;
     }
     const g = new THREE.Group();
@@ -252,12 +294,17 @@ export class World {
     for (const [id, list] of byKind) {
       const m = this.model(id);
       if (!m) continue;
+      if (m.glb && this.realistic) {
+        this.instanceProps(m.glb, list);
+        continue;
+      }
       if (m.glb) {
         for (const p of list) {
           const o = m.glb.clone();
           o.position.set(...p.pos);
           o.rotation.y = p.yaw;
           o.traverse((c) => { c.castShadow = c.receiveShadow = true; });
+          this.clearPanes(o);
           this.group.add(o);
           this.solid.push(o);
         }
@@ -276,6 +323,50 @@ export class World {
         inst.computeBoundingSphere();
         inst.castShadow = shadow;
         inst.receiveShadow = true;
+        this.group.add(inst);
+        this.solid.push(inst);
+        this.owned.push(inst);
+      }
+    }
+  }
+
+  /**
+   * A realistic map's furniture: every copy of a model in one room is drawn
+   * together, so forty dining chairs cost what one does. Kept by room so that
+   * rooms out of sight can be left out.
+   */
+  private instanceProps(model: THREE.Object3D, list: readonly ActiveProp[]): void {
+    const byRoom = new Map<number, ActiveProp[]>();
+    for (const p of list) {
+      const r = roomAt(this.rooms, [p.pos[0], p.pos[1] + 0.3, p.pos[2]]);
+      let l = byRoom.get(r);
+      if (!l) byRoom.set(r, (l = []));
+      l.push(p);
+    }
+    // Each mesh of the model, with where it sits relative to the model's own origin.
+    model.updateMatrixWorld(true);
+    const undo = new THREE.Matrix4().compose(model.position, model.quaternion, one).invert();
+    const parts: { mesh: THREE.Mesh; local: THREE.Matrix4 }[] = [];
+    model.traverse((c) => {
+      const mesh = c as THREE.Mesh;
+      if (mesh.isMesh) parts.push({ mesh, local: new THREE.Matrix4().multiplyMatrices(undo, mesh.matrixWorld) });
+    });
+    const base = new THREE.Matrix4(), full = new THREE.Matrix4(), turn = new THREE.Quaternion(), at = new THREE.Vector3();
+    for (const [, group] of byRoom) {
+      for (const { mesh, local } of parts) {
+        const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, group.length);
+        group.forEach((p, i) => {
+          base.compose(at.set(...p.pos), turn.setFromAxisAngle(up, p.yaw), one);
+          inst.setMatrixAt(i, full.multiplyMatrices(base, local));
+        });
+        inst.instanceMatrix.needsUpdate = true;
+        inst.computeBoundingSphere();
+        inst.computeBoundingBox();
+        inst.castShadow = !mesh.userData.pane;
+        inst.receiveShadow = true;
+        inst.userData.pane = mesh.userData.pane;
+        const first = group[0]!;
+        this.placedThings.push({ o: inst, at: [first.pos[0], first.pos[1] + 0.3, first.pos[2]] });
         this.group.add(inst);
         this.solid.push(inst);
         this.owned.push(inst);
@@ -310,6 +401,196 @@ export class World {
     }
   }
 
+  /** Window panes of a realistic map: materials with "glass" in their name. */
+  private glaze(root: THREE.Object3D): void {
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      for (const mat of [m.material].flat()) {
+        if (!isGlass(mat)) continue;
+        makeGlass(mat);
+        m.userData.pane = true;
+      }
+    });
+  }
+
+  /** Glass lets the sun and the lamps through. */
+  private clearPanes(root: THREE.Object3D): void {
+    if (!this.realistic) return;
+    root.traverse((o) => { if (o.userData.pane) o.castShadow = false; });
+  }
+
+  /**
+   * A realistic map's lamps arrive as lights in its file, at most sixteen of
+   * them and all lit at once. They become a list instead, lit a few at a time.
+   * Empty nodes named `LAMP_<anything>` are lamps too, for maps with more than
+   * the file format's lights allow: `extras` may give `color` ([r, g, b], 0 to
+   * 1), `intensity` in candela and `range` in metres.
+   */
+  private takeLamps(scenery: THREE.Object3D): void {
+    scenery.updateMatrixWorld(true);
+    const lights: THREE.Object3D[] = [];
+    const at = new THREE.Vector3();
+    scenery.traverse((o) => {
+      const l = o as THREE.PointLight;
+      if (l.isPointLight || (o as THREE.SpotLight).isSpotLight) {
+        lights.push(o);
+        this.spots.push({ pos: l.getWorldPosition(at).toArray() as Vec3, color: l.color.getHex(), intensity: l.intensity, range: l.distance, zone: -1 });
+      } else if (/^LAMP_/i.test(o.name) && !o.children.some((c) => (c as THREE.Light).isLight)) {
+        const e = o.userData as { color?: number[]; intensity?: number; range?: number };
+        const c = Array.isArray(e.color) && e.color.length >= 3 ? color.setRGB(Number(e.color[0]) || 0, Number(e.color[1]) || 0, Number(e.color[2]) || 0) : color.set('#ffd9a8');
+        this.spots.push({
+          pos: o.getWorldPosition(at).toArray() as Vec3, color: c.getHex(), zone: -1,
+          intensity: Math.min(200, Math.max(0, Number(e.intensity) || 6)), range: Math.min(40, Math.max(0, Number(e.range) || 8)),
+        });
+      }
+    });
+    for (const l of lights) l.removeFromParent();
+    // A list in the scene's extras wins over both: it can hold every lamp of a big map.
+    const listed = (scenery.userData as { lamps?: unknown }).lamps;
+    if (Array.isArray(listed) && listed.length) {
+      this.spots.length = 0;
+      for (const e of listed as { pos?: number[]; color?: number[]; intensity?: number; range?: number }[]) {
+        if (!Array.isArray(e?.pos) || e.pos.length !== 3 || !e.pos.every((n) => Number.isFinite(n)) || this.spots.length >= 256) continue;
+        const c = Array.isArray(e.color) && e.color.length >= 3 ? color.setRGB(Number(e.color[0]) || 0, Number(e.color[1]) || 0, Number(e.color[2]) || 0) : color.set('#ffd9a8');
+        this.spots.push({
+          pos: e.pos as Vec3, color: c.getHex(), zone: -1,
+          intensity: Math.min(200, Math.max(0, Number(e.intensity) || 6)), range: Math.min(40, Math.max(0, Number(e.range) || 8)),
+        });
+      }
+    }
+  }
+
+  /**
+   * For a realistic map: how many lamps shine at once, how many of those cast
+   * shadows, how sharp those are, and how many frames pass between their updates.
+   */
+  setLampLights(n: number, shadows: number, mapSize: number, every: number): void {
+    const want = Math.min(n, this.spots.length);
+    const cast = Math.min(shadows, want);
+    this.shadowEvery = Math.max(1, every);
+    if (want === this.slots.length && cast === this.shadowLights && (!cast || this.slots[0]!.light.shadow.mapSize.x === mapSize)) return;
+    for (const s of this.slots) {
+      this.group.remove(s.light);
+      s.light.dispose();
+    }
+    this.slots.length = 0;
+    this.shadowLights = cast;
+    for (let i = 0; i < want; i++) {
+      const light = new THREE.PointLight('#ffffff', 0, 10, 2);
+      if (i < cast) {
+        light.castShadow = true;
+        light.shadow.mapSize.set(mapSize, mapSize);
+        // Starts past the lamp's own shade and fitting, which would otherwise throw a room-wide shadow.
+        light.shadow.camera.near = 0.6;
+        light.shadow.intensity = 0.8;
+        light.shadow.bias = -0.004;
+        light.shadow.normalBias = 0.03;
+        light.shadow.radius = 2.5;
+        light.shadow.autoUpdate = false;
+      }
+      this.slots.push({ light, lamp: -1, want: -1, fade: 0 });
+      this.group.add(light);
+    }
+  }
+
+  private place(slot: (typeof this.slots)[number], lamp: number): void {
+    slot.lamp = lamp;
+    const l = this.spots[lamp];
+    if (!l) return;
+    slot.light.position.set(...l.pos);
+    slot.light.color.setHex(l.color);
+    slot.light.distance = l.range;
+    slot.light.shadow.camera.far = l.range || 30;
+    slot.light.shadow.needsUpdate = true;
+  }
+
+  /**
+   * Lights the lamps that matter most seen from `cam`. `snap` switches at
+   * once, for taking a probe's picture; otherwise a light fades out, moves and
+   * fades in.
+   */
+  aimLamps(cam: Vec3, dt: number, snap = false): void {
+    if (!this.slots.length) return;
+    if (this.zoneOf && this.spots.length && this.spots[0]!.zone < 0) for (const s of this.spots) s.zone = this.zoneOf(s.pos);
+    this.lampTimer -= dt;
+    if (snap || this.lampTimer <= 0) {
+      this.lampTimer = 0.2;
+      const next = assignLamps(this.spots, cam, this.zoneOf?.(cam) ?? -1, this.slots.map((s) => (snap ? s.lamp : s.want)), this.shadowLights);
+      this.slots.forEach((s, i) => { s.want = next[i]!; });
+    }
+    this.frame++;
+    this.slots.forEach((s, i) => {
+      if (snap) {
+        if (s.lamp !== s.want) this.place(s, s.want);
+        s.fade = 1;
+      } else if (s.lamp !== s.want) {
+        s.fade -= dt * 7;
+        if (s.fade <= 0) {
+          s.fade = 0;
+          this.place(s, s.want);
+        }
+      } else {
+        s.fade = Math.min(1, s.fade + dt * 7);
+      }
+      s.light.intensity = (this.spots[s.lamp]?.intensity ?? 0) * s.fade;
+      // People walk through lamplight, so shadows are redrawn, but in turns.
+      if (i < this.shadowLights && (snap || (this.frame + i) % this.shadowEvery === 0)) s.light.shadow.needsUpdate = true;
+    });
+  }
+
+  /**
+   * Sorts the map's furniture into rooms. A prop belongs to the room it stands
+   * in. A piece of scenery belongs to a room if it lies wholly inside it and
+   * is clearly smaller, which leaves walls, floors and anything shared alone.
+   */
+  setSight(sight: Sight | null, rooms: readonly ProbeSpec[]): void {
+    this.showAll();
+    this.sight = sight;
+    this.roomThings = rooms.map(() => []);
+    this.roomShown = rooms.map(() => true);
+    if (!sight) return;
+    for (const t of this.placedThings) {
+      const r = sight.roomOf(t.at);
+      if (r >= 0) this.roomThings[r]!.push(t.o);
+    }
+    const box = new THREE.Box3(), mid = new THREE.Vector3(), size = new THREE.Vector3();
+    for (const o of this.scenery?.children ?? []) {
+      if ((o as THREE.Light).isLight || box.setFromObject(o).isEmpty()) continue;
+      const r = sight.roomOf(box.getCenter(mid).toArray() as Vec3);
+      const room = r >= 0 ? rooms[r]! : null;
+      if (!room?.half) continue;
+      box.getSize(size);
+      const inside = probeDistance(room, box.min.toArray() as Vec3) <= 0 && probeDistance(room, box.max.toArray() as Vec3) <= 0;
+      if (inside && Math.max(size.x, size.z) < Math.max(room.half[0], room.half[2]) * 1.2) this.roomThings[r]!.push(o);
+    }
+  }
+
+  /** Draws only the furniture of rooms that can be seen from `eye`. */
+  cull(eye: Vec3): void {
+    const seen = this.sight && sightSwitch.on ? this.sight.seenFrom(eye) : null;
+    this.roomThings.forEach((things, r) => {
+      const show = !seen || seen[r]!;
+      if (show === this.roomShown[r]) return;
+      this.roomShown[r] = show;
+      for (const o of things) o.visible = show;
+    });
+  }
+
+  /** Brings every room's furniture back, for a picture of the whole map. */
+  showAll(): void {
+    this.roomThings.forEach((things, r) => {
+      if (this.roomShown[r]) return;
+      this.roomShown[r] = true;
+      for (const o of things) o.visible = true;
+    });
+  }
+
+  /** The lamp lights as they shine now, for lighting things drawn outside the map's scene. */
+  lampLights(): readonly THREE.PointLight[] {
+    return this.slots.map((s) => s.light);
+  }
+
   /** How many lamps may shine at once. Changing it recompiles materials, so do it rarely. */
   setLampBudget(n: number): void {
     const want = Math.min(n, this.lamps.length);
@@ -324,7 +605,8 @@ export class World {
 
   /** Hands the light budget to the lamps nearest the camera. */
   update(dt: number, cam: THREE.Vector3, time: number): void {
-    this.lampTimer -= dt;
+    if (this.realistic) this.aimLamps(cam.toArray() as Vec3, dt);
+    else this.lampTimer -= dt;
     if (this.lights.length && this.lampTimer <= 0) {
       this.lampTimer = 0.25;
       const d = (l: Lamp) => (l.pos[0] - cam.x) ** 2 + (l.pos[1] - cam.y) ** 2 + (l.pos[2] - cam.z) ** 2;
@@ -400,6 +682,7 @@ export class World {
 
   dispose(): void {
     this.group.removeFromParent();
+    this.slots.forEach((s) => s.light.dispose());
     this.owned.forEach((o) => o.dispose());
   }
 }

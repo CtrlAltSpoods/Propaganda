@@ -119,6 +119,56 @@ export function createMaterials(style: Style): Materials {
   };
 }
 
+/** Adds a step to whatever a material already does to its shader. */
+export function extendShader(mat: THREE.Material, key: string, change: (shader: Parameters<THREE.Material['onBeforeCompile']>[0]) => void): void {
+  const before = mat.onBeforeCompile;
+  const beforeKey = Object.hasOwn(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (shader, renderer) => {
+    before.call(mat, shader, renderer);
+    change(shader);
+  };
+  mat.customProgramCacheKey = () => `${beforeKey}|${key}`;
+  mat.needsUpdate = true;
+}
+
+/** In a realistic map, a material whose name has "glass" in it is a window pane. */
+export function isGlass(mat: THREE.Material): boolean {
+  return /glass/i.test(mat.name) || ((mat as THREE.MeshPhysicalMaterial).transmission ?? 0) > 0;
+}
+
+/**
+ * Turns a material into window glass: what is behind shows through, dimmed by
+ * the material's own colour and opacity, and the room is mirrored on top, most
+ * strongly seen at a slant. Drawn in one pass, so it costs no more than any
+ * other see-through surface.
+ */
+export function makeGlass(mat: THREE.Material): void {
+  const m = mat as THREE.MeshPhysicalMaterial;
+  if (!m.isMeshStandardMaterial || m.userData.glass) return;
+  m.userData.glass = true;
+  // Real refraction would draw the whole map a second time.
+  if (m.isMeshPhysicalMaterial) m.transmission = 0;
+  if (m.opacity >= 1) m.opacity = 0.1;
+  m.roughness = Math.min(m.roughness, 0.08);
+  m.metalness = 0;
+  m.transparent = true;
+  m.depthWrite = false;
+  m.blending = THREE.CustomBlending;
+  m.blendSrc = THREE.OneFactor;
+  m.blendDst = THREE.OneMinusSrcAlphaFactor;
+  extendShader(m, 'glass', (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `float glassEdge = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 5.0 );
+      float glassTint = diffuseColor.a;
+      // The pane's own colour covers what is behind by its opacity; the reflection lies on top of both.
+      outgoingLight = totalDiffuse * glassTint + totalSpecular + totalEmissiveRadiance;
+      diffuseColor.a = glassTint + ( 1.0 - glassTint ) * ( 0.04 + 0.96 * glassEdge );
+      #include <opaque_fragment>`,
+    );
+  });
+}
+
 // ---------------------------------------------------------------------- sky
 
 export interface Sky {
@@ -245,8 +295,7 @@ export function createPost(): Post {
       uThin: { value: 0 },
       uExposure: { value: 1 },
       uShade: { value: 0 },
-      /** Half the view's width and height at one metre away. */
-      uTan: { value: new THREE.Vector2(1, 1) },
+      tShade: { value: null }, uShadeSize: { value: new THREE.Vector2(1, 1) },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -255,7 +304,8 @@ export function createPost(): Post {
       uniform sampler2D tColor, tDepth;
       uniform vec2 uTexel, uFog;
       uniform float uNear, uFar, uPix, uInk, uHalftone, uGrain, uNatural, uScale, uStep, uThin, uExposure, uShade;
-      uniform vec2 uTan;
+      uniform vec2 uShadeSize;
+      uniform sampler2D tShade;
       uniform vec3 uInkColor;
       varying vec2 vUv;
 
@@ -274,33 +324,25 @@ export function createPost(): Post {
         return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
       }
 
-      // Where a pixel is, in metres, seen from the camera.
-      vec3 place(vec2 uv) {
-        float z = 1.0 / inv(uv);
-        return vec3((uv * 2.0 - 1.0) * uTan * z, -z);
-      }
-      // How open to the room a point is: 1 in the open, less in corners and
-      // where things touch. Compares the point with others around it on
-      // screen, out to about half a metre.
+      // Corner shading, made at half size by the passes before this one: how
+      // open to the room each point is, with its distance beside it. The four
+      // nearest values are mixed, leaving out any from another surface.
       float openness(vec2 uv) {
-        vec3 p = place(uv);
-        if (-p.z > uFar * 0.95) return 1.0;
-        // The surface direction comes from the nearer neighbour each way, so an edge does not bend it.
-        vec3 r = place(uv + vec2(uTexel.x, 0.0)) - p, l = p - place(uv - vec2(uTexel.x, 0.0));
-        vec3 u = place(uv + vec2(0.0, uTexel.y)) - p, d = p - place(uv - vec2(0.0, uTexel.y));
-        vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
-        float reach = 0.55;
-        vec2 span = reach / (-p.z * uTan * 2.0);
-        float turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        float sum = 0.0;
-        for (int i = 0; i < 14; i++) {
-          float t = (float(i) + 0.5) / 14.0;
-          float a = turn + float(i) * 2.3999632;
-          vec3 v = place(uv + vec2(cos(a), sin(a)) * span * sqrt(t)) - p;
-          float d2 = dot(v, v);
-          sum += max(0.0, dot(n, v) - 0.012 * -p.z - 0.01) / (d2 + 0.004) * step(d2, reach * reach * 2.5);
+        float z = 1.0 / inv(uv);
+        // The averaging pass leaves each value half a texel towards the corner, hence no half here.
+        vec2 p = uv * uShadeSize;
+        vec2 f = fract(p);
+        ivec2 base = ivec2(floor(p)), last = ivec2(uShadeSize) - 1;
+        float sum = 0.0, total = 0.0;
+        for (int i = 0; i < 4; i++) {
+          ivec2 o = ivec2(i & 1, i >> 1);
+          vec2 s = texelFetch(tShade, clamp(base + o, ivec2(0), last), 0).rg;
+          float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+          w *= max(0.015, 1.0 - abs(s.g - z) / (0.05 * z + 0.02));
+          sum += s.r * w;
+          total += w;
         }
-        return clamp(1.0 - sum * (0.5 / 14.0), 0.0, 1.0);
+        return sum / total;
       }
 
       void main() {
@@ -361,6 +403,108 @@ export function createPost(): Post {
   const cam = new THREE.Camera();
   const u = mat.uniforms;
 
+  // Corner shading for realistic maps, made at half size in two passes: a
+  // rough measure with few samples, turned a different way in each pixel of
+  // every 4 by 4 block, then an average over 4 by 4 that keeps to one surface.
+  // The average cancels the pattern exactly, so no grain is left.
+  const shadeHead = /* glsl */ `
+    uniform sampler2D tDepth, tShade;
+    uniform vec2 uTexel, uHalfTexel, uTan;
+    uniform float uNear, uFar;
+    float inv(vec2 uv) {
+      float z = textureLod(tDepth, uv, 0.0).x * 2.0 - 1.0;
+      return ((uFar + uNear) - z * (uFar - uNear)) / (2.0 * uNear * uFar);
+    }
+    // Where a pixel is, in metres, seen from the camera.
+    vec3 place(vec2 uv) {
+      float z = 1.0 / inv(uv);
+      return vec3((uv * 2.0 - 1.0) * uTan * z, -z);
+    }`;
+  const shadeUniforms = () => ({
+    tDepth: { value: null as THREE.Texture | null }, tShade: { value: null as THREE.Texture | null },
+    uTexel: u.uTexel!, uHalfTexel: { value: new THREE.Vector2(1, 1) },
+    /** Half the view's width and height at one metre away. */
+    uTan: { value: new THREE.Vector2(1, 1) }, uNear: { value: 0.1 }, uFar: { value: 300 },
+  });
+  const flat = /* glsl */ `void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+  const measure = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, toneMapped: false, uniforms: shadeUniforms(), vertexShader: flat,
+    fragmentShader: /* glsl */ `${shadeHead}
+      const float TURN[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+      void main() {
+        vec2 uv = gl_FragCoord.xy * uHalfTexel;
+        vec3 p = place(uv);
+        float open = 1.0;
+        if (-p.z < uFar * 0.95) {
+          // The surface direction comes from the nearer neighbour each way, so an edge does not bend it.
+          vec3 r = place(uv + vec2(uTexel.x, 0.0)) - p, l = p - place(uv - vec2(uTexel.x, 0.0));
+          vec3 up = place(uv + vec2(0.0, uTexel.y)) - p, dn = p - place(uv - vec2(0.0, uTexel.y));
+          vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(up.z) < abs(dn.z) ? up : dn));
+          // Compares the point with others around it on screen, out to about half a metre.
+          float reach = 0.55;
+          vec2 span = reach / (-p.z * uTan * 2.0);
+          ivec2 cell = ivec2(gl_FragCoord.xy) & 3;
+          float turn = 6.2831853 * TURN[cell.x + cell.y * 4] / 16.0;
+          float sum = 0.0;
+          for (int i = 0; i < 8; i++) {
+            float t = (float(i) + 0.5) / 8.0;
+            float a = turn + float(i) * 2.3999632;
+            vec3 v = place(uv + vec2(cos(a), sin(a)) * span * sqrt(t)) - p;
+            float d2 = dot(v, v);
+            sum += max(0.0, dot(n, v) - 0.012 * -p.z - 0.01) / (d2 + 0.004) * step(d2, reach * reach * 2.5);
+          }
+          open = clamp(1.0 - sum * (0.5 / 8.0), 0.0, 1.0);
+        }
+        gl_FragColor = vec4(open, -p.z, 0.0, 1.0);
+      }`,
+  });
+  const smooth = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, toneMapped: false, uniforms: shadeUniforms(), vertexShader: flat,
+    fragmentShader: /* glsl */ `${shadeHead}
+      void main() {
+        ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(tShade, 0) - 1;
+        float z = texelFetch(tShade, at, 0).g;
+        float sum = 0.0, total = 0.0;
+        for (int y = -2; y < 2; y++) {
+          for (int x = -2; x < 2; x++) {
+            vec2 s = texelFetch(tShade, clamp(at + ivec2(x, y), ivec2(0), last), 0).rg;
+            float w = max(0.0, 1.0 - abs(s.g - z) / (0.05 * z + 0.02));
+            sum += s.r * w;
+            total += w;
+          }
+        }
+        gl_FragColor = vec4(total > 0.0 ? sum / total : 1.0, z, 0.0, 1.0);
+      }`,
+  });
+  let shadeTargets: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null;
+  const shadeTarget = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, {
+    type: THREE.HalfFloatType, format: THREE.RGFormat, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+  });
+  /** Makes the corner shading for the frame in `target`, and leaves it where the last pass reads it. */
+  function shadeCorners(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, tan: number): void {
+    const w = Math.max(1, Math.ceil(target.width / 2)), h = Math.max(1, Math.ceil(target.height / 2));
+    if (!shadeTargets) shadeTargets = [shadeTarget(w, h), shadeTarget(w, h)];
+    for (const t of shadeTargets) if (t.width !== w || t.height !== h) t.setSize(w, h);
+    for (const m of [measure, smooth]) {
+      const s = m.uniforms;
+      s.tDepth!.value = target.depthTexture;
+      (s.uHalfTexel!.value as THREE.Vector2).set(1 / w, 1 / h);
+      (s.uTan!.value as THREE.Vector2).set(tan * camera.aspect, tan);
+      s.uNear!.value = camera.near;
+      s.uFar!.value = camera.far;
+    }
+    quad.material = measure;
+    renderer.setRenderTarget(shadeTargets[0]);
+    renderer.render(scene, cam);
+    smooth.uniforms.tShade!.value = shadeTargets[0].texture;
+    quad.material = smooth;
+    renderer.setRenderTarget(shadeTargets[1]);
+    renderer.render(scene, cam);
+    quad.material = mat;
+    u.tShade!.value = shadeTargets[1].texture;
+    (u.uShadeSize!.value as THREE.Vector2).set(w, h);
+  }
+
   return {
     get target() { return target; },
     setSize(w, h, s) {
@@ -393,7 +537,7 @@ export function createPost(): Post {
       u.uFar!.value = camera.far;
       const tan = Math.tan((camera.fov * Math.PI) / 360);
       u.uPix!.value = (2 * tan) / target.height;
-      (u.uTan!.value as THREE.Vector2).set(tan * camera.aspect, tan);
+      if ((u.uShade!.value as number) > 0) shadeCorners(renderer, camera, tan);
       if (fog) (u.uFog!.value as THREE.Vector2).set(fog.near, fog.far);
       renderer.setRenderTarget(null);
       renderer.render(scene, cam);
@@ -402,6 +546,9 @@ export function createPost(): Post {
       target.depthTexture?.dispose();
       target.dispose();
       mat.dispose();
+      measure.dispose();
+      smooth.dispose();
+      shadeTargets?.forEach((t) => t.dispose());
       quad.geometry.dispose();
     },
   };
