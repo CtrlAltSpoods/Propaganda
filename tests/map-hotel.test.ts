@@ -136,6 +136,7 @@ describe('Grand Hotel as the game reads it', () => {
     expect(map.def.look.style).toBe('realistic');
     expect(map.def.packed).toBe(true);
     expect(map.def.suggestedPlayers).toEqual([6, 16]);
+    expect(map.def.suggestedHunt).toBe(300);
     expect(map.def.props.length).toBeGreaterThan(20);
     expect(map.def.customProps).toHaveLength(1);
   });

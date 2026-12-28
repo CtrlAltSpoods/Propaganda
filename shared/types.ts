@@ -177,6 +177,8 @@ export interface MapDef {
   /** The uploader's choice of props that this map was read with. */
   propChoices?: PropChoices;
   suggestedPlayers?: [number, number];
+  /** Seconds to hunt that suit the map. A room uses them until its host sets a length. */
+  suggestedHunt?: number;
 }
 
 /** A map ready for use. Maps read from a GLB also carry their collision triangles. */
@@ -194,6 +196,7 @@ export interface MapSummary {
   imported: boolean;
   propCount: number;
   suggestedPlayers?: [number, number];
+  suggestedHunt?: number;
   /** Absent on imports saved before this was recorded. */
   style?: MapStyle;
   /** Packed maps only: what a player downloads, in full and in the lite version. */

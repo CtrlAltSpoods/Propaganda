@@ -812,6 +812,8 @@ export function planHotel(): Hotel {
     tagline: 'Every chair has checked in.',
     description: 'The Grand Hotel: a lobby with a gallery, dining room, lounge, bar and kitchen below, bedrooms above, and three staircases between them.',
     suggestedPlayers: [6, 16],
+    // The rooms are many and the props well spread: at the usual length, bots hunting here win one round in five.
+    suggestedHunt: 300,
     look: {
       style: 'realistic',
       exposure: 1.25,

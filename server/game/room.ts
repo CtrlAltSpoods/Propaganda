@@ -1,6 +1,6 @@
 /** One room: lobby, round flow, authoritative movement, actions and scoring. */
 import {
-  AUTO_TAUNT_MS, CATCH_HEAL, DECOYS_PER_ROUND, DISGUISE_RANGE, EYE_HEIGHT, HUNTER_HP, LEAFLET_BLIND_MS,
+  AUTO_TAUNT_MS, CATCH_HEAL, DECOYS_PER_ROUND, DEFAULT_SETTINGS, DISGUISE_RANGE, EYE_HEIGHT, HUNTER_HP, LEAFLET_BLIND_MS,
   LEAFLET_RADIUS, LEAFLETS_PER_ROUND, LOADING_TIMEOUT_MS, MATCH_END_MS, MAX_REWIND_MS, MEGAPHONE_COOLDOWN_MS,
   MEGAPHONE_RADIUS, ROUND_END_MS, SCORE_CATCH, SCORE_SURVIVE, SCORE_TAUNT, SHOT_COOLDOWN_MS, SHOT_DAMAGE,
   SHOT_RANGE, SNAPSHOT_HZ, TAUNT_COOLDOWN_MS, TAUNT_COUNT, WRONG_HIT_COST, colliderFor, moveParams, propMaxHp,
@@ -17,7 +17,7 @@ import type {
 } from '../../shared/types.ts';
 import type { BotBrain, BotView, Logger, MapStore, NavGrid } from '../contracts.ts';
 import { History, resolveShot, type ShotTarget } from './combat.ts';
-import { Bucket, cleanChat, mergeSettings, parseClientMsg, parseCmd } from './validate.ts';
+import { Bucket, cleanChat, mergeSettings, parseClientMsg, parseCmd, setsHunt } from './validate.ts';
 
 /** How the room talks to one connected player. */
 export interface Link {
@@ -134,6 +134,8 @@ export class Room {
   closed = false;
 
   private readonly kicked = new Set<string>();
+  /** The host set the length of the hunt, so changing the map leaves it alone. */
+  private huntChosen: boolean;
   private mapName = '';
   private world: CollisionWorld | null = null;
   private map: LoadedMap | null = null;
@@ -160,8 +162,11 @@ export class Room {
   private staticObjects: BotObject[] = [];
   private objectKeys = new Map<string, string>();
 
-  constructor(readonly code: string, settings: RoomSettings, private readonly deps: RoomDeps) {
+  /** `asked` is what the host asked for, of which `settings` holds the valid parts. */
+  constructor(readonly code: string, settings: RoomSettings, private readonly deps: RoomDeps, asked?: unknown) {
     this.settings = settings;
+    this.huntChosen = setsHunt(asked);
+    this.suggestHunt();
     this.lastTick = deps.now();
     this.refreshMapName();
   }
@@ -322,6 +327,13 @@ export class Room {
     this.mapName = this.deps.maps.list().find((s) => s.id === this.settings.mapId)?.name ?? this.settings.mapId;
   }
 
+  /** Takes the map's own length for the hunt, or the usual one, unless the host set it. */
+  private suggestHunt(): void {
+    if (this.huntChosen) return;
+    const map = this.deps.maps.list().find((s) => s.id === this.settings.mapId);
+    this.settings = { ...this.settings, huntSeconds: map?.suggestedHunt ?? DEFAULT_SETTINGS.huntSeconds };
+  }
+
   // -------------------------------------------------------------- messages
 
   state(): RoomState {
@@ -389,6 +401,8 @@ export class Room {
         const { settings, badMap } = mergeSettings(this.settings, msg.settings, (mapId) => this.deps.maps.has(mapId));
         settings.maxPlayers = Math.max(settings.maxPlayers, this.humans);
         this.settings = settings;
+        this.huntChosen ||= setsHunt(msg.settings);
+        this.suggestHunt();
         this.refreshMapName();
         this.syncBots();
         if (badMap) this.fail(m, 'bad_map', 'That map is not on file.');

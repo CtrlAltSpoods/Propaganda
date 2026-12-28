@@ -111,6 +111,8 @@ Properties, and tick Include > Custom Properties when exporting.
 
 - `tagline` and `description`: text shown in the map list.
 - `suggestedPlayers`: for example `[4, 12]`.
+- `suggestedHunt`: seconds to hunt, from 60 to 600, for a map where the usual
+  210 is too short or too long. The host can still change it.
 - `look`: an object, or the same thing as JSON text. Every field is optional:
 
 ```json
