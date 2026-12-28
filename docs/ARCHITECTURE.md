@@ -1,4 +1,4 @@
-# How Propaganda is put together
+# How Propergander is put together
 
 A 3D multiplayer prop hunt. Props disguise themselves as furniture; hunters
 stamp anything suspicious. The setting is the fictional, very silly Ministry of

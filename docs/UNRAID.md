@@ -5,13 +5,13 @@ it must keep lives in `/data`: imported maps and the key that signs sessions.
 
 ## Install
 
-Once the image has been published to `ghcr.io/ctrlaltspoods/propaganda`:
+Once the image has been published to `ghcr.io/ctrlaltspoods/propergander`:
 
 1. In an Unraid terminal, add the template:
 
-       wget -P /boot/config/plugins/dockerMan/templates-user https://raw.githubusercontent.com/CtrlAltSpoods/Propaganda/main/unraid/propaganda.xml
+       wget -P /boot/config/plugins/dockerMan/templates-user https://raw.githubusercontent.com/CtrlAltSpoods/Propaganda/main/unraid/propergander.xml
 
-2. Open **Docker > Add Container** and pick **propaganda** under *User templates*.
+2. Open **Docker > Add Container** and pick **propergander** under *User templates*.
 3. Check that the port is free, then **Apply**. The game is at `http://<unraid address>:3000`.
 
 To build on the server instead, with no published image, clone the repository

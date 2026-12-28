@@ -2,4 +2,4 @@
 import { createRenderer } from './render/index.ts';
 
 createRenderer(document.querySelector<HTMLCanvasElement>('#view')!);
-document.querySelector('#ui')!.textContent = 'PROPAGANDA';
+document.querySelector('#ui')!.textContent = 'PROPERGANDER';
