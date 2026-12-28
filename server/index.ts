@@ -20,9 +20,10 @@ async function main(): Promise<void> {
   }
   const config = readConfig(process.env, log);
   const sessionSecret = await resolveSessionSecret(config);
-  const maps = await createMapStore({ dir: path.join(config.dataDir, 'maps'), log });
+  const packsDir = path.join(root, 'packs');
+  const maps = await createMapStore({ dir: path.join(config.dataDir, 'maps'), log, packsDir });
   const hub = createHub({ maps, log });
-  const app = await createApp({ config, sessionSecret, maps, hub, log, clientDir: path.join(root, 'dist') });
+  const app = await createApp({ config, sessionSecret, maps, hub, log, clientDir: path.join(root, 'dist'), packsDir });
 
   const stop = (signal: string) => {
     log.info(`${signal}: closing`);

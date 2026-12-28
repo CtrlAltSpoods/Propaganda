@@ -92,29 +92,47 @@ async function download(url: string): Promise<{ json: Json; bin: Uint8Array }> {
   return { json, bin };
 }
 
+/** One decoder of KTX2 textures for all files being read at the same time, because each starts its own workers. */
+let shared: { loader: KTX2Loader; users: number } | null = null;
+
+function borrowKtx2(renderer?: THREE.WebGLRenderer): { loader: KTX2Loader; done(): void } {
+  if (!shared) {
+    const manager = new THREE.LoadingManager();
+    // The transcoder's files have hashed names in a build, so point its fixed names at them.
+    manager.setURLModifier((u) => (u.endsWith('basis_transcoder.js') ? basisJs : u.endsWith('basis_transcoder.wasm') ? basisWasm : u));
+    const loader = new KTX2Loader(manager).setTranscoderPath('basis/');
+    const probe = renderer ?? new THREE.WebGLRenderer();
+    loader.detectSupport(probe);
+    if (!renderer) {
+      probe.dispose();
+      probe.forceContextLoss();
+    }
+    shared = { loader, users: 0 };
+  }
+  const mine = shared;
+  mine.users++;
+  return {
+    loader: mine.loader,
+    done() {
+      if (--mine.users > 0) return;
+      mine.loader.dispose();
+      shared = null;
+    },
+  };
+}
+
 async function decode(json: Json, bin: Uint8Array, renderer?: THREE.WebGLRenderer): Promise<GLTF> {
   const manager = new THREE.LoadingManager();
   const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
   const draco = new DRACOLoader(manager).setDecoderPath({ js: dracoJs, wasm: dracoWasm } as unknown as string);
   loader.setDRACOLoader(draco);
-  let ktx2: KTX2Loader | null = null;
-  if (json.textures?.some((t: Json) => t.extensions?.KHR_texture_basisu)) {
-    ktx2 = new KTX2Loader(manager).setTranscoderPath('basis/');
-    // The transcoder's files have hashed names in a build, so point its fixed names at them.
-    manager.setURLModifier((u) => (u.endsWith('basis_transcoder.js') ? basisJs : u.endsWith('basis_transcoder.wasm') ? basisWasm : u));
-    const probe = renderer ?? new THREE.WebGLRenderer();
-    ktx2.detectSupport(probe);
-    if (!renderer) {
-      probe.dispose();
-      probe.forceContextLoss();
-    }
-    loader.setKTX2Loader(ktx2);
-  }
+  const ktx2 = json.textures?.some((t: Json) => t.extensions?.KHR_texture_basisu) ? borrowKtx2(renderer) : null;
+  if (ktx2) loader.setKTX2Loader(ktx2.loader);
   try {
     return await loader.parseAsync(pack(json, bin), '');
   } finally {
     draco.dispose();
-    ktx2?.dispose();
+    ktx2?.done();
   }
 }
 

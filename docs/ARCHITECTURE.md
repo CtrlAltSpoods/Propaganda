@@ -48,7 +48,8 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
 | `GET /api/maps/:id/props` | The uploader's `PropChoices` for an imported map |
 | `PUT /api/maps/:id/props` `PropChoices` | Uploader only, returns `{ summary, warnings }` |
 | `DELETE /api/maps/:id` | Uploader only |
-| `GET /packs/...` | Files of the realistic maps and people that ship with the game |
+| `GET /packs/index.json` | `PackIndex`: the realistic maps and people that ship with the game |
+| `GET /packs/<name>?v=<hash>` | One of its files, cached for good; an old hash gives 404 |
 
 Errors are `{ error: string }` with a message fit for players. A share link is `/?room=CODE`.
 
