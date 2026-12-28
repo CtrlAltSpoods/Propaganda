@@ -1,0 +1,106 @@
+/** Flat poster pictures, drawn as SVG. All original. */
+import { INK } from '../../shared/palette.ts';
+import { POSTERS, type PosterArt, type PosterMotif } from '../../shared/posters.ts';
+import type { MapSummary } from '../../shared/types.ts';
+import { h, svg } from './dom.ts';
+import { hash } from './format.ts';
+
+type Draw = (m: string, a: string, p: string) => string;
+
+/** Each fills a 200 x 200 box. m = main ink, a = accent, p = paper. */
+const MOTIFS: Record<PosterMotif, Draw> = {
+  chair: (m, a, p) => `<path fill="${m}" d="M52 8h84l8 100h22l8 22h-12l10 70h-20l-12-70H68l-8 70H40l10-74z"/>
+    <path fill="${p}" d="M70 26h50l2 16H69zM68 56h56l3 34H66z"/>
+    <path fill="${a}" d="M50 108h116l8 22H48z"/><circle cx="84" cy="73" r="9" fill="${a}"/><circle cx="109" cy="73" r="9" fill="${a}"/>
+    <circle cx="87" cy="73" r="4" fill="${p}"/><circle cx="112" cy="73" r="4" fill="${p}"/>`,
+  eye: (m, a, p) => `<path fill="${m}" d="M4 100 60 48h80l56 52-56 52H60z"/><circle cx="100" cy="100" r="42" fill="${a}"/>
+    <circle cx="100" cy="100" r="20" fill="${p}"/><path fill="${m}" d="M30 40 14 18l12-8 18 22zM94 32V6h12v26zM156 32l18-22 12 8-16 22z"/>`,
+  lamp: (m, a, p) => `<path fill="${m}" d="M64 10h72l34 84H30z"/><path fill="${m}" d="M92 94h16v86H92zM58 180h84v16H58z"/>
+    <path fill="${a}" d="M30 94h140v12H30z"/><path fill="${p}" d="M72 48h20v20H72zM108 48h20v20h-20z"/><path fill="${m}" d="M80 54h8v8h-8zM116 54h8v8h-8z"/>`,
+  megaphone: (m, a) => `<path fill="${m}" d="M20 78h44l82-52v132l-82-48H20z"/><path fill="${a}" d="M146 16h14v152h-14zM42 110h30l14 66H56z"/>
+    <path fill="${m}" d="M172 58l22-14v18l-22 12zM172 86h24v14h-24zM172 112l22 12v18l-22-14z"/>`,
+  turnip: (m, a, p) => `<path fill="${a}" d="M94 66 60 6l36 22 6-26 10 28 36-20-34 56z"/><path fill="${m}" d="M56 60h88l36 44-28 48-36 14-14 34-14-34-38-14-28-48z"/>
+    <path fill="${p}" d="M44 116h60v8H44zM88 134h52v8H88z"/>`,
+  fist_spoon: (m, a) => `<path fill="${a}" d="M80 4h40l12 24-12 40h-12v128H92V68H80L68 28z"/><path fill="${m}" d="M56 96h84l14 14v46l-22 22v22H70v-22l-26-26v-34z"/>
+    <path fill="${a}" d="M66 116h74v6H66zM66 134h74v6H66z"/>`,
+  teapot: (m, a, p) => `<path fill="${m}" d="M62 66h84l24 34 26-20-4 22-28 52-22 22H66l-22-22-26-6-14-20V92l16-16h34zM44 92H26l-6 8v20l6 10 14 4z"/>
+    <path fill="${a}" d="M66 50h76l6 16H60zM94 32h20v18H94z"/><path fill="${p}" d="M82 104h16v16H82zM114 104h16v16h-16z"/>`,
+  rays_crate: (m, a, p) => `<path fill="${a}" d="M96 48 88 4h24l-8 44zM40 62 12 30l18-14 26 36zM160 62l28-32-18-14-26 36z"/>
+    <path fill="${m}" d="M34 66h132v128H34z"/><path fill="${p}" d="M48 80h104v12H48zM48 168h104v12H48z"/><path fill="${a}" d="M48 102h104v56H48z"/>
+    <path fill="${p}" d="M72 118h18v20H72zM110 118h18v20h-18z"/><path fill="${a}" d="M80 126h8v10h-8zM118 126h8v10h-8z"/>`,
+  sofa: (m, a, p) => `<path fill="${m}" d="M34 50h132l12 12v40h18v66h-16v18h-20v-18H40v18H20v-18H4v-66h18V62z"/><path fill="${a}" d="M40 104h58v32H40zM102 104h58v32h-58z"/>
+    <path fill="${p}" d="M70 72h14v14H70zM116 72h14v14h-14z"/>`,
+  plant: (m, a, p) => `<path fill="${m}" d="M94 130 30 104 14 60l48 18L40 14l48 32L100 0l12 46 48-32-22 64 48-18-16 44-64 26z"/><path fill="${a}" d="M52 126h96l-12 72H64z"/>
+    <path fill="${p}" d="M80 74h14v16H80zM108 74h14v16h-14z"/><path fill="${a}" d="M86 80h7v8h-7zM114 80h7v8h-7z"/>`,
+};
+
+export function motif(art: PosterArt): SVGSVGElement {
+  return svg(`<svg viewBox="0 0 200 200" aria-hidden="true">${MOTIFS[art.motif](INK[art.main], INK[art.accent], INK[art.paper])}</svg>`);
+}
+
+/** A whole joke poster, sized by its container. */
+export function poster(index: number): HTMLElement {
+  const art = POSTERS[index % POSTERS.length]!;
+  const dark = ['red', 'navy', 'orange'].includes(art.paper);
+  const el = h('figure', { class: 'poster' },
+    h('strong', {}, art.headline), motif(art), h('figcaption', {}, art.footer));
+  el.style.background = INK[art.paper];
+  el.style.color = dark ? INK.cream : INK[art.main === 'cream' ? 'charcoal' : art.main];
+  return el;
+}
+
+const scene = (body: string) => svg(`<svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${body}</svg>`);
+
+const SCENES: Record<string, string> = {
+  print_works: `<path fill="${INK.mustard}" d="M0 0h320v180H0z"/><path fill="${INK.navy}" d="M0 60h40V24h28v36h24V10h28v50h200v120H0z"/>
+    <path fill="${INK.teal}" d="M140 74h30v26h-30zM184 74h30v26h-30zM228 74h30v26h-30zM272 74h30v26h-30z"/>
+    <circle cx="92" cy="126" r="34" fill="${INK.red}"/><circle cx="172" cy="138" r="28" fill="${INK.red}"/><circle cx="92" cy="126" r="9" fill="${INK.cream}"/><circle cx="172" cy="138" r="8" fill="${INK.cream}"/>
+    <path fill="${INK.cream}" d="m0 158 92-66 80 18 148 34v14L172 124 92 106 0 172z"/>`,
+  town: `<path fill="${INK.sky}" d="M0 0h320v180H0z"/><path fill="${INK.red}" d="M0 76l36-26 36 26v74H0zM232 66l44-30 44 30v84h-88z"/><path fill="${INK.mustard}" d="M72 88h56v62H72zM186 84h46v66h-46z"/>
+    <path fill="${INK.navy}" d="M130 46l28-36 28 36v104h-56z"/><circle cx="158" cy="68" r="17" fill="${INK.cream}"/><path fill="${INK.navy}" d="M156 56h4v12h8v4h-12z"/>
+    <path fill="${INK.cream}" d="M14 88h16v20H14zM42 88h16v20H42zM84 100h12v18H84zM104 100h12v18h-12zM196 98h10v18h-10zM214 98h10v18h-10zM248 82h16v22h-16zM286 82h16v22h-16zM0 150h320v30H0z"/><path fill="${INK.tan}" d="M100 160h120l30 20H70z"/>`,
+  harvest: `<path fill="${INK.cream}" d="M0 0h320v180H0z"/><circle cx="66" cy="50" r="28" fill="${INK.orange}"/><path fill="${INK.green}" d="M0 90l90-22 110 16 120-24v120H0z"/>
+    <path fill="${INK.olive}" d="M0 180 130 86h16L70 180zM130 180l32-94h16l26 94zM250 180l-56-94h16l110 78v16z"/>
+    <path fill="${INK.darkRed}" d="M226 92V54l26-22 26 22v38z"/><path fill="${INK.cream}" d="M244 66h16v26h-16z"/>
+    <path fill="${INK.cream}" d="M108 112h44l16 20-12 24-18 8-8 14-8-14-18-8-12-24z"/><path fill="${INK.green}" d="M126 112 112 82l16 12 4-14 6 14 16-10-14 28z"/>`,
+  metro: `<path fill="${INK.navy}" d="M0 0h320v180H0z"/><path fill="${INK.teal}" d="M30 180V70l60-50h140l60 50v110z"/><path fill="${INK.black}" d="M70 180V84l40-36h100l40 36v96z"/>
+    <path fill="${INK.red}" d="M100 160V80l18-16h84l18 16v80z"/><path fill="${INK.cream}" d="M112 84h42v34h-42zM166 84h42v34h-42zM140 68h40v8h-40z"/><circle cx="122" cy="140" r="8" fill="${INK.mustard}"/><circle cx="198" cy="140" r="8" fill="${INK.mustard}"/>
+    <path fill="${INK.mustard}" d="M0 164h70v5H0zM250 164h70v5h-70z"/>`,
+};
+
+/**
+ * Picture for a map. Imported maps can look like anything, so theirs is a
+ * neutral survey sheet of made-up contours, never a poster promising a style
+ * the map does not have.
+ */
+export function mapPicture(map: Pick<MapSummary, 'id' | 'imported'>): SVGSVGElement {
+  const own = !map.imported && SCENES[map.id];
+  if (own) return scene(own);
+  let n = hash(map.id);
+  const rnd = () => ((n = Math.imul(n ^ (n >>> 15), 2246822519) + 374761393) >>> 0) / 4294967296;
+  let body = `<path fill="${INK.steel}" d="M0 0h320v180H0z"/>`;
+  for (let hill = 0; hill < 3; hill++) {
+    const cx = 40 + hill * 110 + rnd() * 40, cy = 40 + rnd() * 100, size = 50 + rnd() * 45;
+    const wobble = Array.from({ length: 10 }, () => 0.75 + rnd() * 0.5);
+    for (let ring = 5; ring > 0; ring--) {
+      const pts = wobble.map((k, i) => {
+        const a = (i / 10) * Math.PI * 2, d = (size * ring * k) / 5;
+        return `${(cx + Math.cos(a) * d * 1.3).toFixed(0)} ${(cy + Math.sin(a) * d).toFixed(0)}`;
+      });
+      body += `<path fill="none" stroke="${INK.cream}" stroke-opacity=".7" stroke-width="1.5" stroke-linejoin="round" d="M${pts.join('L')}z"/>`;
+    }
+  }
+  return scene(body);
+}
+
+/** Leaflets that cover a blinded hunter's view. */
+export function leaflets(): HTMLElement[] {
+  let n = 7;
+  const rnd = () => ((n = (n * 48271) % 2147483647) / 2147483647);
+  return Array.from({ length: 24 }, (_, i) => {
+    const el = h('div', { class: 'leaflet' }, POSTERS[i % POSTERS.length]!.headline);
+    const art = POSTERS[i % POSTERS.length]!;
+    el.style.cssText = `left:${(i % 6) * 17 - 4 + rnd() * 6}%;top:${Math.floor(i / 6) * 26 - 6 + rnd() * 8}%;rotate:${rnd() * 60 - 30}deg;background:${INK[art.paper]};color:${INK[art.main]}`;
+    return el;
+  });
+}

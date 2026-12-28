@@ -1,0 +1,140 @@
+/** The map collection: choose, import and delete. Used on the home screen and in the lobby. */
+import type { MapSummary } from '../../shared/types.ts';
+import { MAX_GLB_BYTES } from '../../shared/constants.ts';
+import { mapPicture } from './art.ts';
+import type { Ctx } from './context.ts';
+import { button, css, disable, flag, h, keyed, message, show, text } from './dom.ts';
+import { fileProblem, megabytes, nameFromFile, plural } from './format.ts';
+
+const MAX_MAP_NAME = 40;
+
+export function mapLibrary(ctx: Ctx, pickLabel: string, onPick: (map: MapSummary) => void) {
+  let filter: 'all' | 'ours' | 'imported' = 'all';
+  let chosen: string | null = null;
+
+  const card = (first: MapSummary) => {
+    let map = first;
+    const name = h('h3'), tag = h('p', { class: 'tagline' }), facts = h('p', { class: 'facts' });
+    const pick = button(pickLabel, () => onPick(map), 'primary small');
+    let sure = false;
+    const remove = button('Delete', async () => {
+      if (!sure) {
+        sure = true;
+        text(remove, 'Delete for good?');
+        setTimeout(() => { sure = false; text(remove, 'Delete'); }, 4000);
+        return;
+      }
+      disable(remove, true);
+      try {
+        await ctx.actions.deleteMap(map.id);
+        ctx.toast(`Deleted ${map.name}.`, 'good');
+      } catch (e) {
+        ctx.toast(message(e), 'bad');
+      }
+      disable(remove, false);
+    }, 'plain small');
+    const el = h('article', { class: 'map' }, mapPicture(map), h('div', { class: 'map-text' }, name, tag, facts, h('div', { class: 'actions' }, pick, remove)));
+    return {
+      el,
+      update(next: MapSummary) {
+        map = next;
+        text(name, map.name);
+        text(tag, map.tagline || map.description);
+        el.title = map.description;
+        const size = map.suggestedPlayers ? `Best with ${map.suggestedPlayers[0]} to ${map.suggestedPlayers[1]} players` : '';
+        text(facts, [map.imported ? 'Imported' : '', plural(map.propCount, 'object'), size].filter(Boolean).join(', '));
+        show(remove, map.imported && !!map.ownerId && map.ownerId === ctx.state.me?.id);
+        flag(el, 'chosen', map.id === chosen);
+        text(pick, map.id === chosen ? 'Chosen' : pickLabel);
+      },
+    };
+  };
+  const grid = h('div', { class: 'maps' });
+  const draw = keyed<MapSummary>(grid, (m) => m.id, card);
+  const none = h('p', { class: 'empty' });
+
+  const filters = (['all', 'ours', 'imported'] as const).map((id) => h('button', {
+    type: 'button', class: 'chip', onclick: () => { filter = id; update(); },
+  }, { all: 'All maps', ours: 'Built in', imported: 'Imported' }[id]));
+
+  // ---- importing
+  let file: File | null = null;
+  const input = h('input', { type: 'file', accept: '.glb,model/gltf-binary', class: 'unseen', onchange: () => { take(input.files?.[0]); input.value = ''; } });
+  const problem = h('p', { class: 'error', role: 'alert' });
+  const fileName = h('p', { class: 'facts' });
+  const name = h('input', { type: 'text', maxlength: MAX_MAP_NAME, required: true, autocomplete: 'off' });
+  const go = h('button', { type: 'submit', class: 'btn primary' }, 'Import map');
+  const bar = h('div', { class: 'bar' }, h('i'));
+  const progress = h('p', { role: 'status' });
+  const outcome = h('div', { class: 'outcome', role: 'status' });
+  const cancel = button('Choose another file', () => { file = null; stage('pick'); }, 'plain');
+  const form = h('form', { onsubmit: send }, fileName, h('label', {}, 'Map name', name), h('div', { class: 'actions' }, go, cancel));
+  const working = h('div', {}, progress, bar);
+  const drop = h('div', { class: 'import' },
+    h('div', {}, h('h3', {}, 'Import your own map'),
+      h('p', {}, `Realistic, cartoon or anything between: an imported map keeps its own materials and lighting. Use a .glb file up to ${megabytes(MAX_GLB_BYTES)}.`),
+      h('p', { class: 'hint' }, 'Objects whose names start with PROP_ become disguises. If there are none, the game adds its own furniture.')),
+    h('div', { class: 'import-side' }, button('Choose a file', () => input.click(), 'pick'), form, working, outcome, problem, input));
+  const pickButton = drop.querySelector<HTMLButtonElement>('.pick')!;
+
+  function stage(s: 'pick' | 'name' | 'working') {
+    show(pickButton, s === 'pick');
+    show(form, s === 'name');
+    show(working, s === 'working');
+  }
+  stage('pick');
+
+  function take(next: File | undefined) {
+    if (!next) return;
+    outcome.replaceChildren();
+    const wrong = fileProblem(next.name, next.size);
+    text(problem, wrong ?? '');
+    if (wrong) { ctx.audio.play('ui_error'); file = null; stage('pick'); return; }
+    file = next;
+    text(fileName, `${next.name}, ${megabytes(next.size)}`);
+    name.value = nameFromFile(next.name);
+    stage('name');
+    name.focus();
+    name.select();
+  }
+  async function send(e: Event) {
+    e.preventDefault();
+    if (!file || !name.value.trim()) return;
+    stage('working');
+    text(problem, '');
+    text(progress, 'Uploading');
+    css(bar, '--done', '0');
+    try {
+      const { summary, warnings } = await ctx.actions.importMap(file, name.value.trim(), (f) => {
+        css(bar, '--done', String(Math.min(1, f)));
+        text(progress, f >= 1 ? 'Checking the map. Big ones take a moment.' : `Uploading, ${Math.floor(f * 100)}%`);
+      });
+      file = null;
+      outcome.replaceChildren(h('p', { class: 'good' }, `${summary.name} is ready, with ${plural(summary.propCount, 'object')}.`));
+      if (warnings.length) outcome.append(h('ul', {}, ...warnings.map((w) => h('li', {}, w))));
+      stage('pick');
+    } catch (err) {
+      ctx.audio.play('ui_error');
+      text(problem, message(err));
+      stage('name');
+    }
+  }
+  // Dropping a file anywhere on the panel works; missing it must not leave the game.
+  const el = h('div', { class: 'library' }, h('div', { class: 'chips', role: 'group', 'aria-label': 'Show' }, ...filters), grid, none, drop);
+  el.addEventListener('dragover', (e) => { e.preventDefault(); flag(drop, 'over', true); });
+  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget as Node)) flag(drop, 'over', false); });
+  el.addEventListener('drop', (e) => {
+    e.preventDefault();
+    flag(drop, 'over', false);
+    if (working.hidden) take(e.dataTransfer?.files[0]);
+  });
+
+  function update() {
+    const maps = ctx.state.maps.filter((m) => filter === 'all' || m.imported === (filter === 'imported'));
+    filters.forEach((b, i) => b.setAttribute('aria-pressed', String(['all', 'ours', 'imported'][i] === filter)));
+    draw(maps);
+    show(none, maps.length === 0);
+    text(none, filter === 'imported' ? 'Nobody has imported a map yet. Yours could be the first.' : 'The maps have not arrived yet.');
+  }
+  return { el, update, choose(id: string | null) { chosen = id; update(); } };
+}

@@ -1,0 +1,81 @@
+/** Wording and number rules, free of the DOM so they can be tested. */
+import { MAX_GLB_BYTES, SETTING_LIMITS } from '../../shared/constants.ts';
+import type { Phase, RoomSettings } from '../../shared/types.ts';
+
+export function clock(seconds: number): string {
+  const s = Math.max(0, Math.ceil(Number.isFinite(seconds) ? seconds : 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export function duration(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  const m = Math.floor(seconds / 60), s = seconds % 60;
+  return s ? `${m} min ${s} s` : `${m} min`;
+}
+
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Accepts a bare code, or a share link pasted whole. */
+export function roomCode(input: string): string {
+  const link = /[?&]room=([^&#\s]+)/i.exec(input);
+  return (link ? link[1]! : input).replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 12);
+}
+
+export const shareLink = (origin: string, code: string) => `${origin}/?room=${encodeURIComponent(code)}`;
+
+/** 'old_harbour-v2.glb' -> 'Old harbour v2' */
+export function nameFromFile(file: string): string {
+  const base = file.replace(/\.[^.]*$/, '').replace(/[_\-\s]+/g, ' ').trim().slice(0, 40).trim();
+  return base ? base[0]!.toUpperCase() + base.slice(1) : 'My map';
+}
+
+export function fileProblem(name: string, size: number): string | null {
+  if (!/\.glb$/i.test(name)) {
+    return /\.gltf$/i.test(name)
+      ? 'That is a .gltf file. Export it as a single .glb file instead.'
+      : 'Maps need to be .glb files. Most 3D programs can export one.';
+  }
+  if (size > MAX_GLB_BYTES) return `That file is ${megabytes(size)}. The limit is ${megabytes(MAX_GLB_BYTES)}.`;
+  if (size === 0) return 'That file is empty.';
+  return null;
+}
+export const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1048576))} MB`;
+
+export type NumberSetting = keyof typeof SETTING_LIMITS;
+const STEPS: Record<NumberSetting, number> = { maxPlayers: 1, rounds: 1, hideSeconds: 5, huntSeconds: 30, hunters: 1, bots: 1 };
+
+/** The next value up or down, inside the limits the server enforces. */
+export function stepSetting(key: NumberSetting, value: number, dir: 1 | -1, room?: Pick<RoomSettings, 'maxPlayers'>): number {
+  const [lo, max] = SETTING_LIMITS[key];
+  const hi = key === 'bots' && room ? Math.min(max, room.maxPlayers - 1) : max;
+  return Math.min(hi, Math.max(lo, value + dir * STEPS[key]));
+}
+
+export function settingText(key: NumberSetting, value: number): string {
+  if (key === 'hideSeconds' || key === 'huntSeconds') return duration(value);
+  if (key === 'hunters' && value === 0) return 'Auto';
+  if (key === 'bots' && value === 0) return 'None';
+  return String(value);
+}
+
+export const PHASE_TEXT: Record<Phase, string> = {
+  lobby: 'In the lobby', loading: 'Starting', hiding: 'Hiding', hunting: 'Hunting', roundEnd: 'Between rounds', matchEnd: 'Finishing',
+};
+
+/** The server's short reason codes, in words. Anything else is shown as sent. */
+export function reasonText(reason: string, survivors: number): string {
+  switch (reason) {
+    case 'time': return survivors === 1 ? 'Time ran out with one prop still at large.' : `Time ran out with ${survivors} props still at large.`;
+    case 'allCaught': return 'Every last prop was found.';
+    case 'huntersOut': return 'The hunters stamped too much innocent furniture.';
+    case 'left': return 'The other side went home.';
+    default: return reason;
+  }
+}
+
+/** Steady number for a string, for picking artwork. */
+export function hash(s: string): number {
+  let n = 2166136261;
+  for (let i = 0; i < s.length; i++) n = Math.imul(n ^ s.charCodeAt(i), 16777619);
+  return n >>> 0;
+}

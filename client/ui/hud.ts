@@ -1,0 +1,232 @@
+/**
+ * What is drawn over the game. Maps may be dark, bright, flat or photographic,
+ * so nothing here relies on the scene behind it: every reading sits on its own
+ * solid plate, and the crosshair is light with a dark edge.
+ */
+import { WRONG_HIT_COST } from '../../shared/constants.ts';
+import type { RoomPlayer } from '../../shared/types.ts';
+import type { Hud } from '../contracts.ts';
+import { leaflets } from './art.ts';
+import type { chatLog } from './chat.ts';
+import { self, type Ctx, type Slice } from './context.ts';
+import { attr, button, css, flag, h, keyed, show, text } from './dom.ts';
+import { clock, reasonText } from './format.ts';
+import { avatar, helpText } from './home.ts';
+import { propIcon } from './icons.ts';
+import { KEYS } from './keys.ts';
+
+const FEED_MS = 6000;
+
+export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
+  // ---- clock and counts
+  const phase = h('span', { class: 'phase' }), time = h('strong', { class: 'time' }), round = h('span', { class: 'round' });
+  const props = h('strong'), propsWord = h('span'), hunters = h('strong'), huntersWord = h('span');
+  const board = h('div', { class: 'clock' },
+    h('div', { class: 'tally side-prop' }, props, propsWord),
+    h('div', { class: 'time-box' }, phase, time, round),
+    h('div', { class: 'tally side-hunter' }, hunters, huntersWord));
+
+  // ---- health and disguise
+  const icon = h('img', { alt: '' }), what = h('strong'), detail = h('span');
+  const hp = h('div', { class: 'hp', role: 'meter', 'aria-label': 'Health', 'aria-valuemin': 0 }, h('i')), hpText = h('span', { class: 'hp-text' });
+  const status = h('div', { class: 'status-card' }, h('div', { class: 'disguise' }, icon, h('div', {}, what, detail)), h('div', { class: 'hp-row' }, hp, hpText));
+
+  // ---- actions
+  const action = (key: string, label: string) => {
+    const name = h('span', {}, label), note = h('span', { class: 'note' });
+    const el = h('li', {}, h('kbd', {}, key), name, note);
+    return {
+      el,
+      draw(visible: boolean, ready: boolean, noteText = '', labelText = label) {
+        show(el, visible);
+        flag(el, 'spent', !ready);
+        text(note, noteText);
+        text(name, labelText);
+      },
+    };
+  };
+  const lock = action(KEYS.lock, 'Hold angle'), taunt = action(KEYS.taunt, 'Taunt'), decoy = action(KEYS.decoy, 'Decoy'),
+    leaflet = action(KEYS.leaflets, 'Leaflets'), stamp = action(KEYS.stamp, 'Stamp'), megaphone = action(KEYS.megaphone, 'Megaphone');
+  const actions = h('ul', { class: 'actions-list' }, lock.el, taunt.el, decoy.el, leaflet.el, stamp.el, megaphone.el);
+  const soon = h('p', { class: 'soon' });
+
+  // ---- middle of the screen
+  const cross = h('div', { class: 'cross', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('b'));
+  const mark = h('div', { class: 'mark', 'aria-hidden': 'true' }, h('i'), h('i'));
+  const wrong = h('p', { class: 'wrong' }, `Innocent. ${WRONG_HIT_COST} health lost`);
+  const target = h('span'), prompt = h('p', { class: 'prompt' }, h('kbd', {}, KEYS.disguise), target);
+  const watched = h('span'), watching = h('p', { class: 'watching' }, watched, h('kbd', {}, KEYS.next), 'Next player');
+  const focus = button('Click to play', ctx.actions.resume, 'black huge focus-button');
+
+  // ---- covers
+  const papers = leaflets();
+  const paper = h('div', { class: 'papers', 'aria-hidden': 'true' }, ...papers);
+  const waitTime = h('strong', { class: 'wait-time' });
+  const blindfold = h('div', { class: 'blindfold' }, h('div', {}, h('h2', {}, 'No peeking'), waitTime,
+    h('p', {}, 'The props are hiding. When the blindfold comes off, stamp whatever does not belong.'),
+    h('p', {}, `Each innocent object costs you ${WRONG_HIT_COST} health. `, h('kbd', {}, KEYS.megaphone), ' makes nearby props give themselves away.')));
+  const flash = h('div', { class: 'flash', 'aria-hidden': 'true' });
+
+  // ---- feed, meters, connection
+  const feed = h('div', { class: 'feed', role: 'log', 'aria-label': 'Events' });
+  const meters = h('p', { class: 'meters' });
+  const lost = h('p', { class: 'banner lost', role: 'status' }, 'Lost the server. Trying to reconnect.');
+
+  // ---- scores
+  const scoreTitle = h('h2'), scoreRows = h('div', { class: 'score-rows' });
+  const drawScores = keyed<RoomPlayer>(scoreRows, (p) => p.id, (p) => {
+    const name = h('strong'), side = h('span', { class: 'side' }), catches = h('span'), score = h('span', { class: 'points' }), ping = h('span');
+    const el = h('div', { class: 'score-row' }, avatar(p.avatarUrl, p.name), name, side, catches, score, ping);
+    return {
+      el,
+      update(n) {
+        text(name, n.name);
+        text(side, !n.connected ? 'Left' : n.role === 'spectator' ? 'Watching' : `${n.role === 'prop' ? 'Prop' : 'Hunter'}${n.alive ? '' : ', out'}`);
+        attr(el, 'data-role', n.role);
+        flag(el, 'out', !n.alive || !n.connected);
+        flag(el, 'me', n.id === ctx.state.me?.id);
+        text(catches, n.catches);
+        text(score, n.score);
+        text(ping, n.kind === 'bot' ? 'Bot' : `${Math.round(n.ping)} ms`);
+      },
+    };
+  });
+  const scores = h('div', { class: 'sheet scores' }, scoreTitle,
+    h('div', { class: 'score-row score-head' }, h('span'), h('span', {}, 'Player'), h('span', {}, 'Side'), h('span', {}, 'Catches'), h('span', {}, 'Score'), h('span', {}, 'Ping')), scoreRows);
+
+  // ---- result
+  const verdict = h('strong'), winner = h('span'), reason = h('p'), survivors = h('p');
+  const result = h('div', { class: 'result', role: 'status' }, h('div', { class: 'result-band' }, winner, verdict), h('div', { class: 'result-text' }, reason, survivors));
+
+  // ---- pause menu
+  const pauseHelp = h('div', { class: 'pause-help' }, helpText());
+  const pause = h('div', { class: 'pause', 'data-no-lock': true }, h('div', { class: 'sheet pause-sheet' },
+    h('nav', { 'aria-label': 'Menu' }, h('h2', {}, 'Menu'),
+      button('Back to the game', ctx.actions.resume, 'primary'), button('Settings', ctx.openSettings, 'navy'), button('Leave match', ctx.actions.leaveRoom, 'plain'),
+      h('p', { class: 'hint' }, 'The round carries on while this is open.')),
+    pauseHelp));
+
+  const el = h('main', { class: 'screen game' }, paper, blindfold, flash, cross, mark, wrong, prompt, watching, board, status, h('div', { class: 'corner' }, soon, actions),
+    chat.game.el, feed, meters, lost, result, scores, focus, pause);
+
+  const replay = (node: HTMLElement) => { node.classList.remove('go'); void node.offsetWidth; node.classList.add('go'); };
+  let iconFor = '';
+
+  /** Runs every frame. */
+  function hud(v: Hud) {
+    const { menuOpen, chatOpen, result: over, scoreboardOpen } = ctx.state;
+    const playing = v.alive && v.role !== 'spectator' && !v.spectating;
+    const active = playing && (v.phase === 'hiding' || v.phase === 'hunting');
+    const waiting = v.waiting && playing;
+
+    text(phase, v.phase === 'hiding' ? 'Hiding' : v.phase === 'hunting' ? 'Hunting' : v.phase === 'matchEnd' ? 'Finished' : 'Round over');
+    text(time, clock(v.secondsLeft));
+    flag(time, 'late', v.secondsLeft <= 10 && (v.phase === 'hiding' || v.phase === 'hunting'));
+    text(round, `Round ${v.round} of ${v.rounds}`);
+    text(props, v.propsLeft);
+    text(propsWord, v.propsLeft === 1 ? 'prop left' : 'props left');
+    text(hunters, v.huntersLeft);
+    text(huntersWord, v.huntersLeft === 1 ? 'hunter' : 'hunters');
+
+    show(status, playing && v.phase !== 'matchEnd');
+    attr(status, 'data-role', v.role);
+    if (playing) {
+      text(what, v.role === 'hunter' ? 'Hunter' : v.prop?.name ?? 'No disguise');
+      text(detail, v.role === 'hunter' ? 'Stamp the impostors' : !v.prop ? 'Look at an object to copy it' : v.locked ? 'Holding this angle' : 'Keep still');
+      const id = v.role === 'prop' && v.prop ? v.prop.id : '';
+      const src = id && propIcon(id);
+      show(icon, !!src);
+      if (src && src !== iconFor) icon.src = iconFor = src;
+      const health = Math.max(0, Math.ceil(v.hp));
+      css(hp, '--hp', (v.maxHp > 0 ? Math.min(1, health / v.maxHp) : 0).toFixed(3));
+      flag(hp, 'low', health <= v.maxHp * 0.3);
+      attr(hp, 'aria-valuenow', String(health));
+      attr(hp, 'aria-valuemax', String(v.maxHp));
+      text(hpText, `${health}/${v.maxHp}`);
+    }
+
+    const prop = active && v.role === 'prop', hunter = active && v.role === 'hunter' && !waiting;
+    const wait = (s: number) => (s > 0 ? `${Math.ceil(s)} s` : '');
+    show(actions, prop || hunter);
+    lock.draw(prop && !!v.prop, true, '', v.locked ? 'Let go of angle' : 'Hold angle');
+    taunt.draw(prop, v.tauntIn <= 0, wait(v.tauntIn));
+    decoy.draw(prop && !!v.prop, v.decoys > 0, `${v.decoys} left`);
+    leaflet.draw(prop, v.leaflets > 0, `${v.leaflets} left`);
+    stamp.draw(hunter, true);
+    megaphone.draw(hunter, v.megaphoneIn <= 0, wait(v.megaphoneIn));
+    const blurt = prop && v.phase === 'hunting' && v.autoTauntIn > 0 && v.autoTauntIn <= 10;
+    show(soon, blurt);
+    if (blurt) text(soon, `Taunt now, or you will blurt one out in ${Math.ceil(v.autoTauntIn)} s`);
+
+    show(cross, active && !waiting);
+    flag(cross, 'dot', v.role === 'prop');
+    show(prompt, prop && !!v.target && v.pointerLocked);
+    if (v.target) text(target, `Become ${v.target}`);
+    show(watching, !playing && !over);
+    text(watched, v.spectating ? `Watching ${v.spectating}` : 'You are out for this round');
+
+    show(blindfold, waiting);
+    if (waiting) text(waitTime, clock(v.secondsLeft));
+    show(paper, v.blinded > 0);
+    if (v.blinded > 0) papers.forEach((p, i) => flag(p, 'gone', ((i * 7) % papers.length) / papers.length >= v.blinded));
+
+    show(focus, !v.pointerLocked && !menuOpen && !chatOpen && !over && !scoreboardOpen && v.phase !== 'matchEnd');
+    show(meters, ctx.state.settings.showFps);
+    if (ctx.state.settings.showFps) text(meters, `${Math.round(v.fps)} fps, ${Math.round(v.ping)} ms`);
+  }
+
+  function update(changed: ReadonlySet<Slice>) {
+    const s = ctx.state;
+    const finished = (s.hud?.phase ?? s.room?.phase) === 'matchEnd';
+    if (changed.has('room') || changed.has('me') || changed.has('scoreboardOpen') || changed.has('hud')) {
+      show(scores, s.scoreboardOpen || finished);
+      if (s.room && (s.scoreboardOpen || finished)) {
+        const ranked = [...s.room.players].sort((a, b) => b.score - a.score || b.catches - a.catches || a.name.localeCompare(b.name));
+        const top = ranked.filter((p) => p.score === ranked[0]?.score);
+        text(scoreTitle, !finished ? `${s.room.mapName}, round ${s.room.round} of ${s.room.settings.rounds}`
+          : top.length === 1 ? `${top[0]!.name} wins the match` : 'The match is a draw');
+        drawScores(ranked);
+      }
+    }
+    if (changed.has('result') || changed.has('hud') || changed.has('room')) {
+      const r = s.result;
+      show(result, !!r && !finished);
+      if (r) {
+        const neutral = self(s)?.role === 'spectator' && !r.youWon;
+        attr(result, 'data-winner', r.winner);
+        text(winner, r.winner === 'props' ? 'Props win' : 'Hunters win');
+        text(verdict, r.youWon ? 'Your side won' : neutral ? '' : 'Your side lost');
+        text(reason, reasonText(r.reason, r.survivors.length));
+        const names = r.survivors.map((id) => s.room?.players.find((p) => p.id === id)?.name ?? id);
+        show(survivors, names.length > 0);
+        text(survivors, `Never found: ${names.join(', ')}.`);
+      }
+    }
+    if (changed.has('menuOpen')) show(pause, s.menuOpen);
+    if (changed.has('chatOpen')) {
+      flag(chat.game.el, 'open', s.chatOpen);
+      if (s.chatOpen) chat.game.input.focus();
+      else chat.game.input.blur();
+    }
+    if (changed.has('connection')) show(lost, s.connection !== 'online');
+    if (!s.hud) [board, status, actions, soon, cross, prompt, watching, blindfold, paper, focus, meters].forEach((e) => show(e, false));
+    else show(board, true);
+    if (s.hud) hud(s.hud);
+  }
+
+  return {
+    el,
+    update,
+    feed(line: string) {
+      const row = h('p', {}, line);
+      feed.append(row);
+      while (feed.childElementCount > 6) feed.firstElementChild!.remove();
+      setTimeout(() => row.remove(), FEED_MS);
+    },
+    hitMarker(kind: 'hit' | 'wrong') {
+      replay(kind === 'hit' ? mark : wrong);
+    },
+    damageFlash: () => replay(flash),
+    clear() { feed.replaceChildren(); },
+  };
+}
