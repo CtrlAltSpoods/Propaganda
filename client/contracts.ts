@@ -1,6 +1,6 @@
 /** Interfaces between client modules. CONTRACT FILE. */
 import type {
-  ActiveProp, Decoy, Identity, LoadedMap, MapSummary, Phase, Role, RoomSettings, RoomState, RoomSummary, Vec3,
+  ActiveProp, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RoomSettings, RoomState, RoomSummary, Vec3,
 } from '../shared/types.ts';
 import type { CollisionWorld } from '../shared/physics/contract.ts';
 import type { GameEvent } from '../shared/protocol.ts';
@@ -53,10 +53,22 @@ export interface GameRenderer {
   resize(): void;
   /** Small picture of a prop for the interface (data URL, cached). */
   propIcon(map: LoadedMap | null, propId: string): string;
+  /** Opens an imported map's file to list and picture its assets, apart from any map being played. */
+  loadAssets(glbUrl: string): Promise<AssetSheet>;
   stats(): { fps: number; drawCalls: number; triangles: number };
 }
 
-// client/render/glb.ts: export function loadGlbVisual(url: string, renderer?: WebGLRenderer): Promise<GlbVisual>
+/** The assets of one imported map. Holds its models in memory until disposed. */
+export interface AssetSheet {
+  assets: MapAsset[];
+  /** Full extents in metres of one copy, or null when it cannot be measured. */
+  size(id: number): Vec3 | null;
+  /** Square picture as a data URL, drawn when first asked for. `turn` in radians. '' when there is none. */
+  picture(id: number, turn?: number): string;
+  dispose(): void;
+}
+
+// client/render/glb.ts: export function loadGlbVisual(url: string, renderer?: WebGLRenderer, choices?: PropChoices): Promise<GlbVisual>
 export interface GlbVisual {
   /** Everything visible that is not a prop or a marker. */
   scenery: import('three').Object3D;
@@ -168,6 +180,10 @@ export interface UiActions {
   /** Rejects with an Error whose message can be shown as is. */
   importMap(file: File, name: string, onProgress: (fraction: number) => void): Promise<{ summary: MapSummary; warnings: string[] }>;
   deleteMap(id: string): Promise<void>;
+  /** For choosing an imported map's props. The caller disposes the sheet. */
+  openAssets(mapId: string): Promise<{ sheet: AssetSheet; choices: PropChoices }>;
+  /** Uploader only. Rejects with an Error whose message can be shown as is. */
+  savePropChoices(mapId: string, choices: PropChoices): Promise<{ summary: MapSummary; warnings: string[] }>;
   changeSettings(patch: Partial<ClientSettings>): void;
   /** Close the pause menu and take the pointer again. */
   resume(): void;

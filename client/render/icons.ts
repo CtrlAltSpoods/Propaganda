@@ -6,7 +6,8 @@ import type { Vec3 } from '../../shared/types.ts';
 const SIZE = 128;
 const SUPER = 2;
 
-const srgb = (v: number): number => {
+/** Linear 0 - 255 to screen 0 - 255. */
+export const srgb = (v: number): number => {
   const c = v / 255;
   return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055));
 };

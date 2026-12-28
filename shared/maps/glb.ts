@@ -1,7 +1,8 @@
 import { GLB_LIMITS } from '../constants.ts';
 import { getProp, PROPS } from '../props/catalog.ts';
 import { createRng } from '../rng.ts';
-import type { LoadedMap, MapDef, MapLook, PropDef, PropPlacement, Spawn, Vec3 } from '../types.ts';
+import type { LoadedMap, MapDef, MapLook, PropChoices, PropDef, PropPlacement, Spawn, Vec3 } from '../types.ts';
+import { applyPropChoices } from './glb-assets.ts';
 import { checkGltf, type Gltf, INSTANCING, type Json, MapImportError, readContainer } from './glb-file.ts';
 import { type FloorSpot, floorsUnder, openFloor } from './glb-floor.ts';
 import { GeometryReader, isSurface, triangleCount } from './glb-geometry.ts';
@@ -31,10 +32,11 @@ interface Placed {
  * Reads a GLB into a playable map. Runs on the server and in the browser and
  * must give identical results, because both build collision from it.
  * `checkAll` also decodes parts the game rules do not need; used at upload.
+ * `propChoices` changes which objects are props.
  */
 export async function parseGlbMap(
   bytes: Uint8Array,
-  opts: { id: string; name: string; glbUrl: string; checkAll?: boolean },
+  opts: { id: string; name: string; glbUrl: string; checkAll?: boolean; propChoices?: PropChoices | null },
 ): Promise<{ map: LoadedMap; warnings: string[] }> {
   try {
     return await parse(bytes, opts);
@@ -46,18 +48,19 @@ export async function parseGlbMap(
 }
 
 async function parse(
-  bytes: Uint8Array, opts: { id: string; name: string; glbUrl: string; checkAll?: boolean },
+  bytes: Uint8Array, opts: { id: string; name: string; glbUrl: string; checkAll?: boolean; propChoices?: PropChoices | null },
 ): Promise<{ map: LoadedMap; warnings: string[] }> {
   const gltf: Gltf = readContainer(bytes);
   const warnings = checkGltf(gltf);
   const { json } = gltf;
+  const { applied, demoted } = applyPropChoices(json, opts.propChoices);
   const reader = new GeometryReader(gltf);
   await reader.prepare();
   if (opts.checkAll) reader.checkAll();
 
   // ---- sort objects by what their names mean
   const walked = walkScene(json);
-  const scenery: Placed[] = [], colliders: Placed[] = [];
+  const scenery: Placed[] = [], colliders: Placed[] = [], formerProps: Placed[] = [];
   const props = new Map<number, { world: Mat4; parts: Placed[] }>();
   const markers = { props: [] as Mat4[], hunters: [] as Mat4[] };
   let drawn = 0, skinned = 0, misspelt = '';
@@ -88,6 +91,7 @@ async function parse(
     }
     const target = kind === 'col' ? (prop < 0 ? colliders : null) : kind === 'prop' ? props.get(prop)!.parts : kind === 'scenery' ? scenery : null;
     if (target) for (const matrix of matrices) target.push({ mesh: node.mesh, matrix });
+    if (kind === 'scenery' && demoted.has(index)) for (const matrix of matrices) formerProps.push({ mesh: node.mesh, matrix });
   }
   if (skinned > 0) warnings.push('Characters with skeletons are shown standing still, and players can walk through them.');
   if (json.animations?.length > 0) warnings.push('Animations do not play in the game.');
@@ -95,7 +99,8 @@ async function parse(
   if (misspelt) warnings.push(`"${misspelt.slice(0, 40)}" was treated as ordinary scenery. Special names must be in capitals, like PROP_Chair.`);
 
   // ---- collision
-  const solid = colliders.length > 0 ? colliders : scenery;
+  // COL_ meshes do not cover what the author made a prop, so those objects stay solid by themselves.
+  const solid = colliders.length > 0 ? [...colliders, ...formerProps] : scenery;
   const triangles = buildTriangles(json, reader, solid, colliders.length > 0);
   if (triangles.length === 0) {
     throw new MapImportError('The map has nothing solid to stand on. It needs at least one ordinary mesh or one named COL_.');
@@ -136,7 +141,9 @@ async function parse(
     if (placements.length === 0) {
       placements.push(...furnish(free, spawns, opts.id));
       if (placements.length === 0) throw new MapImportError('The map has no props, and no flat open floor to put any on. Name some objects PROP_ so players can copy them.');
-      warnings.push(`The map has no objects named PROP_, so ${placements.length} of the game's own props were placed in it. Props from the map itself hide players better.`);
+      warnings.push(applied
+        ? `None of the map's own assets are props now, so ${placements.length} of the game's own props were placed in it.`
+        : `The map has no objects named PROP_, so ${placements.length} of the game's own props were placed in it. Props from the map itself hide players better.`);
     }
   } else {
     if (spawns.props.length < 8) warnings.push(`Only ${spawns.props.length} prop spawns. Eight or more stops players starting on top of each other.`);
@@ -177,6 +184,7 @@ async function parse(
     spawns,
     ...(customProps.length > 0 && { customProps }),
     glbUrl: opts.glbUrl,
+    ...(applied && { propChoices: applied }),
     suggestedPlayers: suggested,
   };
   return { map: { def, triangles }, warnings };
@@ -299,7 +307,7 @@ function readProps(
       continue;
     }
     const size = lo.map((v, a) => Math.max(0.05, Math.round((hi[a]! - v) * 1000) / 1000)) as Vec3;
-    if (Math.max(...size) > 5) huge.push(node.name);
+    if (Math.max(...size) > 5) huge.push(base.replace(/_/g, ' '));
     const pos = apply(turnMatrix(sin, cos), (lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2);
 
     // Copies of the same model share one type, so a disguise matches all of them.
@@ -319,7 +327,7 @@ function readProps(
   }
   const names = (list: string[]) => list.slice(0, 3).map((n) => `"${n.slice(0, 40)}"`).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '');
   if (ignored.length > 0) warnings.push(`${names(ignored)} left out: no mesh inside, and not the name of one of the game's own props.`);
-  if (huge.length > 0) warnings.push(`${names(huge)}: more than 5 m across, so players may get stuck when disguised as it.`);
+  if (huge.length > 0) warnings.push(`${names([...new Set(huge)])}: more than 5 m across, so players may get stuck when disguised as it.`);
 }
 
 const flatDistance = (a: Vec3, b: Vec3) => (a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2;

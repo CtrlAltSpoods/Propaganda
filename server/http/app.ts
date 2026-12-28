@@ -5,6 +5,8 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { MAX_NAME } from '../../shared/constants.ts';
+import { readChoices } from '../../shared/maps/glb-assets.ts';
+import { MapImportError } from '../../shared/maps/glb.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
 import type { Identity } from '../../shared/types.ts';
 import { createDiscordAuth } from '../auth/discord.ts';
@@ -18,6 +20,7 @@ import { createUploads } from './uploads.ts';
 
 const MAX_MAP_NAME = 40;
 const MAX_WS_MESSAGE = 64 * 1024;
+const MAX_CHOICES_BYTES = 32 * 1024;
 const PING_MS = 25_000;
 /** How long a refused upload may keep sending, so that the player still receives the reason. */
 const DRAIN_MS = 30_000;
@@ -54,6 +57,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   // Generous, because a household or a proxy can share one address.
   const signInLimit = createLimiter(60, 60_000);
   const uploadLimit = createLimiter(30, 600_000);
+  const editLimit = createLimiter(60, 600_000);
   const socketLimit = createLimiter(240, 60_000);
 
   const sockets = new Map<WebSocket, { sid: string; alive: boolean }>();
@@ -81,6 +85,29 @@ export async function createApp(opts: AppOptions): Promise<App> {
       const file = maps.glbPath(mapId(mapFile[1]!));
       if (file && await sendFile(req, res, file, 'private, max-age=31536000, immutable')) return;
       throw new HttpError(404, 'That map does not exist.');
+    }
+
+    const mapProps = /^\/api\/maps\/([^/]+)\/props$/.exec(url.pathname);
+    if (mapProps && (method === 'GET' || method === 'PUT')) {
+      const id = mapId(mapProps[1]!);
+      if (method === 'GET') {
+        if (!maps.has(id)) throw new HttpError(404, 'That map does not exist.');
+        return sendJson(res, 200, maps.propChoices(id) ?? { on: [], off: [] });
+      }
+      const session = sessions.read(req);
+      if (!session) throw new HttpError(401, 'Sign in first.');
+      limit(editLimit, req);
+      if (!maps.has(id)) throw new HttpError(404, 'That map does not exist.');
+      const choices = readChoices(await readJson(req, MAX_CHOICES_BYTES));
+      if (!choices) throw new HttpError(400, 'Those choices could not be read.');
+      try {
+        const saved = await maps.setPropChoices(id, choices, session.identity.id);
+        if (!saved) throw new HttpError(403, 'Only the player who imported a map can change its props.');
+        return sendJson(res, 200, saved);
+      } catch (err) {
+        if (err instanceof MapImportError) throw new HttpError(422, err.message);
+        throw err;
+      }
     }
 
     const mapItem = /^\/api\/maps\/([^/]+)$/.exec(url.pathname);

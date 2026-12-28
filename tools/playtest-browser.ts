@@ -4,6 +4,7 @@
 //
 // A .glb is imported through the game's own import screen first. Prints what each
 // player saw and any browser errors, and saves screenshots. Exits 1 on problems.
+// With EDIT=1 the import's props are changed in the prop editor before the round.
 import { mkdirSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { chromium, type Page } from 'playwright-core';
@@ -62,6 +63,22 @@ try {
     await ann.locator('dialog.picker .outcome .good').waitFor({ timeout: 60_000 });
     log('import:', (await ann.locator('dialog.picker .outcome').innerText()).replace(/\n+/g, ' | '));
     await shot(ann, '0-import');
+    if (process.env.EDIT) {
+      await ann.getByRole('button', { name: 'Choose its props' }).click();
+      const editor = ann.locator('dialog.prop-editor[open]');
+      await editor.locator('.asset').first().waitFor({ timeout: 60_000 });
+      await editor.getByRole('button', { name: 'Everything' }).click();
+      const boxes = editor.locator('.asset input:not(:disabled)');
+      const on: number[] = [], off: number[] = [];
+      for (let i = 0; i < await boxes.count(); i++) (await boxes.nth(i).isChecked() ? on : off).push(i);
+      for (const i of [on[0], off[0]]) if (i !== undefined) await boxes.nth(i).click();
+      log('props:', on.length, 'were ticked,', off.length, 'were not; changed one of each where there was one');
+      await editor.getByRole('button', { name: 'Save props' }).click();
+      await ann.getByText(/^Saved\. /).first().waitFor({ timeout: 60_000 });
+      await shot(ann, '0-props');
+      log('props saved:', (await editor.locator('.prop-foot').innerText()).replace(/\s*\n+\s*/g, ' | '));
+      await editor.getByRole('button', { name: 'Close' }).click();
+    }
   }
   await ann.locator('dialog.picker article.map').filter({ hasText: mapName }).getByRole('button').first().click();
 

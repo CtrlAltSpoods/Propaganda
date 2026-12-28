@@ -9,7 +9,7 @@ import { activeProps } from '../../shared/maps/index.ts';
 import { createCollisionWorld, type CollisionWorld } from '../../shared/physics/index.ts';
 import { getProp } from '../../shared/props/catalog.ts';
 import type { ClientMsg, GameEvent, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
-import type { Decoy, LoadedMap, MoveParams, Phase, Role, RoomState, Vec3 } from '../../shared/types.ts';
+import type { Decoy, LoadedMap, MoveParams, Phase, PropChoices, Role, RoomState, Vec3 } from '../../shared/types.ts';
 import type { AudioEngine, ClientSettings, GameRenderer, Hud, RenderPlayer, Ui } from '../contracts.ts';
 import type { ServerClock } from '../net/clock.ts';
 import { StreamClock } from '../net/clock.ts';
@@ -30,7 +30,8 @@ export interface GameDeps {
   settings(): ClientSettings;
   selfId(): string;
   room(): RoomState | null;
-  loadMap(id: string): Promise<LoadedMap>;
+  /** Reads an imported map with exactly these prop choices. */
+  loadMap(id: string, choices?: PropChoices): Promise<LoadedMap>;
 }
 
 /** Most simulated time one frame may catch up on; the rest is dropped. */
@@ -140,7 +141,7 @@ export class Game {
     this.role = msg.role;
     this.clearRound();
     try {
-      const map = await this.deps.loadMap(msg.mapId);
+      const map = await this.deps.loadMap(msg.mapId, msg.propChoices);
       if (token !== this.loadToken) return;
       const active = activeProps(map.def, msg.layoutSeed);
       const world = createCollisionWorld(map, active);

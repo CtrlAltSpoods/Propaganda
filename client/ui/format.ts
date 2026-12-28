@@ -1,6 +1,6 @@
 /** Wording and number rules, free of the DOM so they can be tested. */
 import { MAX_GLB_BYTES, SETTING_LIMITS } from '../../shared/constants.ts';
-import type { Phase, RoomSettings } from '../../shared/types.ts';
+import type { MapAsset, Phase, PropChoices, RoomSettings, Vec3 } from '../../shared/types.ts';
 
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.ceil(Number.isFinite(seconds) ? seconds : 0));
@@ -40,6 +40,37 @@ export function fileProblem(name: string, size: number): string | null {
   return null;
 }
 export const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1048576))} MB`;
+
+// ---- the prop editor
+
+/** 'huge' things would get players stuck; 'odd' ones are allowed but rarely useful. */
+export function assetFit(size: Vec3 | null): 'fits' | 'odd' | 'huge' {
+  if (!size) return 'odd';
+  const longest = Math.max(...size);
+  return longest > 8 ? 'huge' : longest > 5 || longest < 0.15 ? 'odd' : 'fits';
+}
+
+export function assetFacts(asset: MapAsset, size: Vec3 | null): string {
+  const metres = (v: number) => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
+  return [
+    asset.source && `Stands in for ${asset.source}`,
+    asset.nodes.length > 1 && `${asset.nodes.length} copies`,
+    size && `${size.map(metres).join(' x ')} m`,
+    assetFit(size) === 'huge' && 'too big for a prop',
+  ].filter(Boolean).join(', ');
+}
+
+export const tickedAtFirst = (assets: readonly MapAsset[], c: PropChoices): number[] =>
+  assets.filter((a) => (a.marked ? !c.off.includes(a.id) : c.on.includes(a.id))).map((a) => a.id);
+
+/** Only what differs from the map file. */
+export function choicesFrom(assets: readonly MapAsset[], ticked: ReadonlySet<number>): PropChoices {
+  const ids = (list: MapAsset[]) => list.map((a) => a.id).sort((a, b) => a - b);
+  return {
+    on: ids(assets.filter((a) => !a.marked && ticked.has(a.id))),
+    off: ids(assets.filter((a) => a.marked && !ticked.has(a.id))),
+  };
+}
 
 export type NumberSetting = keyof typeof SETTING_LIMITS;
 const STEPS: Record<NumberSetting, number> = { maxPlayers: 1, rounds: 1, hideSeconds: 5, huntSeconds: 30, hunters: 1, bots: 1 };

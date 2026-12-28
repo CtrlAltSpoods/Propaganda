@@ -9,7 +9,7 @@ import type { WebSocket } from 'ws';
 import { DISGUISE_RANGE, PERSON } from '../shared/constants.ts';
 import { activeProps, BUILTIN_MAPS } from '../shared/maps/index.ts';
 import { createCollisionWorld } from '../shared/physics/index.ts';
-import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
+import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
 import type { MapDef, Vec3 } from '../shared/types.ts';
 import type { Logger } from '../server/contracts.ts';
 import { buildNav } from '../server/game/bots.ts';
@@ -128,7 +128,7 @@ async function play(map: MapDef): Promise<void> {
   let phase = 'lobby';
 
   hub.attach(ws as unknown as WebSocket, { id: 'g_probe', name: 'Probe', avatarUrl: null, kind: 'guest' });
-  say({ t: 'hello', v: 1 });
+  say({ t: 'hello', v: PROTOCOL_VERSION });
   say({ t: 'create', settings: { mapId: map.id, rounds: ROUNDS, bots: BOTS, maxPlayers: BOTS + 1, hideSeconds: 30, huntSeconds: 210 } });
   hub.tick();
   say({ t: 'start' });

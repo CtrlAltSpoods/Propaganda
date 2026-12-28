@@ -2,11 +2,11 @@
 import { readFile } from 'node:fs/promises';
 import { parentPort, workerData } from 'node:worker_threads';
 import { MapImportError, parseGlbMap } from '../../shared/maps/glb.ts';
-import type { LoadedMap } from '../../shared/types.ts';
+import type { LoadedMap, PropChoices } from '../../shared/types.ts';
 
 export interface ParseJob {
   file: string;
-  opts: { id: string; name: string; glbUrl: string; checkAll?: boolean };
+  opts: { id: string; name: string; glbUrl: string; checkAll?: boolean; propChoices?: PropChoices | null };
 }
 
 export type ParseResult =

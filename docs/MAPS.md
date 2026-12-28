@@ -51,6 +51,27 @@ wardrobe-sized objects work best. Join a prop's pieces, or put them inside one o
 
 The import tells you when it did any of this.
 
+## Choosing props in the game
+
+You need no special names to choose props. After an import, press **Choose its
+props**, or later **Edit props** on the map's card. Only the player who imported
+the map can. The editor shows a picture of every object; point at one to turn it.
+Tick what players can disguise themselves as, then press Save props.
+
+- Copies of one model are one entry: they share a mesh, or have the same name
+  (`Crate.001`, `Crate.002`) and shape.
+- An object without a mesh counts as one entry when its pieces carry its name,
+  such as `Chair` holding `Chair_seat` and `Chair_legs`.
+- Ticking an object takes it out of the scenery, with everything inside it. If
+  the map has a `COL_` mesh around it, that stays, so leave props out of `COL_`.
+- Unticking a `PROP_` object leaves it in the map as solid scenery. Unticking an
+  empty that stands for one of the game's own props removes it.
+- With nothing ticked, the game scatters its own furniture.
+- Things over 8 m, characters with skeletons, and objects drawn many times by
+  one instanced node cannot be ticked.
+
+A change counts from the next round. Rounds being played keep their props.
+
 ## Detailed and realistic maps
 
 - Add a few simple `COL_` boxes and planes for floors and walls. Players then
@@ -133,3 +154,9 @@ upload cannot stall a game. Each player's browser then reads the same file with
 the same code (`shared/maps/glb.ts`), so both sides build identical collision.
 Avoid `Math.sin` and similar in that code where a result reaches a position:
 browsers differ in the last digit. `client/render/glb.ts` loads what is seen.
+
+The uploader's choices are saved in the map's `.json` file as two lists of node
+numbers, `{ "on": [], "off": [] }`, holding only what differs from the file.
+`shared/maps/glb-assets.ts` lists the assets and carries the choices out by
+renaming nodes before anything else reads them, so nothing after it needs to
+know. Each round tells its players which choices to use.

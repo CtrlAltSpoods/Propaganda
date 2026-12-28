@@ -5,9 +5,10 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { MAX_GLB_BYTES } from '../../shared/constants.ts';
+import { readChoices } from '../../shared/maps/glb-assets.ts';
 import { cleanText, MapImportError } from '../../shared/maps/glb.ts';
 import { BUILTIN_MAPS, builtinMap, summarise } from '../../shared/maps/index.ts';
-import type { LoadedMap, MapSummary } from '../../shared/types.ts';
+import type { LoadedMap, MapSummary, PropChoices } from '../../shared/types.ts';
 import type { Logger, MapStore } from '../contracts.ts';
 import type { ParseJob, ParseResult } from './worker.ts';
 
@@ -32,6 +33,8 @@ interface Saved {
   ownerId: string;
   createdAt: number;
   bytes: number;
+  /** Which assets the uploader made props, or stopped being props. */
+  propChoices?: PropChoices;
 }
 
 export async function createMapStore(opts: { dir: string; log: Logger }): Promise<MapStore> {
@@ -57,10 +60,11 @@ export async function createMapStore(opts: { dir: string; log: Logger }): Promis
     }
   };
 
-  const load = async (id: string, name: string): Promise<LoadedMap | null> => {
+  const load = async (id: string, entry: Saved): Promise<LoadedMap | null> => {
     try {
-      const { map } = await parseInWorker({ file: glbFile(id), opts: { id, name, glbUrl: glbUrl(id) } });
-      if (saved.has(id)) remember(id, map);
+      const { map } = await parseInWorker({ file: glbFile(id), opts: { id, name: entry.summary.name, glbUrl: glbUrl(id), propChoices: entry.propChoices } });
+      // Not if it was deleted or its props were changed meanwhile.
+      if (saved.get(id) === entry) remember(id, map);
       return map;
     } catch (e) {
       log.error('A saved map could not be read', { id, error: String(e) });
@@ -82,6 +86,45 @@ export async function createMapStore(opts: { dir: string; log: Logger }): Promis
     }
   };
 
+  const writeEntry = async (id: string, entry: Saved) => {
+    await writeFile(`${jsonFile(id)}.tmp`, JSON.stringify(entry));
+    await rename(`${jsonFile(id)}.tmp`, jsonFile(id));
+  };
+
+  /** Reading a map takes a lot of memory, so these jobs run one after another. */
+  const enqueue = <T>(work: () => Promise<T>): Promise<T> => {
+    if (waiting > STORE_LIMITS.waiting) throw new MapImportError('Several maps are being imported already. Try again in a minute.');
+    waiting++;
+    const job = queue.then(work).finally(() => waiting--);
+    queue = job.catch(() => {});
+    return job;
+  };
+
+  const chooseNow = async (id: string, choices: PropChoices, ownerId: string) => {
+    const old = saved.get(id);
+    if (old?.ownerId !== ownerId) return null;
+    const { map, warnings } = await parseInWorker({ file: glbFile(id), opts: { id, name: old.summary.name, glbUrl: glbUrl(id), propChoices: choices } });
+    if (saved.get(id) !== old) return null;
+    const { propChoices: _, ...rest } = old;
+    const entry: Saved = { ...rest, summary: summarise(map.def, ownerId), ...(map.def.propChoices && { propChoices: map.def.propChoices }) };
+    try {
+      await writeEntry(id, entry);
+    } catch (e) {
+      log.error('Prop choices could not be saved', { id, error: String(e) });
+      throw new MapImportError('The server could not save the change. Try again later.');
+    }
+    if (saved.get(id) !== old) {
+      // Deleted while its description was being written.
+      await rm(jsonFile(id), { force: true }).catch(() => {});
+      return null;
+    }
+    saved.set(id, entry);
+    loading.delete(id);
+    remember(id, map);
+    log.info('Map props changed', { id, props: map.def.props.length });
+    return { summary: entry.summary, warnings };
+  };
+
   const importNow = async (bytes: Uint8Array, name: string, ownerId: string) => {
     checkRoom(ownerId, bytes.length);
     const id = `m_${randomBytes(8).toString('hex')}`;
@@ -92,8 +135,7 @@ export async function createMapStore(opts: { dir: string; log: Logger }): Promis
       const entry: Saved = { summary: summarise(map.def, ownerId), ownerId, createdAt: Date.now(), bytes: bytes.length };
       // The JSON goes last: a GLB without one is an unfinished import.
       await rename(temporary, glbFile(id));
-      await writeFile(`${jsonFile(id)}.tmp`, JSON.stringify(entry));
-      await rename(`${jsonFile(id)}.tmp`, jsonFile(id));
+      await writeEntry(id, entry);
       saved.set(id, entry);
       remember(id, map);
       log.info('Map imported', { id, bytes: bytes.length, props: map.def.props.length });
@@ -125,7 +167,8 @@ export async function createMapStore(opts: { dir: string; log: Logger }): Promis
       }
       let job = loading.get(id);
       if (!job) {
-        job = load(id, entry.summary.name).finally(() => loading.delete(id));
+        const mine = load(id, entry).finally(() => { if (loading.get(id) === mine) loading.delete(id); });
+        job = mine;
         loading.set(id, job);
       }
       return job;
@@ -135,11 +178,14 @@ export async function createMapStore(opts: { dir: string; log: Logger }): Promis
       const title = cleanText(name, 40);
       if (!title) throw new MapImportError('Give the map a name.');
       checkRoom(ownerId, bytes.length);
-      if (waiting > STORE_LIMITS.waiting) throw new MapImportError('Several maps are being imported already. Try again in a minute.');
-      waiting++;
-      const job = queue.then(() => importNow(bytes, title, ownerId)).finally(() => waiting--);
-      queue = job.catch(() => {});
-      return job;
+      return enqueue(() => importNow(bytes, title, ownerId));
+    },
+    propChoices: (id) => saved.get(id)?.propChoices ?? null,
+    setPropChoices: async (id, choices, ownerId) => {
+      if (saved.get(id)?.ownerId !== ownerId) return null;
+      const clean = readChoices(choices);
+      if (!clean) throw new MapImportError('Those choices could not be read.');
+      return enqueue(() => chooseNow(id, clean, ownerId));
     },
     glbPath: (id) => (saved.has(id) ? glbFile(id) : null),
     remove: async (id, ownerId) => {
@@ -175,6 +221,9 @@ async function readSaved(dir: string, log: Logger): Promise<Map<string, Saved>> 
       if (entry.summary?.id !== id || !ID.test(id) || typeof entry.summary.name !== 'string' || typeof entry.ownerId !== 'string') throw new Error('unexpected content');
       entry.bytes = (await stat(join(dir, `${id}.glb`))).size;
       entry.createdAt = Number(entry.createdAt) || 0;
+      const choices = entry.propChoices === undefined ? null : readChoices(entry.propChoices);
+      if (choices) entry.propChoices = choices;
+      else delete entry.propChoices;
       saved.set(id, entry);
     } catch (e) {
       log.warn('Skipped a saved map', { id, error: String(e) });

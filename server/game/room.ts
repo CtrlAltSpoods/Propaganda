@@ -6,13 +6,14 @@ import {
   SHOT_RANGE, SNAPSHOT_HZ, TAUNT_COOLDOWN_MS, TAUNT_COUNT, WRONG_HIT_COST, colliderFor, moveParams, propMaxHp,
 } from '../../shared/constants.ts';
 import { forward } from '../../shared/geometry.ts';
+import { choicesKey } from '../../shared/maps/glb-assets.ts';
 import { activeProps } from '../../shared/maps/index.ts';
 import type { CollisionWorld } from '../../shared/physics/index.ts';
 import { getProp } from '../../shared/props/catalog.ts';
 import type { ClientMsg, ErrorCode, GameEvent, PlayerSnap, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
 import type {
-  ActiveProp, Decoy, Identity, InputCmd, LoadedMap, MoveState, Phase, PropDef, Role, RoomPlayer, RoomSettings,
-  RoomState, RoomSummary, Spawn, Vec3,
+  ActiveProp, Decoy, Identity, InputCmd, LoadedMap, MoveState, Phase, PropChoices, PropDef, Role, RoomPlayer,
+  RoomSettings, RoomState, RoomSummary, Spawn, Vec3,
 } from '../../shared/types.ts';
 import type { BotBrain, BotView, Logger, MapStore, NavGrid } from '../contracts.ts';
 import { History, resolveShot, type ShotTarget } from './combat.ts';
@@ -140,6 +141,8 @@ export class Room {
   private activeByIndex = new Map<number, ActiveProp>();
   private layoutSeed = 0;
   private roundMapId = '';
+  /** Fixed for the round, even if the map's uploader changes its props meanwhile. */
+  private roundProps: PropChoices | null = null;
   private loadToken = 0;
   private loadFailed = false;
   private decoys: Decoy[] = [];
@@ -355,7 +358,10 @@ export class Room {
 
   private sendRoundTo(m: Member): void {
     if (!m.link) return;
-    m.link.send({ t: 'round', round: this.round, mapId: this.roundMapId, layoutSeed: this.layoutSeed, role: m.role });
+    m.link.send({
+      t: 'round', round: this.round, mapId: this.roundMapId, layoutSeed: this.layoutSeed, role: m.role,
+      ...(this.roundProps && { propChoices: this.roundProps }),
+    });
     m.link.send({ t: 'phase', phase: this.phase, endsAt: this.phaseEndsAt });
   }
 
@@ -459,6 +465,7 @@ export class Room {
     this.assignRoles();
     this.layoutSeed = (this.deps.rng() * 0x100000000) >>> 0;
     this.roundMapId = this.settings.mapId;
+    this.roundProps = this.deps.maps.propChoices(this.roundMapId);
     this.loadFailed = false;
     this.phase = 'loading';
     this.phaseEndsAt = now + LOADING_TIMEOUT_MS;
@@ -473,6 +480,15 @@ export class Room {
       if (!map) {
         this.loadFailed = true;
         return;
+      }
+      const props = map.def.propChoices ?? null;
+      if (choicesKey(props) !== choicesKey(this.roundProps)) {
+        // Changed while the map was being read: everyone must load what the server has.
+        this.roundProps = props;
+        for (const m of this.members.values()) {
+          m.loadedRound = 0;
+          this.sendRoundTo(m);
+        }
       }
       try {
         const active = activeProps(map.def, seed);
