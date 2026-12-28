@@ -29,7 +29,9 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
 - **hiding**: props pick disguises; hunters are frozen, blindfolded, and are sent no prop data.
 - **hunting**: props win if any survive the clock; hunters win by catching all.
 - Hitting an innocent object costs a hunter health. A hunter at zero health is out for the round.
-- Hunters rotate between rounds so everyone gets a turn.
+- Hunters rotate between rounds so everyone gets a turn. A player may prefer a
+  side in the lobby: preferring hunter makes their turn come round three times
+  as often, preferring prop a third as often. It never changes how many hunt.
 
 ## HTTP API
 

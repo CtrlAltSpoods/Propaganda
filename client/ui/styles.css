@@ -206,6 +206,13 @@
 .ui .lobby-start { grid-column: 2 / 4; display: flex; align-items: center; justify-content: flex-end; gap: 20px; }
 .ui .lobby-start .btn { min-width: 220px; }
 .ui .start-hint { background: var(--black); color: var(--cream); padding: 8px 14px; }
+.ui .side-choice { flex: none; display: grid; gap: 6px; margin-right: auto; padding: 8px 12px; background: var(--mustard); color: var(--black); }
+.ui .side-choice > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; line-height: 1.25; }
+.ui .side-choice span { font-size: 14px; }
+.ui .side-choice .chips { flex-wrap: nowrap; }
+.ui .side-choice .chip { flex: 1; }
+.ui .side-choice .chip:not([aria-pressed='true']) { background: var(--cream); }
+.ui .side-choice .chip:disabled { opacity: .5; cursor: not-allowed; }
 .ui .chat { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .ui .chat-log { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; user-select: text; }
 .ui .chat-log .notice { color: var(--brown); font-style: italic; }
@@ -346,6 +353,11 @@
 }
 
 /* ---- smaller windows */
+@media (min-width: 1001px) and (max-width: 1200px) {
+  .ui .side-choice { width: 244px; }
+  .ui .lobby-start { gap: 12px; }
+  .ui .lobby-start .btn { min-width: 150px; font-size: 32px; padding: 18px; }
+}
 @media (max-width: 1000px) {
   .ui .lobby-map .map-picture { flex: none; height: 180px; }
   .ui .lobby-grid { grid-template-columns: 1fr 1fr; grid-template-rows: none; flex: none; }
@@ -367,6 +379,8 @@
   .ui .lobby-grid { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .ui .lobby-map, .ui .lobby-start { grid-column: auto; }
   .ui .lobby-start { flex-direction: column; align-items: stretch; gap: 8px; }
+  .ui .lobby-start .btn { padding: 14px; }
+  .ui .side-choice { margin-right: 0; }
   .ui .corner, .ui .game-chat { scale: .85; transform-origin: right bottom; }
   .ui .game-chat { transform-origin: left bottom; }
   .ui .status-card { width: 200px; left: 10px; bottom: 10px; }

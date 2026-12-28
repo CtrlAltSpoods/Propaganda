@@ -105,6 +105,7 @@ const actions: UiActions = {
   },
   updateRoom: (s) => request({ t: 'settings', settings: s }),
   setReady: (ready) => request({ t: 'ready', ready }),
+  prefer: (role) => request({ t: 'prefer', role }),
   startMatch: () => request({ t: 'start' }),
   kick: (id) => request({ t: 'kick', id }),
   chat: (text) => {

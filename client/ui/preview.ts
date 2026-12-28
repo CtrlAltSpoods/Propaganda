@@ -36,7 +36,7 @@ if (grain) {
 
 // ---- made-up state
 const person = (id: string, name: string, more: Partial<RoomPlayer> = {}): RoomPlayer => ({
-  id, name, avatarUrl: null, kind: 'guest', role: 'prop', alive: true, connected: true, ready: true, score: 0, catches: 0, ping: 32, ...more,
+  id, name, avatarUrl: null, kind: 'guest', role: 'prop', alive: true, connected: true, ready: true, prefers: 'any', score: 0, catches: 0, ping: 32, ...more,
 });
 const imported = (id: string, name: string, more: Partial<MapSummary> = {}): MapSummary => ({
   id, name, tagline: '', description: 'Imported map', imported: true, propCount: 48, ownerId: 'g_me', ...more,
@@ -86,6 +86,7 @@ const actions: UiActions = {
   loginDiscord: log('loginDiscord'), logout: async () => ui.set({ screen: 'title' }), refreshRooms: async () => { await pause(300); },
   quickPlay: log('quickPlay'), createRoom: (s) => { log('createRoom')(s); ui.set({ screen: 'lobby' }); }, joinRoom: log('joinRoom'), leaveRoom: () => ui.set({ screen: 'home' }),
   updateRoom: (s) => { log('updateRoom')(s); const now = { ...current.room!, settings: { ...current.room!.settings, ...s } }; current.room = now; ui.set({ room: now }); },
+  prefer: (role) => { log('prefer')(role); const now = { ...current.room!, players: current.room!.players.map((p) => (p.id === 'g_me' ? { ...p, prefers: role } : p)) }; current.room = now; ui.set({ room: now }); },
   setReady: log('setReady'), startMatch: () => ui.set({ screen: 'loading' }), kick: log('kick'), chat: (t) => { log('chat')(t); ui.chat('g_me', 'Robin', t); },
   importMap: async (file, name, progress) => {
     log('importMap')(file.name, name);
