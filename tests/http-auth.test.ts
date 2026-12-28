@@ -163,7 +163,6 @@ describe('guests', () => {
 });
 
 describe('Discord', () => {
-  const host = (s: { port: number }) => ({ PUBLIC_URL: `http://127.0.0.1:${s.port}` });
   type Call = { url: string; init: RequestInit };
   function fakeDiscord(calls: Call[], tokenStatus = 200): typeof fetch {
     return async (input, init) => {
@@ -229,7 +228,6 @@ describe('Discord', () => {
   it('moves to the public address first, once', async () => {
     const s = await start({ env: DISCORD });
     expect((await s.get('/api/auth/discord?room=AB12')).headers.get('location')).toBe('http://game.test/api/auth/discord?moved=1&room=AB12');
-    expect(host(s).PUBLIC_URL).toContain(String(s.port));
     expect((await begin(s, '&room=%2F%2Fevil')).to.host).toBe('discord.com');
   });
 });

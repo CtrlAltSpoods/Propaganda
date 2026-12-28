@@ -184,7 +184,10 @@ export async function createApp(opts: AppOptions): Promise<App> {
         log.error('Request failed', { method: req.method, path: req.url?.split('?')[0], error: String((err as Error)?.stack ?? err) });
       }
       if (res.headersSent) return void res.destroy();
-      if (!req.complete) setTimeout(() => { if (!req.complete) req.destroy(); }, DRAIN_MS).unref();
+      if (!req.complete) {
+        req.resume();
+        setTimeout(() => { if (!req.complete) req.destroy(); }, DRAIN_MS).unref();
+      }
       if (err instanceof HttpError) sendJson(res, err.status, { error: err.message });
       else sendJson(res, 500, { error: 'Something went wrong on the server. Try again.' });
     });
