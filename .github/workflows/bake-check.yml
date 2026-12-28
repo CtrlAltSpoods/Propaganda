@@ -16,7 +16,11 @@ concurrency:
 jobs:
   bake:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        pack: [people, room]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -24,9 +28,10 @@ jobs:
           node-version: 26
       - run: npm ci
       - name: Bake
-        run: npm run packs:bake people room > bake.log 2>&1 || { tail -n 60 bake.log; exit 1; }
-      - run: grep -vE '^(Slice|basis_|Mode|Total)' bake.log
+        shell: bash
+        run: npm run packs:bake ${{ matrix.pack }} 2>&1 | grep --line-buffered -vE '^(Slice|basis_|Mode|Total)'
       - name: Sources are still the recorded ones
         run: git diff --exit-code tools/realistic/sources.lock.json docs/ASSETS.md
       - name: Bots play on it
+        if: matrix.pack == 'room'
         run: npx tsx tools/playtest-bots.ts realistic-room 1 4
