@@ -297,6 +297,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     stage.mats.dispose();
     stage.env?.dispose();
     stage.probes?.dispose();
+    stage.sight?.dispose();
     if (stage.glb) disposeGlb(stage.glb);
     stage = null;
   }
@@ -349,6 +350,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     }
     const sight = probes && map.triangles && probes.specs.some((s) => s.half) ? new Sight(probes.specs, map.triangles) : null;
     if (probes) world.setSight(sight, probes.specs);
+    sight?.farmOut(map.triangles!);
     let env: THREE.WebGLRenderTarget | null = null;
     if (style === 'natural' && !real) {
       // The sky itself is the ambient light for physically based materials.
@@ -388,7 +390,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       if (stage.sight) {
         const eye = camera.position.toArray() as Vec3;
         // The rooms round the player come first and get more of the frame; the rest is filled in slowly.
-        if (!stage.sight.done) stage.sight.step(sightSwitch.hurry ? 60_000 : stage.sight.urgent ? 6 : 2, eye);
+        if (!stage.sight.done) stage.sight.step(sightSwitch.hurry ? 60_000 : stage.sight.urgent ? 5 : 2, eye);
         stage.world.cull(eye);
       }
       stage.cast.update(frame?.players ?? [], frame?.decoys ?? [], dt, camera);

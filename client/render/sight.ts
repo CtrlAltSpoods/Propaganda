@@ -88,6 +88,45 @@ export class Sight {
     return this.next >= this.pairs.length;
   }
 
+  private helper: Worker | null = null;
+
+  /**
+   * Hands the whole job to a second thread, so no frame pays for it. Until its
+   * answer comes, `step` only works on the rooms round the eye. Where a second
+   * thread cannot be started, `step` goes on doing everything as before.
+   */
+  farmOut(triangles: Float32Array): void {
+    if (this.helper || this.done || sightSwitch.hurry || typeof Worker === 'undefined') return;
+    try {
+      const helper = new Worker(new URL('./sight-worker.ts', import.meta.url), { type: 'module' });
+      helper.onmessage = (e: MessageEvent<Uint8Array>) => {
+        if (this.helper !== helper) return;
+        if (e.data.length === this.state.length) {
+          this.state.set(e.data);
+          this.next = this.pairs.length;
+          this.urgent = false;
+        }
+        this.dispose();
+      };
+      helper.onerror = () => { if (this.helper === helper) this.dispose(); };
+      const copy = triangles.slice();
+      helper.postMessage({ rooms: this.rooms, triangles: copy }, [copy.buffer]);
+      this.helper = helper;
+    } catch {
+      this.helper = null;
+    }
+  }
+
+  /** Every pair's answer, once done: what the second thread sends back. */
+  get answer(): Uint8Array {
+    return this.state;
+  }
+
+  dispose(): void {
+    this.helper?.terminate();
+    this.helper = null;
+  }
+
   /** True while the last step was still working on the rooms round the eye it was given. */
   urgent = false;
 
@@ -102,12 +141,15 @@ export class Sight {
     const a = new THREE.Vector3(), b = new THREE.Vector3();
     const near = eye ? this.rooms.map((r) => !!r.half && probeDistance(r, eye) < 0.6) : null;
     this.urgent = false;
+    if (!near && this.helper) return false;
     while (this.next < this.pairs.length) {
       if (near && this.i === 0 && this.j === 0) {
         // Bring forward the nearest pair that has one of the eye's rooms in it.
         let k = this.next;
         while (k < this.pairs.length && !near[this.pairs[k]![0]] && !near[this.pairs[k]![1]]) k++;
         this.urgent = k < this.pairs.length;
+        // The rest is the second thread's work, where there is one.
+        if (!this.urgent && this.helper) return settled;
         if (this.urgent && k !== this.next) {
           const [pair] = this.pairs.splice(k, 1);
           this.pairs.splice(this.next, 0, pair!);
