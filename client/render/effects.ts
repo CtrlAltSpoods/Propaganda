@@ -206,6 +206,8 @@ export class Effects {
   private readonly timed: Timed[] = [];
   private readonly decals: Timed[] = [];
   private readonly ringGeo = new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2);
+  /** For wide rings, which would otherwise be a metre thick. */
+  private readonly thinGeo = new THREE.RingGeometry(0.985, 1, 64).rotateX(-Math.PI / 2);
   private readonly boxGeo = new THREE.BoxGeometry(1, 1, 1);
   private readonly planeGeo = new THREE.PlaneGeometry(1, 1);
   private readonly bitMats: THREE.Material[];
@@ -247,7 +249,7 @@ export class Effects {
 
   private ring(at: THREE.Vector3, from: number, to: number, color: string, span: number, delay = 0, rise = 0): void {
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(this.ringGeo, mat);
+    const mesh = new THREE.Mesh(to > 4 ? this.thinGeo : this.ringGeo, mat);
     mesh.position.copy(at);
     this.add(mesh, mat, span, (t) => {
       const e = 1 - (1 - t) ** 3;
@@ -428,6 +430,7 @@ export class Effects {
     this.chunks.mesh.dispose();
     this.papers.mesh.dispose();
     this.ringGeo.dispose();
+    this.thinGeo.dispose();
     this.boxGeo.dispose();
     this.planeGeo.dispose();
   }

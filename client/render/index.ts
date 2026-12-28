@@ -225,7 +225,9 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     let glb: GlbVisual | null = null;
     if (map.def.glbUrl) {
       try {
-        glb = await loadGlbVisual(map.def.glbUrl);
+        // The importer reuses this WebGL context to decode compressed textures.
+        const load = loadGlbVisual as (url: string, renderer?: THREE.WebGLRenderer) => Promise<GlbVisual>;
+        glb = await load(map.def.glbUrl, gl);
       } catch (err) {
         console.warn('Map visuals failed to load; showing collision shapes instead.', err);
       }
@@ -325,9 +327,9 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
         const { min, max } = stage.map.def.bounds;
         const span = Math.max(max[0] - min[0], max[2] - min[2]);
         orbit += dt * (showcasing ? 0.07 : 0.03);
-        const r = span * 0.34, cx = (min[0] + max[0]) / 2, cz = (min[2] + max[2]) / 2;
+        const r = span * 0.3, cx = (min[0] + max[0]) / 2, cz = (min[2] + max[2]) / 2;
         const floor = Math.max(min[1], 0);
-        camera.position.set(cx + Math.sin(orbit) * r, floor + Math.min(14, 2.5 + span * 0.16) + Math.sin(orbit * 0.7) * 1.2, cz + Math.cos(orbit) * r);
+        camera.position.set(cx + Math.sin(orbit) * r, floor + Math.min(9, 2.4 + span * 0.07) + Math.sin(orbit * 0.7) * 0.8, cz + Math.cos(orbit) * r);
         camera.lookAt(cx, floor + 1.4, cz);
         if (camera.fov !== 55) {
           camera.fov = 55;

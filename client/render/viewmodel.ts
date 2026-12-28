@@ -39,6 +39,7 @@ export class ViewModel {
 
   constructor() {
     this.gun = new THREE.Mesh(this.geo);
+    this.gun.scale.setScalar(0.42);
     this.key.position.set(-0.6, 1, 0.8);
     this.scene.add(this.gun, this.hemi, this.key);
   }
@@ -60,7 +61,7 @@ export class ViewModel {
 
   /** Where shots appear to leave from, in world space. */
   muzzle(camera: THREE.Camera): THREE.Vector3 {
-    return new THREE.Vector3(0.2, -0.17, -0.75).applyMatrix4(camera.matrixWorld);
+    return new THREE.Vector3(0.2, -0.16, -0.8).applyMatrix4(camera.matrixWorld);
   }
 
   update(dt: number, aspect: number, yaw: number, pitch: number, moving: boolean): void {
@@ -82,9 +83,9 @@ export class ViewModel {
     // Out fast, back slowly.
     const punch = Math.sin(Math.min(1, (1 - this.kickT) * 3) * Math.PI) * (this.kickT > 0 ? 1 : 0);
     this.gun.position.set(
-      0.24 + this.swayX + Math.sin(this.bob) * 0.012 * this.amp,
-      -0.2 - this.swayY - Math.abs(Math.cos(this.bob)) * 0.014 * this.amp,
-      -0.45 - punch * 0.16,
+      0.19 + this.swayX + Math.sin(this.bob) * 0.012 * this.amp,
+      -0.16 - this.swayY - Math.abs(Math.cos(this.bob)) * 0.014 * this.amp,
+      -0.5 - punch * 0.12,
     );
     this.gun.rotation.set(0.04 + punch * 0.18 - this.swayY * 0.8, 0.1 + this.swayX * 1.5, 0);
   }
