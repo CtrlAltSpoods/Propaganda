@@ -6,7 +6,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readContainer } from '../../shared/maps/glb-file.ts';
+import { type Json, readContainer } from '../../shared/maps/glb-file.ts';
+import { triangleCount } from '../../shared/maps/glb-geometry.ts';
 import { parseGlbMap } from '../../shared/maps/glb.ts';
 import { builtinMap } from '../../shared/maps/index.ts';
 import { type PackedMap, type PackIndex, peopleFiles, readPackIndex } from '../../shared/packs.ts';
@@ -43,6 +44,32 @@ export async function writeIndex(dir: string, say: (line: string) => void = cons
   return index;
 }
 
+const meshTriangles = (json: Json, mesh: number): number => json.meshes[mesh].primitives.reduce((n: number, p: Json) => n + triangleCount(json, p), 0);
+
+/** What, besides pictures and simpler models, differs between two files of one map; null if nothing does. */
+export function sceneDifference(full: Json, lite: Json): string | null {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  if (!same(full.scenes, lite.scenes)) return 'the scene itself, or its extras';
+  if (!same(full.extensions?.KHR_lights_punctual, lite.extensions?.KHR_lights_punctual)) return 'the lamps';
+  if (full.nodes.length !== lite.nodes.length) return `${full.nodes.length} objects against ${lite.nodes.length}`;
+  const look = (json: Json, p: Json) => {
+    const m = json.materials?.[p.material] ?? {}, { baseColorFactor, metallicFactor, roughnessFactor } = m.pbrMetallicRoughness ?? {};
+    return [p.mode, m.name, m.alphaMode, m.doubleSided, baseColorFactor, metallicFactor, roughnessFactor];
+  };
+  for (const [i, a] of full.nodes.entries()) {
+    const b = lite.nodes[i], name = String(a.name ?? `object ${i}`);
+    const { mesh: meshA, ...restA } = a, { mesh: meshB, ...restB } = b;
+    if (!same(restA, restB) || (meshA === undefined) !== (meshB === undefined)) return `"${name}" has another name, place or contents`;
+    if (meshA === undefined) continue;
+    const pa = full.meshes[meshA].primitives as Json[], pb = lite.meshes[meshB].primitives as Json[];
+    if (!same(pa.map((p) => look(full, p)), pb.map((p) => look(lite, p)))) return `"${name}" is made of other materials`;
+    const na = meshTriangles(full, meshA), nb = meshTriangles(lite, meshB);
+    if (nb > na) return `"${name}" is drawn with more triangles in the lite file`;
+    if (nb === 0 && na > 0) return `"${name}" is empty in the lite file`;
+  }
+  return null;
+}
+
 /** Reads both variants as the game will, because a fault found here costs nobody a round. */
 async function checkMap(dir: string, id: string, say: (line: string) => void): Promise<PackedMap> {
   if (builtinMap(id)) throw new Error(`${id}: another built-in map has this id.`);
@@ -53,13 +80,18 @@ async function checkMap(dir: string, id: string, say: (line: string) => void): P
     const { json } = readContainer(bytes);
     entry.name = String(json.scenes?.[json.scene ?? 0]?.name ?? '').trim();
     if (!entry.name) throw new Error(`${id}: the scene in ${name} has no name to use as the map's title.`);
-    return parseGlbMap(bytes, { id, name: entry.name, glbUrl: '', packed: true, checkAll: true });
+    return { json, ...(await parseGlbMap(bytes, { id, name: entry.name, glbUrl: '', packed: true, checkAll: true })) };
   };
   const lite = await read(entry.lite), full = await read(entry.file);
   const a = full.map.triangles!, b = lite.map.triangles!;
   if (JSON.stringify(full.map.def) !== JSON.stringify(lite.map.def) || a.length !== b.length || a.some((v, i) => v !== b[i])) {
-    throw new Error(`${id}: the two variants differ in more than their textures, so players on them would collide with different walls.`);
+    throw new Error(`${id}: the two variants differ in their walls, props or starting places, so players on them would collide with different walls.`);
   }
+  // The lite file may draw a model with fewer triangles. Everything else in the scene is the same.
+  const other = sceneDifference(full.json, lite.json);
+  if (other) throw new Error(`${id}: the two variants show different things: ${other}.`);
+  const drawn = (json: Json) => Math.round(json.nodes.reduce((n: number, node: Json) => n + (node.mesh === undefined || /^COL_/.test(node.name ?? '') ? 0 : meshTriangles(json, node.mesh)), 0) / 1000);
+  say(`  ${id}: draws ${drawn(full.json)} thousand triangles, lite ${drawn(lite.json)} thousand`);
   if (full.map.def.look.style !== 'realistic') say(`  ${id}: its look.style is "${full.map.def.look.style}", not "realistic"`);
   for (const w of full.warnings) say(`  ${id}: ${w}`);
   return entry;
