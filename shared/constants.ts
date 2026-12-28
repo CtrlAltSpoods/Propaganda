@@ -100,10 +100,12 @@ export function propMaxHp(prop: PropDef | null): number {
 
 export function moveParams(role: Role, prop: PropDef | null, frozen: boolean): MoveParams {
   const small = prop ? clamp(1.12 - Math.cbrt(prop.size[0] * prop.size[1] * prop.size[2]) * 0.2, 0.85, 1.05) : 1;
+  // Rounded because browsers may disagree on the last bit of a cube root, and prediction needs equal speeds.
+  const speed = (v: number) => Math.round(v * small * 1000) / 1000;
   return {
     collider: colliderFor(role === 'prop' ? prop : null),
-    walkSpeed: WALK_SPEED * small,
-    sprintSpeed: SPRINT_SPEED * small,
+    walkSpeed: speed(WALK_SPEED),
+    sprintSpeed: speed(SPRINT_SPEED),
     jumpSpeed: JUMP_SPEED,
     frozen,
   };
