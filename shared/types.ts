@@ -59,6 +59,28 @@ export interface PropDef {
   glbNode?: string;
 }
 
+/**
+ * An uploader's changes to which assets of an imported map are props. Numbers
+ * are `MapAsset.id`s. Assets in neither list stay as the map file has them.
+ */
+export interface PropChoices {
+  on: number[];
+  off: number[];
+}
+
+/** One kind of object in an imported map: all copies of a model together. */
+export interface MapAsset {
+  /** Node number of the first copy in the map's GLB. Never changes for a given map. */
+  id: number;
+  name: string;
+  /** Node numbers of every copy, `id` first. */
+  nodes: number[];
+  /** Already a prop in the map file (named PROP_). */
+  marked: boolean;
+  /** Set for an empty that places one of the game's own props. */
+  catalogue?: string;
+}
+
 export interface PropPlacement {
   prop: string;
   /** Centre of the base. */
@@ -142,6 +164,8 @@ export interface MapDef {
   customProps?: PropDef[];
   /** Present for imported maps: where the client downloads the GLB. */
   glbUrl?: string;
+  /** The uploader's choice of props that this map was read with. */
+  propChoices?: PropChoices;
   suggestedPlayers?: [number, number];
 }
 

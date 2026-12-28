@@ -5,7 +5,7 @@
  * the Discord callback. The server owns all state: clients send intent only.
  */
 import type {
-  Decoy, InputCmd, MoveState, Phase, Role, RoomSettings, RoomState, Vec3,
+  Decoy, InputCmd, MoveState, Phase, PropChoices, Role, RoomSettings, RoomState, Vec3,
 } from './types.ts';
 
 export const PROTOCOL_VERSION = 1;
@@ -101,8 +101,12 @@ export type ServerMsg =
   /** Full room state: on join and whenever anything in it changes. */
   | { t: 'room'; room: RoomState }
   | { t: 'left'; reason: 'left' | 'kicked' | 'closed' }
-  /** Begin loading. Collision uses activeProps(map, layoutSeed). */
-  | { t: 'round'; round: number; mapId: string; layoutSeed: number; role: Role }
+  /**
+   * Begin loading. Collision uses activeProps(map, layoutSeed). An imported map
+   * must be read with exactly these `propChoices`, because its uploader may
+   * change them at any time.
+   */
+  | { t: 'round'; round: number; mapId: string; layoutSeed: number; role: Role; propChoices?: PropChoices }
   | { t: 'phase'; phase: Phase; endsAt: number }
   /** 20 per second during hiding/hunting/roundEnd. While hiding, hunters are not sent props. */
   | { t: 'snap'; now: number; self: SelfSnap | null; players: PlayerSnap[]; decoys: Decoy[]; events: GameEvent[] }

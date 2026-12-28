@@ -2,7 +2,7 @@
 import type { WebSocket } from 'ws';
 import type { CollisionWorld } from '../shared/physics/index.ts';
 import type {
-  ActiveProp, Decoy, Identity, InputCmd, LoadedMap, MapSummary, MoveState, Phase, Role, RoomSummary,
+  ActiveProp, Decoy, Identity, InputCmd, LoadedMap, MapSummary, MoveState, Phase, PropChoices, Role, RoomSummary,
 } from '../shared/types.ts';
 import type { ClientMsg } from '../shared/protocol.ts';
 
@@ -23,6 +23,14 @@ export interface MapStore {
   importGlb(bytes: Uint8Array, name: string, ownerId: string): Promise<{ summary: MapSummary; warnings: string[] }>;
   /** Absolute path of an imported map's GLB, or null. Never trusts `id` as a path. */
   glbPath(id: string): string | null;
+  /** The uploader's prop choices for an imported map; null when there are none. */
+  propChoices(id: string): PropChoices | null;
+  /**
+   * Reads the map again with these choices and saves them if it still works.
+   * Resolves to null unless `ownerId` uploaded it. Throws MapImportError.
+   * Rounds already running keep the props they began with.
+   */
+  setPropChoices(id: string, choices: PropChoices, ownerId: string): Promise<{ summary: MapSummary; warnings: string[] } | null>;
   /** Only the uploader may delete. */
   remove(id: string, ownerId: string): Promise<boolean>;
 }
