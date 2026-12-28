@@ -1,5 +1,7 @@
 # Propaganda
 
+<img src="assets/branding/propaganda-logo.svg" alt="Propaganda" width="560">
+
 A 3D multiplayer prop hunt for the browser, printed by the Ministry of Furniture. **Trust no chair.**
 
 Needs Node 22 or newer.
