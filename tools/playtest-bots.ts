@@ -1,6 +1,7 @@
 /**
  * Plays bot-only rounds on every built-in and packed map with the real physics, faster
- * than real time, and checks that spawns and props can be reached.
+ * than real time, and checks that spawns and props can be reached. Rooms allow at
+ * most 12 bots; an idle player, there to open the room, comes on top.
  *
  *   npx tsx tools/playtest-bots.ts [map id] [rounds] [bots]
  */
@@ -19,7 +20,7 @@ import { createMapStore } from '../server/maps/store.ts';
 const [only, roundsArg, botsArg] = process.argv.slice(2);
 /** A match has at most SETTING_LIMITS.rounds; more would never be played. */
 const ROUNDS = Math.min(SETTING_LIMITS.rounds[1], Number(roundsArg ?? 4));
-const BOTS = Number(botsArg ?? 11);
+const BOTS = Math.min(SETTING_LIMITS.bots[1], Number(botsArg ?? 11));
 const problems: string[] = [];
 const log: Logger = {
   info() {},
@@ -129,13 +130,13 @@ async function play({ def: map }: LoadedMap): Promise<void> {
 
   hub.attach(ws as unknown as WebSocket, { id: 'g_probe', name: 'Probe', avatarUrl: null, kind: 'guest' });
   say({ t: 'hello', v: PROTOCOL_VERSION });
-  say({ t: 'create', settings: { mapId: map.id, rounds: ROUNDS, bots: BOTS, maxPlayers: BOTS + 1, hideSeconds: 30, huntSeconds: 210 } });
+  say({ t: 'create', settings: { mapId: map.id, rounds: ROUNDS, bots: BOTS, maxPlayers: BOTS + 1, hideSeconds: 30 } });
   hub.tick();
   say({ t: 'start' });
 
   const t0 = performance.now();
   let worst = 0, ticks = 0, over = 0;
-  while (ends < ROUNDS && ticks < ROUNDS * 300 * 60) {
+  while (ends < ROUNDS && ticks < ROUNDS * 660 * 60) {
     // Lets the asynchronous map load finish.
     if (phase === 'lobby' || phase === 'loading' || ticks % 600 === 0) await new Promise((r) => setImmediate(r));
     now += 1000 / 60;

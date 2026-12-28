@@ -2,16 +2,17 @@
  * Building blocks for baking a realistic map into one GLB with glTF Transform:
  * textured boxes measured in metres, scanned models placed as props or
  * scenery, lamps, markers, and the texture and geometry compression that turns
- * one scene into a desktop file and a lighter one with identical geometry.
+ * one scene into a desktop file and a lighter one that plays the same.
  */
 import { readFileSync } from 'node:fs';
-import { Document, Logger, type Material, type Node, NodeIO, type Scene, type Texture } from '@gltf-transform/core';
+import { Document, Logger, type Material, type Node, NodeIO, PropertyType, type Scene, type Texture } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRLightsPunctual, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
-import { cloneDocument, dedup, listTextureSlots, mergeDocuments, meshopt, prune, unpartition } from '@gltf-transform/functions';
+import { cloneDocument, dedup, listTextureSlots, mergeDocuments, meshopt, prune, reorder, unpartition } from '@gltf-transform/functions';
 import { encodeToKTX2 } from 'ktx2-encoder';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 import type { TextureSet } from './fetch.ts';
+import { type Budget, lighten } from './lighten.ts';
 
 export type V3 = [number, number, number];
 
@@ -321,12 +322,15 @@ export interface Variant {
   quality: number;
   /** Keep normal maps in the sharper, larger UASTC form. */
   sharpNormals: boolean;
+  /** Draws simpler models. What players touch and stand behind stays the same. */
+  budget?: Budget;
 }
 
 /**
- * Writes one variant of a baked scene. Only textures differ between variants:
- * geometry is compressed the same way for each, so every client and the
- * server build identical collision whichever file they read.
+ * Writes one variant of a baked scene. Only textures, and how finely models
+ * are drawn, differ between variants: coordinates are rounded the same way for
+ * each, so every client and the server build identical collision and measure
+ * identical props whichever file they read.
  */
 export async function writeVariant(io: NodeIO, source: Document, path: string, v: Variant): Promise<{ bytes: number; textures: number }> {
   const { glb, textures } = await compress(io, source, v);
@@ -342,7 +346,7 @@ export async function writeVariant(io: NodeIO, source: Document, path: string, v
  * textures are left alone and only the geometry is compressed, which gives
  * the tests the very shapes the game will collide with.
  */
-export async function compress(io: NodeIO, source: Document, v: Variant | null): Promise<{ glb: Uint8Array; textures: number }> {
+export async function compress(io: NodeIO, source: Document, v: Variant | null, budget = v?.budget): Promise<{ glb: Uint8Array; textures: number }> {
   const doc = cloneDocument(source);
   doc.setLogger(new Logger(Logger.Verbosity.ERROR));
   if (v) doc.createExtension(KHRTextureBasisu).setRequired(true);
@@ -383,5 +387,11 @@ export async function compress(io: NodeIO, source: Document, v: Variant | null):
     textures += out.byteLength;
   }
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  if (budget) {
+    await lighten(doc, budget);
+    await doc.transform(dedup({ propertyTypes: [PropertyType.ACCESSOR] }), reorder({ encoder: MeshoptEncoder, target: 'size', cleanup: false }));
+    // The finer models must not travel along unused.
+    for (const a of doc.getRoot().listAccessors()) if (a.listParents().every((p) => p === doc.getRoot())) a.dispose();
+  }
   return { glb: await io.writeBinary(doc), textures };
 }

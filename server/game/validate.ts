@@ -119,6 +119,9 @@ export function mergeSettings(
   return { settings: s, badMap };
 }
 
+/** Whether a host asked for a length of the hunt in these settings. */
+export const setsHunt = (partial: unknown): boolean => isObj(partial) && num(partial.huntSeconds);
+
 /** Trims, removes control characters and limits the length. Empty when nothing is left. */
 export function cleanChat(text: string): string {
   // eslint-disable-next-line no-control-regex

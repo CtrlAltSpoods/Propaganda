@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Material } from '@gltf-transform/core';
 import { PACKS, texture } from './fetch.ts';
+import { liteTriangles } from './hotel_props.ts';
 import { buildHotel, type Hotel, planHotel, type Room, standIns, type SurfaceId, SURFACES, type V3 } from './hotel_shell.ts';
 import { Builder, createIo, writeVariant } from './kit.ts';
 
@@ -63,7 +64,7 @@ export async function bakeHotel(out: string): Promise<{ desktop: number; lite: n
   await b.finish();
   console.log('Compressing');
   const desktop = await writeVariant(io, b.doc, join(out, 'map.glb'), { textureSize: 1024, quality: 200, sharpNormals: false });
-  const lite = await writeVariant(io, b.doc, join(out, 'map.lite.glb'), { textureSize: 512, quality: 128, sharpNormals: false });
+  const lite = await writeVariant(io, b.doc, join(out, 'map.lite.glb'), { textureSize: 512, quality: 128, sharpNormals: false, budget: liteTriangles });
   const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
   console.log(`desktop ${mb(desktop.bytes)} (textures ${mb(desktop.textures)}), lite ${mb(lite.bytes)} (textures ${mb(lite.textures)})`);
   return { desktop: desktop.bytes, lite: lite.bytes, hotel };

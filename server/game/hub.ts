@@ -136,7 +136,7 @@ export function createHub(opts: HubOptions): GameHub {
     if (!fallback) return conn.error('bad_map', 'There are no maps to play on.');
     const { settings, badMap } = mergeSettings({ ...DEFAULT_SETTINGS, mapId: fallback }, partial, (id) => maps.has(id));
     leaveCurrent(conn);
-    const room = new Room(newCode(), settings, deps);
+    const room = new Room(newCode(), settings, deps, partial);
     rooms.set(room.code, room);
     log.info('Room opened', { room: room.code, map: settings.mapId });
     enter(conn, room);

@@ -485,7 +485,8 @@ export class World {
         light.shadow.camera.near = 0.6;
         light.shadow.intensity = 0.8;
         light.shadow.bias = -0.004;
-        light.shadow.normalBias = 0.03;
+        // The lamp hangs just under the ceiling and grazes it: with less, the ceiling shadows itself outside a bright square.
+        light.shadow.normalBias = 0.1;
         light.shadow.radius = 2.5;
         light.shadow.autoUpdate = false;
       }
