@@ -16,17 +16,22 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
 
   // ---- settings. Shown at once, sent shortly after, then corrected by the server.
   let draft: Partial<RoomSettings> = {};
-  let timer = 0;
+  let timer = 0, unsent = false;
   const settings = (): RoomSettings => ({ ...ctx.state.room!.settings, ...draft });
   const change = (patch: Partial<RoomSettings>) => {
     draft = { ...draft, ...patch };
     drawSettings();
     clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      actions.updateRoom(draft);
-      // Keep showing the choice until the server has had time to answer.
-      timer = window.setTimeout(() => { draft = {}; if (ctx.state.room) drawSettings(); }, 600);
-    }, 180);
+    unsent = true;
+    timer = window.setTimeout(send, 180);
+  };
+  const send = () => {
+    if (!unsent) return;
+    unsent = false;
+    clearTimeout(timer);
+    actions.updateRoom(draft);
+    // Keep showing the choice until the server has had time to answer.
+    timer = window.setTimeout(() => { draft = {}; if (ctx.state.room) drawSettings(); }, 600);
   };
   const steppers = NUMBERS.map(([key, label]) => {
     const value = h('output');
@@ -111,7 +116,7 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
   }, 'mustard');
   const linkBox = h('input', { type: 'text', readonly: true, 'aria-label': 'Invite link', hidden: true });
   const ready = button('Ready', () => actions.setReady(!self(ctx.state)?.ready), 'primary huge');
-  const start = button('Start', actions.startMatch, 'primary huge');
+  const start = button('Start', () => { send(); actions.startMatch(); }, 'primary huge');
   const hint = h('p', { class: 'start-hint', role: 'status' });
 
   const el = h('main', { class: 'screen lobby' },

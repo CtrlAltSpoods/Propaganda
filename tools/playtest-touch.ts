@@ -10,6 +10,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium, type CDPSession, type Page } from 'playwright-core';
+import { BUILTIN_MAPS } from '../shared/maps/index.ts';
 
 const base = process.env.URL ?? 'http://localhost:3000';
 const out = resolve(process.argv[2] ?? 'test-output');
@@ -34,6 +35,8 @@ interface Player {
   name: string;
   page: Page;
   cdp: CDPSession;
+  /** The map of the round this player was last told to load. */
+  mapId: () => string;
   /** Everything this player sent to the server, newest last. */
   sent: any[];
 }
@@ -47,12 +50,16 @@ async function player(name: string, size: { width: number; height: number }, lik
   const sent: any[] = [];
   page.on('pageerror', (e) => issues.push(`${name}: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') issues.push(`${name} error: ${m.text()}`); });
-  page.on('websocket', (ws) => ws.on('framesent', (f) => { try { sent.push(JSON.parse(String(f.payload))); } catch { /* not ours */ } }));
+  let mapId = '';
+  page.on('websocket', (ws) => {
+    ws.on('framesent', (f) => { try { sent.push(JSON.parse(String(f.payload))); } catch { /* not ours */ } });
+    ws.on('framereceived', (f) => { try { const m = JSON.parse(String(f.payload)); if (m.t === 'round') mapId = m.mapId; } catch { /* not ours */ } });
+  });
   await page.goto(base + path);
   await page.getByLabel('Your name').fill(name);
   await page.screenshot({ path: `${out}/${name}-0-title.png` });
   await page.getByRole('button', { name: 'Play as guest' }).tap();
-  return { name, page, cdp: await context.newCDPSession(page), sent };
+  return { name, page, mapId: () => mapId, cdp: await context.newCDPSession(page), sent };
 }
 
 // ---- fingers
@@ -100,6 +107,7 @@ async function play(p: Player) {
   await page.locator('.touch-pad').waitFor({ state: 'visible', timeout: 60_000 });
   await page.waitForTimeout(500);
   check(name, '"Click to play" is not shown', !(await visible(p, '.focus-button')));
+  if (process.env.MAP) check(name, 'the round is on the map chosen just before Start', BUILTIN_MAPS.find((m) => m.id === p.mapId())?.name === process.env.MAP);
   const side = await role(p);
   log(name, 'is a', side);
   await shot(p, '2-start');
