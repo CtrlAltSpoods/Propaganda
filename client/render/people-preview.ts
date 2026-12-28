@@ -6,6 +6,8 @@
  *   ?show=lineup         every character side by side (default)
  *   ?show=crowd          sixteen people on the move, to measure speed
  *   ?do=stand|walk|run|jump|fall|land|hop   what the line-up is doing
+ *   ?who=0,3,7           only these of the line-up (guests first, then guards)
+ *   ?gap=<metres>        how far apart they stand (default 0.95)
  *   ?pitch=<radians>     where everyone looks; hunters aim their stamps there
  *   ?at=x,y,z            where the people stand (default: between the spawns)
  *   ?cam=x,y,z,yaw,pitch,fov   a fixed camera (default: facing the line-up)
@@ -55,14 +57,16 @@ const fixed = q.get('cam')?.split(',').map(Number) ?? null;
 const names = q.get('names') === '1';
 const GRAVITY = 22;
 
-const cast = [
+const everyone = [
   ...Array.from({ length: count.prop }, (_, n) => ({ role: 'prop' as const, id: idFor('prop', n) })),
   ...Array.from({ length: count.hunter }, (_, n) => ({ role: 'hunter' as const, id: idFor('hunter', n) })),
 ];
+const cast = q.get('who')?.split(',').map((n) => everyone[Number(n)]!).filter(Boolean) ?? everyone;
+const gap = Number(q.get('gap') ?? 0.95);
 
 function lineup(t: number): RenderPlayer[] {
   return cast.map((c, i) => {
-    const x = at[0] + (i - (cast.length - 1) / 2) * 0.95;
+    const x = at[0] + (i - (cast.length - 1) / 2) * gap;
     let y = at[1], z = at[2], grounded = true, moving = false;
     const pace = doing === 'run' ? SPRINT_SPEED : WALK_SPEED;
     if (doing === 'walk' || doing === 'run') {

@@ -12,10 +12,20 @@ the bake tools fetch them from their source.
 
 | Asset | Kind | Source | Authors | Licence | Source size |
 | --- | --- | --- | --- | --- | --- |
+| [f_idle_neutral_01](https://github.com/microsoft/Microsoft-Rocketbox) | animation | Microsoft Rocketbox | Microsoft | MIT | 2.8 MB |
+| [f_run_fast_01](https://github.com/microsoft/Microsoft-Rocketbox) | animation | Microsoft Rocketbox | Microsoft | MIT | 0.8 MB |
+| [f_walk_neutral](https://github.com/microsoft/Microsoft-Rocketbox) | animation | Microsoft Rocketbox | Microsoft | MIT | 1.0 MB |
 | [m_idle_neutral_01](https://github.com/microsoft/Microsoft-Rocketbox) | animation | Microsoft Rocketbox | Microsoft | MIT | 2.3 MB |
+| [m_run_fast_01](https://github.com/microsoft/Microsoft-Rocketbox) | animation | Microsoft Rocketbox | Microsoft | MIT | 0.8 MB |
 | [m_run_neutral](https://github.com/microsoft/Microsoft-Rocketbox) | animation | Microsoft Rocketbox | Microsoft | MIT | 0.8 MB |
 | [m_walk_neutral](https://github.com/microsoft/Microsoft-Rocketbox) | animation | Microsoft Rocketbox | Microsoft | MIT | 0.9 MB |
+| [Business_Female_03](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 64.6 MB |
+| [Female_Adult_02](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 52.6 MB |
+| [Female_Adult_09](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 64.6 MB |
 | [Male_Adult_01](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 64.5 MB |
+| [Male_Adult_03](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 56.5 MB |
+| [Male_Adult_08](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 64.5 MB |
+| [Security_Female_01](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 60.6 MB |
 | [Security_Male_01](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 60.6 MB |
 | [ArmChair_01](https://polyhaven.com/a/ArmChair_01) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 0.7 MB |
 | [brass_vase_01](https://polyhaven.com/a/brass_vase_01) | model | Poly Haven | Rico Cilliers | CC0-1.0 | 0.8 MB |

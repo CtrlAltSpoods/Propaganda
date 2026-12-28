@@ -2,35 +2,38 @@
  * Bakes the realistic people from Microsoft Rocketbox (MIT licence) into the
  * people pack:
  *
- *   client/public/packs/people/people.json       who there is, and how the clips stride
- *   client/public/packs/people/<id>.glb          one character, desktop
- *   client/public/packs/people/<id>.lite.glb     the same for phones and Low quality
- *   client/public/packs/people/clips_<sex>.glb   the clips every character of that sex shares
+ *   packs/people/<id>.glb          one character, desktop
+ *   packs/people/<id>.lite.glb     the same for phones and Low quality
+ *   packs/people/clips_<sex>.glb   the clips every character of that sex shares
  *
- *   npx tsx tools/realistic/bake-people.ts [id ...]
+ *   npm run packs:bake people                           all of them, and the packs' index
+ *   npx tsx tools/realistic/bake-people.ts [id ...]     only these characters
+ *
+ * A file's name says who it is: guest_m1 is a guest, drawn for props, with the
+ * men's clips; hunter_f1 is a guard with the women's.
  *
  * The FBX files are read by three.js in Chrome, because that is the reader
  * this project already ships; nothing else needs installing. Rocketbox has no
  * jump, fall or landing, so those three are posed here from the standing pose.
  */
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Document } from '@gltf-transform/core';
-import { cloneDocument, dedup, prune, resample, simplify, weld } from '@gltf-transform/functions';
+import { cloneDocument, prune, resample, simplify, weld } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 import { TGALoader } from 'three/addons/loaders/TGALoader.js';
 import { createServer } from 'vite';
 import { PERSON } from '../../shared/constants.ts';
-import { rocketbox } from './fetch.ts';
+import { PACKS, rocketbox } from './fetch.ts';
 import { createIo, writeVariant } from './kit.ts';
 import type { ClipSpec, PersonSpec, Pose } from './people-page.ts';
 import { bleed, flipGreen, greenLean, type Picture, shrink } from './people-textures.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const OUT = join(ROOT, 'client', 'public', 'packs', 'people');
+const OUT = join(PACKS, 'people');
 const urlOf = (path: string) => '/' + relative(ROOT, path).split('\\').join('/').split('/').map(encodeURIComponent).join('/');
 
 interface Person {
@@ -191,12 +194,6 @@ async function source(p: Person): Promise<{ fbx: string; textures: string }> {
   return { fbx: fbx!, textures: join(dirname(dirname(fbx!)), 'Textures') };
 }
 
-const manifestPath = join(OUT, 'people.json');
-interface Manifest {
-  people: { id: string; role: 'prop' | 'hunter'; sex: 'm' | 'f'; height: number; bytes: number; liteBytes: number }[];
-  clips: Record<string, { bytes: number; hip: number; walkPace: number; runPace: number; walkSeconds: number; runSeconds: number; walkLead: number; runLead: number }>;
-}
-const manifest: Manifest = { people: [], clips: {} };
 
 // ---- the clips each sex shares
 for (const sex of ['m', 'f'] as const) {
@@ -213,31 +210,30 @@ for (const sex of ['m', 'f'] as const) {
   console.log(`clips_${sex}`, JSON.stringify(report));
   const doc = await io.readBinary(new Uint8Array(Buffer.from(glb, 'base64')));
   await doc.transform(resample({ tolerance: 2e-4 }), prune({ keepLeaves: true }));
-  const path = join(OUT, `clips_${sex}.glb`);
-  const { bytes } = await writeVariant(io, doc, path, { textureSize: 4, quality: 1, sharpNormals: false });
+  // The game reads how the clips stride from here (Stride in client/render/people.ts).
+  doc.getRoot().listScenes()[0]!.setExtras({
+    stride: {
+      walkPace: report.walk.pace, runPace: report.run.pace, walkSeconds: report.walk.seconds, runSeconds: report.run.seconds,
+      walkLead: report.walk.lead, runLead: report.run.lead,
+    },
+  });
+  const { bytes } = await writeVariant(io, doc, join(OUT, `clips_${sex}.glb`), { textureSize: 4, quality: 1, sharpNormals: false });
   console.log(`  ${mb(bytes)} MB`);
-  manifest.clips[sex] = {
-    bytes, hip: report.hip, walkPace: report.walk.pace, runPace: report.run.pace,
-    walkSeconds: report.walk.seconds, runSeconds: report.run.seconds, walkLead: report.walk.lead, runLead: report.run.lead,
-  };
 }
 
 // ---- the characters
 const green = { up: 0, down: 0 };
 for (const p of PEOPLE) {
-  if (only.length && !only.includes(p.id)) {
-    // Not asked for this time: keep what the last bake wrote.
-    const height = (JSON.parse(readFileSync(manifestPath, 'utf8')) as Manifest).people.find((o) => o.id === p.id)?.height ?? PERSON.height;
-    manifest.people.push({ id: p.id, role: p.role, sex: p.sex, height, bytes: statSync(join(OUT, `${p.id}.glb`)).size, liteBytes: statSync(join(OUT, `${p.id}.lite.glb`)).size });
-    continue;
-  }
+  // Not asked for this time: what the last bake wrote stays.
+  if (only.length && !only.includes(p.id)) continue;
   const { fbx, textures } = await source(p);
   // Nobody stands taller than the hit box; the shortest are let be a little shorter.
   const spec: PersonSpec = { fbx: urlOf(fbx), parts: p.parts, drop: p.drop ?? [], minHeight: PERSON.height - 0.11, maxHeight: PERSON.height };
   const { glb, report } = await call<PersonSpec, { glb: string; report: { height: number } }>('convert', spec);
   console.log(p.id, JSON.stringify(report));
   const base = await io.readBinary(new Uint8Array(Buffer.from(glb, 'base64')));
-  await base.transform(weld(), dedup(), prune());
+  // No dedup here: the materials are alike until they get their pictures, and would be merged into one.
+  await base.transform(weld(), prune());
   flipV(base);
 
   const pictures = new Map<string, { colour: Picture; normal?: Picture }>();
@@ -261,7 +257,6 @@ for (const p of PEOPLE) {
     pictures.set(part, { colour, normal });
   }
 
-  const sizes: Record<string, number> = {};
   for (const [variant, v] of Object.entries(VARIANTS) as ['desktop' | 'lite', Sizes][]) {
     const doc = cloneDocument(base);
     for (const material of doc.getRoot().listMaterials()) {
@@ -273,27 +268,28 @@ for (const p of PEOPLE) {
       material.setBaseColorTexture(doc.createTexture(`${part}_colour`).setMimeType('image/png').setImage(await png(set.colour, side, hair)));
       // Folds and seams are broad shapes: half the colour's size shows them as well.
       if (set.normal) material.setNormalTexture(doc.createTexture(`${part}_normal`).setMimeType('image/png').setImage(await png(set.normal, side / 2, false)));
-      material.setRoughnessFactor(0.8).setMetallicFactor(0);
+      material.setBaseColorFactor([1, 1, 1, 1]).setRoughnessFactor(0.8).setMetallicFactor(0);
       if (hair) material.setAlphaMode('MASK').setAlphaCutoff(0.5).setDoubleSided(true);
     }
-    if (v.keep < 1) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: v.keep, error: 0.002 }), prune());
+    // Also drops the stand-in picture the page exported.
+    await doc.transform(...(v.keep < 1 ? [simplify({ simplifier: MeshoptSimplifier, ratio: v.keep, error: 0.002 })] : []), prune());
+    for (const prim of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) if (!prim.getAttribute('TEXCOORD_0')) throw new Error(` has a mesh without texture coordinates.`);
     const path = join(OUT, variant === 'lite' ? `${p.id}.lite.glb` : `${p.id}.glb`);
     const { bytes, textures: textureBytes } = await writeVariant(io, doc, path, { textureSize: 4096, quality: v.quality, sharpNormals: false });
     const triangles = doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives()).reduce((n, prim) => n + (prim.getIndices()?.getCount() ?? 0) / 3, 0);
     console.log(`  ${variant}: ${mb(bytes)} MB, pictures ${mb(textureBytes)} MB, ${triangles} triangles`);
-    sizes[variant] = bytes;
   }
-  manifest.people.push({ id: p.id, role: p.role, sex: p.sex, height: report.height, bytes: sizes.desktop!, liteBytes: sizes.lite! });
 }
 
 if (green.up + green.down > 0) {
   console.log(`Normal maps altogether: misfit ${green.up.toFixed(0)} with green up, ${green.down.toFixed(0)} with green down`);
   if ((green.up < green.down) !== GREEN_POINTS_UP) throw new Error('The normal maps measure the other way round from GREEN_POINTS_UP. Look at one before changing it.');
 }
-writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-const clipBytes = Object.values(manifest.clips).reduce((n, c) => n + c.bytes, 0);
-const total = (key: 'bytes' | 'liteBytes') => manifest.people.reduce((n, p) => n + p[key], 0) + clipBytes;
-console.log(`All people: desktop ${mb(total('bytes'))} MB, lite ${mb(total('liteBytes'))} MB, of which clips ${mb(clipBytes)} MB`);
+// What a player downloads: the clips, and one variant of everybody.
+const files = readdirSync(OUT).filter((n) => n.endsWith('.glb'));
+const weigh = (keep: (name: string) => boolean) => files.filter(keep).reduce((n, name) => n + statSync(join(OUT, name)).size, 0);
+const clipBytes = weigh((n) => n.startsWith('clips_'));
+console.log(`All people: desktop ${mb(clipBytes + weigh((n) => !n.startsWith('clips_') && !n.endsWith('.lite.glb')))} MB, lite ${mb(clipBytes + weigh((n) => n.endsWith('.lite.glb')))} MB, of which clips ${mb(clipBytes)} MB`);
 
 await browser.close();
 await server.close();

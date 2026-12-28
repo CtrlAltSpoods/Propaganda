@@ -54,6 +54,11 @@ function toBase64(glb: ArrayBuffer): string {
   return btoa(text);
 }
 
+const dot = document.createElement('canvas');
+dot.width = dot.height = 4;
+dot.getContext('2d')!.fillRect(0, 0, 4, 4);
+const blank = new THREE.CanvasTexture(dot);
+
 /** One character: skin and skeleton, standing on the origin in metres, facing +Z. No animations. */
 async function convert(spec: PersonSpec): Promise<{ glb: string; report: unknown }> {
   const { fbx, meshes, bones } = await load(spec.fbx);
@@ -78,7 +83,8 @@ async function convert(spec: PersonSpec): Promise<{ glb: string; report: unknown
       if (!key) throw new Error(`Material ${old.name} is neither kept nor dropped`);
       let mat = made.get(key);
       if (!mat) {
-        mat = new THREE.MeshStandardMaterial({ name: key, roughness: 0.8, metalness: 0 });
+        // A stand-in picture, or the exporter leaves out the texture coordinates of a material that has none.
+        mat = new THREE.MeshStandardMaterial({ name: key, roughness: 0.8, metalness: 0, map: blank });
         made.set(key, mat);
         used.push(`${old.name} -> ${key}`);
       }
