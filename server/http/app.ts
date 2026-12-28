@@ -9,6 +9,7 @@ import { readChoices } from '../../shared/maps/glb-assets.ts';
 import { MapImportError } from '../../shared/maps/glb.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
 import type { Identity } from '../../shared/types.ts';
+import { isAdmin } from '../auth/admin.ts';
 import { createDiscordAuth } from '../auth/discord.ts';
 import { cleanName } from '../auth/name.ts';
 import { createSessions, createSigner } from '../auth/session.ts';
@@ -83,6 +84,13 @@ export async function createApp(opts: AppOptions): Promise<App> {
       throw new HttpError(403, 'That request came from another website.');
     }
 
+    // The one check for everything under /api/admin/, on every request. Routes there need none of their own.
+    if (url.pathname.startsWith('/api/admin/')) {
+      const session = sessions.read(req);
+      if (!session) throw new HttpError(401, 'Sign in first.');
+      if (!isAdmin(session.identity, config.admins)) throw new HttpError(403, 'Only the admin can do that.');
+    }
+
     const mapFile = /^\/api\/maps\/([^/]+)\/file\.glb$/.exec(url.pathname);
     if (mapFile && method === 'GET') {
       const file = maps.glbPath(mapId(mapFile[1]!));
@@ -132,7 +140,11 @@ export async function createApp(opts: AppOptions): Promise<App> {
         const session = sessions.read(req);
         if (session) sessions.renew(res, session);
         sessions.markDevice(req, res);
-        return sendJson(res, 200, { identity: session?.identity ?? null, discordEnabled: discord !== null });
+        return sendJson(res, 200, {
+          identity: session?.identity ?? null, discordEnabled: discord !== null,
+          // Only decides whether the page offers the menu. Every admin request is checked again.
+          ...(isAdmin(session?.identity, config.admins) && { admin: true }),
+        });
       }
 
       case 'POST /api/guest': {

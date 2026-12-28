@@ -1,7 +1,7 @@
 import type { ClientSettings } from '../contracts.ts';
 import type { Ctx } from './context.ts';
 import { startsWithTouch } from './device.ts';
-import { button, h, text } from './dom.ts';
+import { button, h, show as visible, text } from './dom.ts';
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -34,6 +34,10 @@ export function settingsDialog(ctx: Ctx) {
     h('option', { value: 'push' }, 'While I hold V'), h('option', { value: 'open' }, 'Whenever I speak'));
   sync.push(() => { voiceMode.value = ctx.state.settings.voiceMode; });
 
+  // Here because these settings can be opened from every screen.
+  const admin = button('Admin menu', ctx.openAdmin, 'plain');
+  sync.push(() => visible(admin, ctx.state.admin === true));
+
   const el = h('dialog', { class: 'sheet settings', 'aria-labelledby': 'settings-title' },
     h('h2', { id: 'settings-title' }, 'Settings'),
     h('section', {}, h('h3', {}, h('span', { class: 'for-keys' }, 'Mouse and view'), h('span', { class: 'for-touch' }, 'Looking around')),
@@ -52,7 +56,7 @@ export function settingsDialog(ctx: Ctx) {
       slider('Other players', 'voice', 0, 1, 0.01, percent),
       h('label', { class: 'field-row for-keys' }, h('span', {}, 'Send my voice'), voiceMode),
       h('p', { class: 'hint' }, 'You hear players who are near you in the map, louder the closer they are. A prop that talks can be found by its voice.')),
-    h('div', { class: 'actions' }, button('Done', () => el.close(), 'primary')));
+    h('div', { class: 'actions' }, admin, button('Done', () => el.close(), 'primary')));
   // The game listens for keys too; what happens in here is not for it.
   el.addEventListener('keydown', (e) => e.stopPropagation());
   el.addEventListener('click', (e) => { if (e.target === el) el.close(); });

@@ -32,7 +32,7 @@ const json = (method: string, data?: unknown): RequestInit => ({
 });
 
 export const api = {
-  me: () => call<{ identity: Identity | null; discordEnabled: boolean }>('/api/me'),
+  me: () => call<{ identity: Identity | null; discordEnabled: boolean; admin?: boolean }>('/api/me'),
   guest: (name: string) => call<{ identity: Identity }>('/api/guest', json('POST', { name })),
   logout: () => call<unknown>('/api/logout', json('POST')),
   rooms: () => call<RoomSummary[]>('/api/rooms'),

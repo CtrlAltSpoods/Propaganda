@@ -179,6 +179,8 @@ export interface UiState {
   connection: 'online' | 'connecting' | 'offline';
   me: Identity | null;
   discordEnabled: boolean;
+  /** This player may open the admin menu. The server checks again on every admin request. */
+  admin?: boolean;
   rooms: RoomSummary[];
   maps: MapSummary[];
   room: RoomState | null;

@@ -40,7 +40,8 @@ export function homeScreen(ctx: Ctx): View {
 
   // ---- top strip
   const who = h('div', { class: 'who' });
-  const top = h('header', { class: 'strip' }, h('h1', {}, wordmark()), who,
+  const admin = button('Admin', ctx.openAdmin, 'mustard small');
+  const top = h('header', { class: 'strip' }, h('h1', {}, wordmark()), who, admin,
     button('Settings', ctx.openSettings, 'plain small'),
     button('Sign out', () => void actions.logout().catch(() => ctx.toast('Could not sign out. Try again.', 'bad')), 'plain small'));
 
@@ -127,6 +128,7 @@ export function homeScreen(ctx: Ctx): View {
     update(changed) {
       const s = ctx.state;
       if (changed.has('me')) who.replaceChildren(...(s.me ? [avatar(s.me.avatarUrl, s.me.name), h('span', {}, s.me.name)] : []));
+      if (changed.has('admin')) show(admin, s.admin === true);
       if (changed.has('maps') || changed.has('me')) library.update();
       // Only maps from the packs have something to download, and without packs there is nobody to credit.
       if (changed.has('maps')) show(credits, s.maps.some((m) => m.download));
