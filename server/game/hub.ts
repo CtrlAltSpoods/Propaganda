@@ -139,17 +139,28 @@ export function createHub(opts: HubOptions): GameHub {
     memberRoom.get(conn.identity.id)?.remove(conn.identity.id, 'left');
   }
 
-  function tellBanned(conn: Conn, room: Room): boolean {
-    const ban = room.banOn(conn.identity.id, conn.device);
-    if (ban) conn.error('banned', BANNED[ban.reason]);
-    return ban !== null;
+  /** Says why this person may not come in. False when they may. */
+  function turnAway(conn: Conn, room: Room): boolean {
+    const { id } = conn.identity;
+    switch (room.shuns(id, conn.device)) {
+      case 'banned':
+        conn.error('banned', BANNED[room.banOn(id, conn.device)!.reason]);
+        return true;
+      case 'kicked':
+        conn.error('kicked', `The host removed you from that room. You can come back in ${Math.ceil(room.kickedFor(id) / 1000)} seconds.`);
+        return true;
+      case 'locked':
+        conn.error('locked', 'The host has locked that room, so nobody new can come in.');
+        return true;
+      default:
+        return false;
+    }
   }
 
   function enter(conn: Conn, room: Room): void {
     const refused = room.addHuman(conn.identity, conn, conn.device);
-    if (refused === 'kicked') conn.error('kicked', 'The host removed you from that room.');
-    else if (refused === 'banned') tellBanned(conn, room);
-    else if (refused) conn.error('room_full', 'That room is full.');
+    if (refused === 'room_full') conn.error('room_full', 'That room is full.');
+    else if (refused) turnAway(conn, room);
     else memberRoom.set(conn.identity.id, room);
   }
 
@@ -194,7 +205,7 @@ export function createHub(opts: HubOptions): GameHub {
         if (!room) return conn.error('no_room', 'No room has that code.');
         // Clients rejoin by code after a drop, but hello has already put them back.
         if (memberRoom.get(id) === room) return room.resend(id);
-        if (tellBanned(conn, room)) return;
+        if (turnAway(conn, room)) return;
         if (!room.hasSpace) return conn.error('room_full', 'That room is full.');
         leaveCurrent(conn);
         if (room.closed) return conn.error('no_room', 'No room has that code.');
@@ -351,7 +362,7 @@ export function createHub(opts: HubOptions): GameHub {
     tick,
     publicRooms(): RoomSummary[] {
       const out: RoomSummary[] = [];
-      for (const room of rooms.values()) if (room.settings.isPublic) out.push(room.summary());
+      for (const room of rooms.values()) if (room.settings.isPublic && !room.settings.locked) out.push(room.summary());
       return out;
     },
     stats: () => ({ rooms: rooms.size, players: conns.size }),

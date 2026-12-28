@@ -68,7 +68,12 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'ready': return typeof m.ready === 'boolean' ? { t: 'ready', ready: m.ready } : null;
     case 'prefer': return m.role === 'any' || m.role === 'prop' || m.role === 'hunter' ? { t: 'prefer', role: m.role } : null;
     case 'start': return { t: 'start' };
-    case 'kick': return typeof m.id === 'string' && m.id.length <= 64 ? { t: 'kick', id: m.id } : null;
+    case 'kick': case 'ban': case 'unban': case 'makeHost':
+      return typeof m.id === 'string' && m.id.length <= 64 ? { t: m.t, id: m.id } : null;
+    case 'mute':
+      return typeof m.id === 'string' && m.id.length <= 64 && typeof m.muted === 'boolean' ? { t: 'mute', id: m.id, muted: m.muted } : null;
+    case 'matchControl':
+      return (m.what === 'end' || m.what === 'restart' || m.what === 'lobby') && int(m.round) ? { t: 'matchControl', what: m.what, round: m.round } : null;
     case 'chat': return typeof m.text === 'string' && m.text.length <= MAX_CHAT * 4 ? { t: 'chat', text: m.text } : null;
     case 'loaded': return int(m.round) ? { t: 'loaded', round: m.round } : null;
     case 'input': {
@@ -110,6 +115,7 @@ export function mergeSettings(
       else badMap = true;
     }
     if (typeof partial.isPublic === 'boolean') s.isPublic = partial.isPublic;
+    if (typeof partial.locked === 'boolean') s.locked = partial.locked;
     if (typeof partial.caughtBecomeHunters === 'boolean') s.caughtBecomeHunters = partial.caughtBecomeHunters;
     for (const key of Object.keys(SETTING_LIMITS) as (keyof typeof SETTING_LIMITS)[]) {
       const v = partial[key];

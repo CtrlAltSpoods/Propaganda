@@ -1,6 +1,6 @@
 /** One room: lobby, round flow, authoritative movement, actions and scoring. */
 import {
-  AUTO_TAUNT_MS, CATCH_HEAL, DECOYS_PER_ROUND, DEFAULT_SETTINGS, DISGUISE_RANGE, EYE_HEIGHT, HUNTER_HP, LEAFLET_BLIND_MS,
+  AUTO_TAUNT_MS, CATCH_HEAL, DECOYS_PER_ROUND, DEFAULT_SETTINGS, DISGUISE_RANGE, EYE_HEIGHT, HUNTER_HP, KICK_MS, LEAFLET_BLIND_MS,
   LEAFLET_RADIUS, LEAFLETS_PER_ROUND, LOADING_TIMEOUT_MS, MATCH_END_MS, MAX_REWIND_MS, MEGAPHONE_COOLDOWN_MS,
   MEGAPHONE_RADIUS, ROUND_END_MS, SCORE_CATCH, SCORE_SURVIVE, SCORE_TAUNT, SHOT_COOLDOWN_MS, SHOT_DAMAGE,
   SHOT_RANGE, SNAPSHOT_HZ, TAUNT_COOLDOWN_MS, TAUNT_COUNT, WRONG_HIT_COST, colliderFor, moveParams, propMaxHp,
@@ -89,6 +89,8 @@ interface Member {
   score: number;
   catches: number;
   hunterTurns: number;
+  /** As they stood when this round was dealt, for playing it again. */
+  before: { score: number; catches: number; hunterTurns: number };
   /** 0 while connected. */
   disconnectedAt: number;
   loadedRound: number;
@@ -145,7 +147,14 @@ export class Room {
   round = 0;
   closed = false;
 
-  private readonly kicked = new Set<string>();
+  /** Until when each kicked player must stay away. */
+  private readonly kicked = new Map<string, number>();
+  /** Players, and their browsers, whose voice nobody is sent. Kept when they leave, so coming back does not undo it. */
+  private readonly muted = new Set<string>();
+  /** Ending and restarting rounds makes everyone load, so a host cannot do it without pause. */
+  private readonly controls = new Bucket(0.4, 3);
+  /** The settings this round is played by. Changes made meanwhile are for the next one. */
+  private rules: RoomSettings;
   /** Everyone banned from this room, by player id, with the browser they played in. It lasts as long as the room. */
   private readonly banned = new Map<string, Ban & { device: string | null }>();
   private huntingSince = 0;
@@ -159,6 +168,7 @@ export class Room {
   private activeByIndex = new Map<number, ActiveProp>();
   private layoutSeed = 0;
   private roundMapId = '';
+  private roundMapName = '';
   /** Fixed for the round, even if the map's uploader changes its props meanwhile. */
   private roundProps: PropChoices | null = null;
   private loadToken = 0;
@@ -182,6 +192,7 @@ export class Room {
     this.settings = settings;
     this.huntChosen = setsHunt(asked);
     this.suggestHunt();
+    this.rules = this.settings;
     this.lastTick = deps.now();
     this.refreshMapName();
   }
@@ -209,17 +220,23 @@ export class Room {
     return {
       code: this.code,
       hostName: this.members.get(this.hostId)?.name ?? '',
-      mapName: this.mapName,
+      mapName: this.phase === 'lobby' ? this.mapName : this.roundMapName,
       players: this.members.size,
       maxPlayers: this.settings.maxPlayers,
       phase: this.phase,
     };
   }
 
-  /** Why this person may never come back to this room, or null. */
-  shuns(id: string, device: string | null): 'banned' | 'kicked' | null {
+  /** Why this person may not come in now, or null. A room without anyone in it is open to its maker. */
+  shuns(id: string, device: string | null): 'banned' | 'kicked' | 'locked' | null {
     if (this.banOn(id, device)) return 'banned';
-    return this.kicked.has(id) ? 'kicked' : null;
+    if (this.kickedFor(id) > 0) return 'kicked';
+    return this.settings.locked && this.humans > 0 ? 'locked' : null;
+  }
+
+  /** Milliseconds until a kicked player may come back; 0 when they may. */
+  kickedFor(id: string): number {
+    return Math.max(0, (this.kicked.get(id) ?? 0) - this.deps.now());
   }
 
   /** The ban that keeps this person out, whether by their id or by their browser. */
@@ -244,12 +261,34 @@ export class Room {
     this.banned.set(id, { id, name: m.name, reason, device: m.device });
     if (reason === 'cheating') this.broadcast({ t: 'cheater', id, name: m.name });
     this.remove(id, reason === 'cheating' ? 'cheating' : 'banned');
+    this.tellBans();
     return true;
   }
 
   /** Lets them come back. False when they were not banned. */
   unban(id: string): boolean {
-    return this.banned.delete(id);
+    const was = this.banned.delete(id);
+    if (was) this.tellBans();
+    return was;
+  }
+
+  /** The ban list goes to the host and to nobody else. */
+  private tellBans(): void {
+    this.members.get(this.hostId)?.link?.send({ t: 'bans', bans: this.bans });
+  }
+
+  private setHost(id: string): void {
+    if (this.hostId === id) return;
+    this.hostId = id;
+    this.dirty = true;
+    const m = this.members.get(id);
+    if (!m) return;
+    this.system(`${m.name} is the host now.`);
+    this.tellBans();
+  }
+
+  private isMuted(m: Member): boolean {
+    return this.muted.has(m.id) || (m.device !== null && this.muted.has(m.device));
   }
 
   /** Adds a person. Returns an error code when they may not come in. */
@@ -280,6 +319,7 @@ export class Room {
     m.queue.length = 0;
     m.loadedRound = 0;
     link.send({ t: 'room', room: this.state() });
+    if (id === this.hostId) this.tellBans();
     if (this.phase !== 'lobby' && this.phase !== 'matchEnd') this.sendRoundTo(m);
     this.dirty = true;
     return true;
@@ -315,7 +355,6 @@ export class Room {
       this.close();
       return;
     }
-    if (this.hostId === id) this.pickHost();
     if (this.phase === 'lobby') this.syncBots();
     if (!m.brain) {
       const how = {
@@ -324,6 +363,7 @@ export class Room {
       }[reason];
       this.system(`${m.name} ${how}`);
     }
+    if (this.hostId === id) this.setHost(this.nextHost());
     this.dirty = true;
   }
 
@@ -344,6 +384,7 @@ export class Room {
     return {
       id, name, avatarUrl, kind, link: null, device: null, brain,
       role: 'spectator', alive: true, ready: brain !== null, prefers: 'any', score: 0, catches: 0, hunterTurns: 0,
+      before: { score: 0, catches: 0, hunterTurns: 0 },
       disconnectedAt: 0, loadedRound: 0, chat: new Bucket(0.8, 4),
       inRound: false, move: { pos: [0, 0, 0], vel: [0, 0, 0], grounded: false }, yaw: 0, pitch: 0,
       ack: 0, lastSeq: 0, queue: [], tokens: 0, lastCmdAt: 0,
@@ -353,7 +394,8 @@ export class Room {
     };
   }
 
-  private pickHost(): void {
+  /** Whoever has been here longest, of those who are connected. */
+  private nextHost(): string {
     let next: Member | null = null;
     for (const m of this.members.values()) {
       if (m.brain) continue;
@@ -363,7 +405,7 @@ export class Room {
       }
       next ??= m;
     }
-    this.hostId = next?.id ?? '';
+    return next?.id ?? '';
   }
 
   /** Makes the bots match the setting, never pushing the room past its limit. */
@@ -400,12 +442,14 @@ export class Room {
     for (const m of this.members.values()) {
       players.push({
         id: m.id, name: m.name, avatarUrl: m.avatarUrl, kind: m.kind, role: m.role, alive: m.alive,
-        connected: m.brain !== null || m.link !== null, ready: m.ready, prefers: m.prefers, score: m.score,
+        connected: m.brain !== null || m.link !== null, ready: m.ready, prefers: m.prefers, muted: this.isMuted(m), score: m.score,
         catches: m.catches, ping: m.link ? Math.round(m.link.ping) : 0,
       });
     }
     return {
-      code: this.code, hostId: this.hostId, settings: this.settings, mapName: this.mapName, phase: this.phase,
+      code: this.code, hostId: this.hostId, settings: this.settings, phase: this.phase,
+      mapId: this.phase === 'lobby' ? this.settings.mapId : this.roundMapId,
+      mapName: this.phase === 'lobby' ? this.mapName : this.roundMapName,
       phaseEndsAt: this.phaseEndsAt, round: this.round, players,
     };
   }
@@ -456,14 +500,16 @@ export class Room {
     switch (msg.t) {
       case 'settings': {
         if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can change the settings.');
-        if (!lobby) return this.fail(m, 'wrong_phase', 'Settings can only change between matches.');
         const { settings, badMap } = mergeSettings(this.settings, msg.settings, (mapId) => this.deps.maps.has(mapId));
         settings.maxPlayers = Math.max(settings.maxPlayers, this.humans);
+        // The match cannot be shorter than what has been played of it.
+        if (!lobby) settings.rounds = Math.max(settings.rounds, this.round);
         this.settings = settings;
         this.huntChosen ||= setsHunt(msg.settings);
         this.suggestHunt();
         this.refreshMapName();
-        this.syncBots();
+        // During a match bots come and go with the next round, like every other rule.
+        if (lobby) this.syncBots();
         if (badMap) this.fail(m, 'bad_map', 'That map is not on file.');
         this.dirty = true;
         return;
@@ -499,11 +545,43 @@ export class Room {
           this.dirty = true;
           return;
         }
-        this.kicked.add(target.id);
-        target.link?.send({ t: 'error', code: 'kicked', message: 'The host removed you from the room.' });
+        this.kicked.set(target.id, this.deps.now() + KICK_MS);
         this.remove(target.id, 'kicked');
         return;
       }
+      case 'ban':
+        if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can ban players.');
+        if (msg.id !== id) this.ban(msg.id, 'host');
+        return;
+      case 'unban':
+        if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can lift a ban.');
+        if (this.banned.get(msg.id)?.reason === 'cheating') return this.fail(m, 'bad_request', 'A ban for cheating lasts as long as the room.');
+        this.unban(msg.id);
+        return;
+      case 'mute': {
+        if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can mute players.');
+        const target = this.members.get(msg.id);
+        if (!target || target === m || target.brain || this.isMuted(target) === msg.muted) return;
+        for (const mark of [target.id, target.device]) {
+          if (mark === null) continue;
+          if (msg.muted) this.muted.add(mark);
+          else this.muted.delete(mark);
+        }
+        this.dirty = true;
+        return;
+      }
+      case 'makeHost': {
+        if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can hand over the room.');
+        const target = this.members.get(msg.id);
+        if (!target || target.brain) return;
+        if (!target.link) return this.fail(m, 'bad_request', `${target.name} is not connected right now.`);
+        this.setHost(target.id);
+        return;
+      }
+      case 'matchControl':
+        if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can do that.');
+        this.control(m, msg.what, msg.round);
+        return;
       case 'chat': {
         const text = cleanChat(msg.text);
         if (!text) return;
@@ -534,7 +612,7 @@ export class Room {
    */
   voice(id: string, frame: Uint8Array): void {
     const speaker = this.members.get(id);
-    if (!speaker?.link) return;
+    if (!speaker?.link || this.isMuted(speaker)) return;
     const party = (m: Member): VoiceParty => ({ live: m.inRound && m.alive, role: m.role, pos: m.move.pos });
     const from = party(speaker);
     let flat: Uint8Array | null = null;
@@ -574,14 +652,43 @@ export class Room {
     this.nextRound();
   }
 
+  /** The host steps in: skips the rest of a round, plays it again, or stops the match. */
+  private control(m: Member, what: 'end' | 'restart' | 'lobby', round: number): void {
+    const { phase } = this;
+    if (phase === 'lobby') return this.fail(m, 'wrong_phase', 'There is no match to stop.');
+    if (round !== this.round) return this.fail(m, 'wrong_phase', 'That round is already over.');
+    if (what !== 'lobby') {
+      if (phase === 'loading' || phase === 'matchEnd') return this.fail(m, 'wrong_phase', 'No round is being played right now.');
+      if (what === 'restart' && this.members.size < 2) return this.fail(m, 'need_players', 'It takes at least two to play. Invite someone or add a bot.');
+      if (what === 'restart' && !this.deps.maps.has(this.settings.mapId)) return this.fail(m, 'bad_map', 'That map is no longer on file. Pick another.');
+    }
+    if (!this.controls.take(this.deps.now())) return this.fail(m, 'rate_limited', 'One moment, then try again.');
+    switch (what) {
+      case 'end':
+        this.system(`The host ended round ${round}.`);
+        return this.afterRound();
+      case 'restart':
+        this.system(`The host started round ${round} again.`);
+        for (const p of this.members.values()) Object.assign(p, p.before);
+        this.round--;
+        return this.nextRound();
+      case 'lobby':
+        this.system('The host stopped the match.');
+        return this.toLobby();
+    }
+  }
+
   private nextRound(): void {
     const now = this.deps.now();
     this.round++;
     this.disposeWorld();
     this.syncBots();
+    this.rules = this.settings;
+    for (const m of this.members.values()) m.before = { score: m.score, catches: m.catches, hunterTurns: m.hunterTurns };
     this.assignRoles();
     this.layoutSeed = (this.deps.rng() * 0x100000000) >>> 0;
     this.roundMapId = this.settings.mapId;
+    this.roundMapName = this.mapName;
     this.roundProps = this.deps.maps.propChoices(this.roundMapId);
     this.loadFailed = false;
     this.phase = 'loading';
@@ -718,7 +825,7 @@ export class Room {
     this.staticObjects = this.active.map((a) => ({
       key: this.objectKey(`p${a.index}`), prop: a.prop, pos: v3(a.pos), yaw: a.yaw, moving: false,
     }));
-    this.setPhase('hiding', now + this.settings.hideSeconds * 1000);
+    this.setPhase('hiding', now + this.rules.hideSeconds * 1000);
     this.flushRoom();
   }
 
@@ -729,7 +836,7 @@ export class Room {
       if (m.inRound && m.role === 'prop') m.autoTauntAt = now + AUTO_TAUNT_MS;
       if (m.inRound && m.role === 'hunter') m.shootReadyAt = now;
     }
-    this.setPhase('hunting', now + this.settings.huntSeconds * 1000);
+    this.setPhase('hunting', now + this.rules.huntSeconds * 1000);
   }
 
   private checkRoundEnd(now: number): void {
@@ -861,9 +968,7 @@ export class Room {
     this.emptySince = 0;
     const host = this.members.get(this.hostId);
     if (!host || (!host.link && now - host.disconnectedAt > HOST_HANDOVER_MS)) {
-      const before = this.hostId;
-      this.pickHost();
-      if (this.hostId !== before) this.dirty = true;
+      this.setHost(this.nextHost());
     }
     // Pings change quietly; refresh the list now and then so they show.
     if (this.phase === 'lobby' && now % 5000 < 1000) this.dirty = true;
@@ -1144,7 +1249,7 @@ export class Room {
     let others = 0;
     for (const p of this.members.values()) if (p.inRound && p.alive && p.role === 'prop') others++;
     // The last prop stays caught: the round is over, so there is nobody left to hunt.
-    if (this.settings.caughtBecomeHunters && others > 0) {
+    if (this.rules.caughtBecomeHunters && others > 0) {
       victim.role = 'hunter';
       victim.alive = true;
       victim.maxHp = victim.hp = HUNTER_HP;
