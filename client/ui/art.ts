@@ -72,6 +72,10 @@ const SCENES: Record<string, string> = {
     <ellipse cx="160" cy="154" rx="58" ry="10" fill="${INK.charcoal}"/><path fill="${INK.paper}" d="M118 122h84v30h-84z"/><path fill="${INK.brown}" d="M112 118h96v7h-96z"/>
     <path fill="none" stroke="${INK.mustard}" stroke-width="8" d="M126 74c-26-8-30 28-2 28"/><path fill="${INK.mustard}" d="M190 98c14-2 12-30 26-36l6 6c-10 8-8 36-28 42z"/>
     <ellipse cx="160" cy="88" rx="38" ry="29" fill="${INK.mustard}"/><path fill="${INK.mustard}" d="M142 112h36v7h-36z"/><path fill="${INK.red}" d="M138 65c4-13 40-13 44 0z"/><circle cx="160" cy="52" r="5" fill="${INK.mustard}"/>`,
+  showroom: `<path fill="${INK.cream}" d="M0 0h320v180H0z"/><path fill="${INK.teal}" d="M0 0h96v128H0z"/><path fill="${INK.orange}" d="M224 0h96v128h-96z"/><path fill="${INK.tan}" d="M0 128h320v52H0z"/>
+    <path fill="${INK.navy}" d="M20 96h56v16H20zM24 80h48v18H24zM22 112h6v16h-6zM68 112h6v16h-6z"/><path fill="${INK.brown}" d="M272 76h5v44h-5zM262 120h25v8h-25z"/><path fill="${INK.mustard}" d="m262 50h25l10 28h-45z"/>
+    <path fill="${INK.navy}" d="M88 152v12a72 14 0 0 0 144 0v-12z"/><ellipse cx="160" cy="152" rx="72" ry="14" fill="${INK.red}"/><ellipse cx="160" cy="146" rx="60" ry="11" fill="${INK.mustard}"/>
+    <path fill="${INK.brown}" d="M122 14h10v132h-10zM188 14h10v132h-10zM132 20h56v13h-56zM132 44h56v11h-56z"/><path fill="${INK.darkBrown}" d="M114 92h10v60h-10zM196 92h10v60h-10zM114 92h92v10h-92z"/><path fill="${INK.red}" d="M124 74h72l12 18h-96z"/>`,
 };
 
 /**
