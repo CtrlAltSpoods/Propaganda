@@ -162,8 +162,8 @@ nor downloads them. So:
 One Source unit is 1/72 of the player's height, about 2.4 cm, so rooms and
 doorways feel the size they did. Ladders do not work, and water is only drawn.
 
-BSP versions 19 to 21 are read. A map with compressed tables is refused with a
-message saying so: repack it uncompressed, or use the original file.
+BSP versions 19 to 21 are read, with or without LZMA compression. A compressed
+map may unpack to at most 256 MB a table and 512 MB in all.
 
     npx tsx tools/sample-bsp.ts
 
@@ -184,7 +184,7 @@ The message says what to change. The usual ones:
 - *Only 0.4 m across* or *1500 m across*: the units are wrong. Scale the map.
 - *Players would collide with ... triangles*: add `COL_` meshes.
 - *Refers to separate files*: export as `.glb`, not `.gltf`.
-- *This BSP is compressed* or *is version ...*: see [Source engine maps](#source-engine-maps).
+- *This BSP is version ...*: see [Source engine maps](#source-engine-maps).
 
 ## How it works
 
@@ -204,4 +204,6 @@ know. Each round tells its players which choices to use.
 A BSP is converted by `server/maps/bsp.ts` in the same thread as the checks,
 before them, and the result goes through every check a GLB upload gets. The
 conversion happens once: node numbers in the stored GLB identify the assets, so
-it is never made again. `server/maps/bsp-file.ts` checks the BSP's own tables.
+it is never made again. `server/maps/bsp-file.ts` checks the BSP's own tables,
+and `server/maps/bsp-lzma.ts` unpacks compressed ones, checking each size
+against the limits before it allocates.
