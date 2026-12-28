@@ -81,7 +81,7 @@ describe('hotel furnishing', () => {
         if (y.y0 >= b.max[1] - 0.001 || y.y1 <= b.min[1]) continue;
         // A chandelier may hang over a starting place.
         if (HOTEL_ITEMS[p.item].scenery && y.y0 > r.min[1] + 2.1) continue;
-        if (corners(p).some(([x, z]) => x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2])) problems.push(` is in the way`);
+        if (corners(p).some(([x, z]) => x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2])) problems.push(`${label(p)} is in the way`);
       }
     }
     expect(problems).toEqual([]);
