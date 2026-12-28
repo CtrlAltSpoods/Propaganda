@@ -33,6 +33,7 @@ export class Builder {
   private readonly surfaces = new Map<string, Material>();
   private readonly models = new Map<string, { roots: Node[]; min: V3; max: V3 }>();
   private readonly counts = new Map<string, number>();
+  private readonly batches = new Map<string, { geometry: Geometry; material: Material | null }>();
 
   constructor(private readonly io: NodeIO, name: string) {
     this.buffer = this.doc.createBuffer();
@@ -68,39 +69,84 @@ export class Builder {
    * length across the box instead of along it.
    */
   box(name: string, min: V3, max: V3, material: Material, tile = 2, turn = false): Node {
-    const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
-    const face = (n: V3, u: V3, v: V3) => {
-      // u x v = n, so the corners run anticlockwise seen from outside.
-      const at = pos.length / 3;
-      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-        const p: V3 = [0, 0, 0];
-        for (let i = 0; i < 3; i++) {
-          p[i] = (min[i]! + max[i]!) / 2 + ((max[i]! - min[i]!) / 2) * (n[i]! + a * u[i]! + b * v[i]!);
-        }
-        pos.push(...p);
-        nor.push(...n);
-        const s = (p[0] * u[0] + p[1] * u[1] + p[2] * u[2]) / tile, t = (p[0] * v[0] + p[1] * v[1] + p[2] * v[2]) / tile;
-        uv.push(...(turn ? [t, s] : [s, -t]));
-      }
-      idx.push(at, at + 1, at + 2, at, at + 2, at + 3);
-    };
-    face([1, 0, 0], [0, 0, -1], [0, 1, 0]);
-    face([-1, 0, 0], [0, 0, 1], [0, 1, 0]);
-    face([0, 1, 0], [1, 0, 0], [0, 0, -1]);
-    face([0, -1, 0], [1, 0, 0], [0, 0, 1]);
-    face([0, 0, 1], [1, 0, 0], [0, 1, 0]);
-    face([0, 0, -1], [-1, 0, 0], [0, 1, 0]);
-    const acc = (type: 'VEC3' | 'VEC2' | 'SCALAR', array: Float32Array<ArrayBuffer> | Uint16Array<ArrayBuffer>) =>
-      this.doc.createAccessor().setType(type).setArray(array).setBuffer(this.buffer);
-    const prim = this.doc.createPrimitive()
-      .setAttribute('POSITION', acc('VEC3', new Float32Array(pos)))
-      .setAttribute('NORMAL', acc('VEC3', new Float32Array(nor)))
-      .setAttribute('TEXCOORD_0', acc('VEC2', new Float32Array(uv)))
-      .setIndices(acc('SCALAR', new Uint16Array(idx)))
-      .setMaterial(material);
-    const node = this.doc.createNode(name).setMesh(this.doc.createMesh(name).addPrimitive(prim));
+    const g = newGeometry();
+    boxInto(g, min, max, tile, turn);
+    const node = this.doc.createNode(name).setMesh(this.mesh(name, g, material));
     this.scene.addChild(node);
     return node;
+  }
+
+  /** A material with no pictures: glass, or a stand-in where the scans are not wanted. */
+  plain(name: string, colour: V3, opts: { roughness?: number; alpha?: number } = {}): Material {
+    let m = this.surfaces.get(`plain:${name}`);
+    if (!m) {
+      m = this.doc.createMaterial(name)
+        .setBaseColorFactor([...colour, opts.alpha ?? 1])
+        .setRoughnessFactor(opts.roughness ?? 0.9)
+        .setMetallicFactor(0);
+      if (opts.alpha !== undefined && opts.alpha < 1) m.setAlphaMode('BLEND').setDoubleSided(true);
+      this.surfaces.set(`plain:${name}`, m);
+    }
+    return m;
+  }
+
+  /**
+   * The same box as `box`, but joined with every other shape of the same
+   * `group` and material into one object named `<group>_<material>`. A
+   * building is thousands of boxes; drawn one by one they would be too slow.
+   */
+  slab(group: string, min: V3, max: V3, material: Material, tile = 2, turn = false): void {
+    boxInto(this.batch(group, material), min, max, tile, turn);
+  }
+
+  /**
+   * A joined shape with six flat sides and any slant: `bottom` and `top` are
+   * its four lower and four upper corners, each anticlockwise seen from
+   * above, top[i] over bottom[i].
+   */
+  wedge(group: string, bottom: readonly V3[], top: readonly V3[], material: Material, tile = 2): void {
+    hexInto(this.batch(group, material), bottom, top, tile);
+  }
+
+  /** An invisible solid box, joined into the object `COL_<group>`. */
+  col(group: string, min: V3, max: V3): void {
+    boxInto(this.batch(group, null), min, max, 1, false);
+  }
+
+  /** An invisible solid shape with six sides; corners as for `wedge`. */
+  colWedge(group: string, bottom: readonly V3[], top: readonly V3[]): void {
+    hexInto(this.batch(group, null), bottom, top, 1);
+  }
+
+  private batch(group: string, material: Material | null): Geometry {
+    const key = material ? `${group}_${material.getName()}` : `COL_${group}`;
+    let b = this.batches.get(key);
+    if (!b) this.batches.set(key, (b = { geometry: newGeometry(), material }));
+    else if (b.material !== material) throw new Error(`Two materials are both called ${material?.getName()}`);
+    return b.geometry;
+  }
+
+  private mesh(name: string, g: Geometry, material: Material | null) {
+    const acc = (type: 'VEC3' | 'VEC2' | 'SCALAR', array: Float32Array<ArrayBuffer> | Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>) =>
+      this.doc.createAccessor().setType(type).setArray(array).setBuffer(this.buffer);
+    const prim = this.doc.createPrimitive()
+      .setAttribute('POSITION', acc('VEC3', new Float32Array(g.pos)))
+      .setIndices(acc('SCALAR', g.pos.length / 3 > 65535 ? new Uint32Array(g.idx) : new Uint16Array(g.idx)));
+    // Solid shapes are never drawn, so they carry positions only.
+    if (material) {
+      prim.setAttribute('NORMAL', acc('VEC3', new Float32Array(g.nor)))
+        .setAttribute('TEXCOORD_0', acc('VEC2', new Float32Array(g.uv)))
+        .setMaterial(material);
+    }
+    return this.doc.createMesh(name).addPrimitive(prim);
+  }
+
+  /** Turns the joined shapes into objects. */
+  private flush(): void {
+    for (const [name, b] of this.batches) {
+      this.scene.addChild(this.doc.createNode(name).setMesh(this.mesh(name, b.geometry, b.material)));
+    }
+    this.batches.clear();
   }
 
   /** Reads a scanned model once; later placements share its meshes and textures. */
@@ -202,6 +248,7 @@ export class Builder {
 
   /** Drops the unplaced originals and anything nothing refers to. */
   async finish(): Promise<void> {
+    this.flush();
     for (const m of this.models.values()) for (const root of m.roots) disposeTree(root);
     await this.doc.transform(dedup(), prune({ keepLeaves: true }), unpartition());
   }
@@ -210,6 +257,58 @@ export class Builder {
 function disposeTree(node: Node): void {
   node.listChildren().forEach(disposeTree);
   node.dispose();
+}
+
+interface Geometry { pos: number[]; nor: number[]; uv: number[]; idx: number[] }
+
+const newGeometry = (): Geometry => ({ pos: [], nor: [], uv: [], idx: [] });
+
+function boxInto(g: Geometry, min: V3, max: V3, tile: number, turn: boolean): void {
+  const face = (n: V3, u: V3, v: V3) => {
+    // u x v = n, so the corners run anticlockwise seen from outside.
+    const at = g.pos.length / 3;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      const p: V3 = [0, 0, 0];
+      for (let i = 0; i < 3; i++) {
+        p[i] = (min[i]! + max[i]!) / 2 + ((max[i]! - min[i]!) / 2) * (n[i]! + a * u[i]! + b * v[i]!);
+      }
+      g.pos.push(...p);
+      g.nor.push(...n);
+      const s = (p[0] * u[0] + p[1] * u[1] + p[2] * u[2]) / tile, t = (p[0] * v[0] + p[1] * v[1] + p[2] * v[2]) / tile;
+      g.uv.push(...(turn ? [t, s] : [s, -t]));
+    }
+    g.idx.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  };
+  face([1, 0, 0], [0, 0, -1], [0, 1, 0]);
+  face([-1, 0, 0], [0, 0, 1], [0, 1, 0]);
+  face([0, 1, 0], [1, 0, 0], [0, 0, -1]);
+  face([0, -1, 0], [1, 0, 0], [0, 0, 1]);
+  face([0, 0, 1], [1, 0, 0], [0, 1, 0]);
+  face([0, 0, -1], [-1, 0, 0], [0, 1, 0]);
+}
+
+function hexInto(g: Geometry, bottom: readonly V3[], top: readonly V3[], tile: number): void {
+  const face = (c: readonly V3[]) => {
+    const at = g.pos.length / 3;
+    const a = c[0]!, b = c[1]!, d = c[3]!;
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+    const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+    const len = Math.hypot(n[0]!, n[1]!, n[2]!) || 1;
+    const flat = Math.abs(n[1]!) / len > 0.5;
+    const alongX = Math.abs(n[2]!) >= Math.abs(n[0]!);
+    for (const p of c) {
+      g.pos.push(...p);
+      g.nor.push(n[0]! / len, n[1]! / len, n[2]! / len);
+      g.uv.push(...(flat ? [p[0] / tile, p[2] / tile] : [(alongX ? p[0] : p[2]) / tile, -p[1] / tile]));
+    }
+    g.idx.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  };
+  face([top[0]!, top[1]!, top[2]!, top[3]!]);
+  face([bottom[3]!, bottom[2]!, bottom[1]!, bottom[0]!]);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    face([bottom[i]!, bottom[j]!, top[j]!, top[i]!]);
+  }
 }
 
 export interface Variant {
@@ -227,11 +326,26 @@ export interface Variant {
  * server build identical collision whichever file they read.
  */
 export async function writeVariant(io: NodeIO, source: Document, path: string, v: Variant): Promise<{ bytes: number; textures: number }> {
+  const { glb, textures } = await compress(io, source, v);
+  const { writeFileSync, mkdirSync } = await import('node:fs');
+  const { dirname } = await import('node:path');
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, glb);
+  return { bytes: glb.byteLength, textures };
+}
+
+/**
+ * One variant of a baked scene as the bytes of a GLB. Without a variant the
+ * textures are left alone and only the geometry is compressed, which gives
+ * the tests the very shapes the game will collide with.
+ */
+export async function compress(io: NodeIO, source: Document, v: Variant | null): Promise<{ glb: Uint8Array; textures: number }> {
   const doc = cloneDocument(source);
   doc.setLogger(new Logger(Logger.Verbosity.ERROR));
-  doc.createExtension(KHRTextureBasisu).setRequired(true);
+  if (v) doc.createExtension(KHRTextureBasisu).setRequired(true);
   let textures = 0;
-  for (const texture of doc.getRoot().listTextures()) {
+  for (const texture of v ? doc.getRoot().listTextures() : []) {
+    if (!v) break;
     const image = texture.getImage();
     if (!image) continue;
     const slots = listTextureSlots(texture);
@@ -266,10 +380,5 @@ export async function writeVariant(io: NodeIO, source: Document, path: string, v
     textures += out.byteLength;
   }
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
-  const glb = await io.writeBinary(doc);
-  const { writeFileSync, mkdirSync } = await import('node:fs');
-  const { dirname } = await import('node:path');
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, glb);
-  return { bytes: glb.byteLength, textures };
+  return { glb: await io.writeBinary(doc), textures };
 }
