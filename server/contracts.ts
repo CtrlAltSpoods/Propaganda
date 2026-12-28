@@ -1,0 +1,78 @@
+/** Interfaces between server modules. CONTRACT FILE. */
+import type { WebSocket } from 'ws';
+import type { CollisionWorld } from '../shared/physics/index.ts';
+import type {
+  ActiveProp, Decoy, Identity, InputCmd, LoadedMap, MapSummary, MoveState, Phase, Role, RoomSummary,
+} from '../shared/types.ts';
+import type { ClientMsg } from '../shared/protocol.ts';
+
+export interface Logger {
+  info(msg: string, extra?: Record<string, unknown>): void;
+  warn(msg: string, extra?: Record<string, unknown>): void;
+  error(msg: string, extra?: Record<string, unknown>): void;
+}
+
+// server/maps/store.ts: export function createMapStore(opts: { dir: string; log: Logger }): Promise<MapStore>
+export interface MapStore {
+  /** Built-in maps first, then imports, newest first. */
+  list(): MapSummary[];
+  has(id: string): boolean;
+  /** Built-in or imported. Parsed imports are cached with a bounded cache. */
+  get(id: string): Promise<LoadedMap | null>;
+  /** Validates and saves. Throws MapImportError with a message fit for players. */
+  importGlb(bytes: Uint8Array, name: string, ownerId: string): Promise<{ summary: MapSummary; warnings: string[] }>;
+  /** Absolute path of an imported map's GLB, or null. Never trusts `id` as a path. */
+  glbPath(id: string): string | null;
+  /** Only the uploader may delete. */
+  remove(id: string, ownerId: string): Promise<boolean>;
+}
+
+// server/game/hub.ts: export function createHub(opts: { maps: MapStore; log: Logger }): Hub
+export interface Hub {
+  /** Takes over an authenticated socket. */
+  attach(ws: WebSocket, identity: Identity): void;
+  publicRooms(): RoomSummary[];
+  stats(): { rooms: number; players: number };
+  close(): void;
+}
+
+// server/game/bots.ts: export function createBot(seed: number): BotBrain
+//                      export function buildNav(world, map): NavGrid (built once per round, shared by its bots)
+export interface NavGrid {
+  /** Walkable waypoints from `from` to `to`, or null when unreachable. */
+  path(from: readonly number[], to: readonly number[]): [number, number, number][] | null;
+  randomPoint(rng: () => number): [number, number, number];
+}
+
+/** What a bot may know. It must not contain anything a human in its place could not see. */
+export interface BotView {
+  now: number;
+  phase: Phase;
+  phaseEndsAt: number;
+  selfId: string;
+  role: Role;
+  move: MoveState;
+  hp: number;
+  prop: string | null;
+  locked: boolean;
+  decoysLeft: number;
+  leafletsLeft: number;
+  tauntReadyAt: number;
+  megaphoneReadyAt: number;
+  shootReadyAt: number;
+  blindedUntil: number;
+  /** Other players. A disguised prop appears only as an object, with no hint that it is a player. */
+  people: { id: string; role: Role; pos: [number, number, number]; yaw: number }[];
+  /** Everything that looks like a prop: real props, decoys and disguised players mixed together. */
+  objects: { key: string; prop: string; pos: [number, number, number]; yaw: number; moving: boolean }[];
+  /** Taunts heard since the last update. */
+  sounds: { pos: [number, number, number]; at: number }[];
+  /** The real props a prop player may copy. */
+  props: readonly ActiveProp[];
+  decoys: readonly Decoy[];
+}
+
+export interface BotBrain {
+  /** Called every 1/60 s step. Return the movement plus any actions to take now. */
+  think(view: BotView, world: CollisionWorld, nav: NavGrid, map: LoadedMap): { cmd: InputCmd; actions: ClientMsg[] };
+}

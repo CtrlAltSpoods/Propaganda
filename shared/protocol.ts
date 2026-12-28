@@ -1,0 +1,111 @@
+/**
+ * WebSocket messages (JSON text frames on /ws). CONTRACT FILE.
+ *
+ * The connection is authenticated by the session cookie set by /api/guest or
+ * the Discord callback. The server owns all state: clients send intent only.
+ */
+import type {
+  Decoy, InputCmd, MoveState, Phase, Role, RoomSettings, RoomState, Vec3,
+} from './types.ts';
+
+export const PROTOCOL_VERSION = 1;
+
+// -------------------------------------------------------- client -> server
+
+export type ClientMsg =
+  | { t: 'hello'; v: number }
+  | { t: 'ping'; at: number }
+  | { t: 'create'; settings: Partial<RoomSettings> }
+  | { t: 'join'; code: string }
+  /** Join any open public room, or create one. */
+  | { t: 'quick' }
+  | { t: 'leave' }
+  | { t: 'settings'; settings: Partial<RoomSettings> } // host, lobby only
+  | { t: 'ready'; ready: boolean } // lobby
+  | { t: 'start' } // host, lobby only
+  | { t: 'kick'; id: string } // host
+  | { t: 'chat'; text: string }
+  /** Map for round `round` is loaded and visible. */
+  | { t: 'loaded'; round: number }
+  | { t: 'input'; cmds: InputCmd[] }
+  // Prop actions
+  | { t: 'disguise'; propIndex: number }
+  /** Locks the disguise's facing (and lets the camera orbit freely). */
+  | { t: 'lock'; locked: boolean }
+  | { t: 'taunt'; id: number }
+  | { t: 'decoy' }
+  | { t: 'leaflets' }
+  // Hunter actions
+  /** `at` is the server time (ms) the shooter was viewing, for lag compensation. */
+  | { t: 'shoot'; yaw: number; pitch: number; at: number }
+  | { t: 'megaphone' };
+
+// -------------------------------------------------------- server -> client
+
+/** One player as everyone sees them. */
+export interface PlayerSnap {
+  id: string;
+  p: Vec3;
+  /** Facing. For a locked prop this stays at the locked angle. */
+  yaw: number;
+  pitch: number;
+  /** Prop id, or null when shown as a person. */
+  prop: string | null;
+  role: Role;
+  /** Moving on the ground, for footsteps and animation. */
+  moving: boolean;
+  grounded: boolean;
+}
+
+/** Private details of the receiving player. */
+export interface SelfSnap {
+  move: MoveState;
+  /** Last input sequence applied; the client replays anything newer. */
+  ack: number;
+  hp: number;
+  maxHp: number;
+  prop: string | null;
+  locked: boolean;
+  lockedYaw: number;
+  decoys: number;
+  leaflets: number;
+  /** Server times (ms) at which each action is available again. */
+  tauntReadyAt: number;
+  megaphoneReadyAt: number;
+  shootReadyAt: number;
+  /** Props are made to taunt automatically at this time; 0 = never. */
+  autoTauntAt: number;
+  /** Hunter's view is covered by leaflets until this time. */
+  blindedUntil: number;
+}
+
+export type GameEvent =
+  | { e: 'shot'; by: string; from: Vec3; to: Vec3; hit: 'player' | 'prop' | 'decoy' | 'world' | 'none' }
+  /** Sent to the shooter and the victim only. */
+  | { e: 'damage'; victim: string; amount: number }
+  | { e: 'caught'; victim: string; by: string | null; pos: Vec3; prop: string | null }
+  | { e: 'hunterDown'; victim: string; pos: Vec3 }
+  | { e: 'taunt'; by: string; id: number; pos: Vec3; forced: boolean }
+  | { e: 'disguise'; by: string; pos: Vec3 }
+  | { e: 'decoyBroken'; id: number; pos: Vec3 }
+  | { e: 'leaflets'; by: string; pos: Vec3 }
+  | { e: 'megaphone'; by: string; pos: Vec3 };
+
+export type ErrorCode =
+  | 'bad_request' | 'not_signed_in' | 'no_room' | 'room_full' | 'not_host'
+  | 'wrong_phase' | 'need_players' | 'bad_map' | 'rate_limited' | 'kicked' | 'replaced' | 'version';
+
+export type ServerMsg =
+  | { t: 'welcome'; id: string; now: number }
+  | { t: 'pong'; at: number; now: number }
+  /** Full room state: on join and whenever anything in it changes. */
+  | { t: 'room'; room: RoomState }
+  | { t: 'left'; reason: 'left' | 'kicked' | 'closed' }
+  /** Begin loading. Collision uses activeProps(map, layoutSeed). */
+  | { t: 'round'; round: number; mapId: string; layoutSeed: number; role: Role }
+  | { t: 'phase'; phase: Phase; endsAt: number }
+  /** 20 per second during hiding/hunting/roundEnd. While hiding, hunters are not sent props. */
+  | { t: 'snap'; now: number; self: SelfSnap | null; players: PlayerSnap[]; decoys: Decoy[]; events: GameEvent[] }
+  | { t: 'roundEnd'; winner: 'props' | 'hunters'; survivors: string[]; reason: 'time' | 'allCaught' | 'huntersOut' | 'left' }
+  | { t: 'chat'; from: string | null; name: string; text: string }
+  | { t: 'error'; code: ErrorCode; message: string };

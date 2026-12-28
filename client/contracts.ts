@@ -1,0 +1,183 @@
+/** Interfaces between client modules. CONTRACT FILE. */
+import type {
+  ActiveProp, Decoy, Identity, LoadedMap, MapSummary, Phase, Role, RoomSettings, RoomState, RoomSummary, Vec3,
+} from '../shared/types.ts';
+import type { GameEvent } from '../shared/protocol.ts';
+
+// ------------------------------------------------------------------ render
+// client/render/index.ts: export function createRenderer(canvas: HTMLCanvasElement): GameRenderer
+
+export interface RenderPlayer {
+  id: string;
+  name: string;
+  pos: Vec3;
+  yaw: number;
+  pitch: number;
+  role: Role;
+  /** Prop id, or null to draw a person. */
+  prop: string | null;
+  moving: boolean;
+  grounded: boolean;
+  /** The local player in first person is not drawn (its view model is). */
+  isSelf: boolean;
+  /** Name tag above the head: team mates only. */
+  showName: boolean;
+}
+
+export interface Frame {
+  /** Seconds since the previous frame. */
+  dt: number;
+  /** Final camera placement; collision is already handled. fov in degrees. */
+  camera: { pos: Vec3; yaw: number; pitch: number; fov: number };
+  players: RenderPlayer[];
+  decoys: Decoy[];
+  /** Real prop the player can turn into: outline it. -1 = none. */
+  highlightProp: number;
+  /** Draw the hunter's first-person stamp gun. */
+  viewModel: boolean;
+}
+
+export type Quality = 'low' | 'medium' | 'high';
+
+export interface GameRenderer {
+  /** Replaces the current map; resolves when it is ready to be seen. */
+  loadMap(map: LoadedMap, active: ActiveProp[]): Promise<void>;
+  /** Slow flight around a map, behind the menus. */
+  showcase(map: LoadedMap): Promise<void>;
+  render(frame: Frame): void;
+  /** Draws the showcase or an idle scene when no game is running. */
+  renderIdle(dt: number): void;
+  event(event: GameEvent, selfId: string): void;
+  setQuality(q: Quality): void;
+  resize(): void;
+  /** Small picture of a prop for the interface (data URL, cached). */
+  propIcon(map: LoadedMap | null, propId: string): string;
+  stats(): { fps: number; drawCalls: number; triangles: number };
+}
+
+// client/render/glb.ts: export function loadGlbVisual(url: string): Promise<GlbVisual>  (three GLTFLoader)
+export interface GlbVisual {
+  /** Everything visible that is not a prop or a marker. */
+  scenery: import('three').Object3D;
+  /** Visual for each custom PropDef.glbNode: base at the origin, front +Z. */
+  props: Map<string, import('three').Object3D>;
+}
+
+// ------------------------------------------------------------------- audio
+// client/audio/index.ts: export function createAudio(): AudioEngine   (all sounds synthesised, no files)
+
+export type Sfx =
+  | 'ui_hover' | 'ui_click' | 'ui_error' | 'countdown' | 'round_start' | 'hunt_start'
+  | 'win' | 'lose' | 'shot' | 'shot_wrong' | 'hit' | 'hurt' | 'caught' | 'hunter_down'
+  | 'disguise' | 'decoy' | 'decoy_break' | 'leaflets' | 'megaphone' | 'footstep' | 'jump' | 'land' | 'lock';
+
+export interface AudioEngine {
+  /** Call from the first user gesture. */
+  unlock(): void;
+  setVolumes(v: { master: number; sfx: number; music: number }): void;
+  setListener(pos: Vec3, yaw: number): void;
+  play(name: Sfx, pos?: Vec3): void;
+  /** One of TAUNT_COUNT comic taunts, 0-based. */
+  taunt(id: number, pos: Vec3): void;
+  music(track: 'menu' | 'hiding' | 'hunting' | 'none'): void;
+}
+
+export const TAUNT_NAMES = [
+  'Bugle', 'Squeak', 'Honk', 'Slide Whistle', 'Announcement', 'Cuckoo', 'Rattle', 'Tuba',
+] as const;
+
+// ---------------------------------------------------------------------- ui
+// client/ui/index.ts: export function createUi(root: HTMLElement, actions: UiActions, audio: AudioEngine): Ui
+
+export interface ClientSettings {
+  sensitivity: number; // 0.2 - 3
+  invertY: boolean;
+  fov: number; // 60 - 100
+  quality: Quality;
+  master: number; // 0 - 1
+  sfx: number;
+  music: number;
+  showFps: boolean;
+}
+
+export interface Hud {
+  role: Role;
+  alive: boolean;
+  phase: Phase;
+  secondsLeft: number;
+  round: number;
+  rounds: number;
+  hp: number;
+  maxHp: number;
+  propsLeft: number;
+  huntersLeft: number;
+  /** Current disguise, or null. */
+  prop: { id: string; name: string } | null;
+  /** The prop under the crosshair that can be copied. */
+  target: string | null;
+  locked: boolean;
+  decoys: number;
+  leaflets: number;
+  /** Seconds until each is ready; 0 = ready. */
+  tauntIn: number;
+  megaphoneIn: number;
+  autoTauntIn: number;
+  /** 0 - 1: how much of the view leaflets cover. */
+  blinded: number;
+  /** Hunters wait blindfolded while props hide. */
+  waiting: boolean;
+  spectating: string | null;
+  pointerLocked: boolean;
+  fps: number;
+  ping: number;
+}
+
+export interface UiState {
+  screen: 'boot' | 'title' | 'home' | 'lobby' | 'loading' | 'game';
+  connection: 'online' | 'connecting' | 'offline';
+  me: Identity | null;
+  discordEnabled: boolean;
+  rooms: RoomSummary[];
+  maps: MapSummary[];
+  room: RoomState | null;
+  hud: Hud | null;
+  scoreboardOpen: boolean;
+  menuOpen: boolean;
+  chatOpen: boolean;
+  settings: ClientSettings;
+  result: { winner: 'props' | 'hunters'; survivors: string[]; reason: string; youWon: boolean } | null;
+}
+
+export interface UiActions {
+  playAsGuest(name: string): Promise<void>;
+  loginDiscord(): void;
+  logout(): Promise<void>;
+  refreshRooms(): Promise<void>;
+  quickPlay(): void;
+  createRoom(settings: Partial<RoomSettings>): void;
+  joinRoom(code: string): void;
+  leaveRoom(): void;
+  updateRoom(settings: Partial<RoomSettings>): void;
+  setReady(ready: boolean): void;
+  startMatch(): void;
+  kick(id: string): void;
+  chat(text: string): void;
+  /** Rejects with an Error whose message can be shown as is. */
+  importMap(file: File, name: string, onProgress: (fraction: number) => void): Promise<{ summary: MapSummary; warnings: string[] }>;
+  deleteMap(id: string): Promise<void>;
+  changeSettings(patch: Partial<ClientSettings>): void;
+  /** Close the pause menu and take the pointer again. */
+  resume(): void;
+  setChatOpen(open: boolean): void;
+}
+
+export interface Ui {
+  /** Cheap to call every frame: only touches the DOM for what changed. */
+  set(patch: Partial<UiState>): void;
+  chat(from: string | null, name: string, text: string): void;
+  toast(text: string, kind?: 'info' | 'good' | 'bad'): void;
+  /** Kill feed line. */
+  feed(text: string): void;
+  hitMarker(kind: 'hit' | 'wrong'): void;
+  damageFlash(): void;
+}

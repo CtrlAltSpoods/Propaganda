@@ -1,0 +1,270 @@
+/**
+ * Core data types shared by server and client. CONTRACT FILE.
+ *
+ * Conventions, everywhere:
+ *  - Units are metres and seconds. Y is up. Right-handed (three.js).
+ *  - yaw 0 looks along -Z and increases counter-clockwise seen from above.
+ *    forward = (-sin(yaw)*cos(pitch), sin(pitch), -cos(yaw)*cos(pitch)).
+ *  - An entity's position is the centre of its FEET / BASE, not its middle.
+ */
+
+export type Vec3 = [number, number, number];
+
+// ---------------------------------------------------------------- geometry
+
+/**
+ * box:      size = full extents.
+ * cylinder: size = [diameterX, height, diameterZ], axis along Y.
+ * cone:     same as cylinder, point at +Y.
+ * sphere:   size = full extents (may be squashed).
+ * wedge:    a ramp filling `size`; the top surface rises from the -Z edge
+ *           (height 0) to the +Z edge (full height).
+ * torus:    size = [outer diameter, tube thickness, outer diameter], lying flat.
+ */
+export type ShapeKind = 'box' | 'cylinder' | 'cone' | 'sphere' | 'wedge' | 'torus';
+
+export type SurfaceKind = 'matte' | 'metal' | 'glow' | 'glass';
+
+/** One low-poly primitive. `pos` is the CENTRE of the shape. */
+export interface Part {
+  shape: ShapeKind;
+  size: Vec3;
+  pos: Vec3;
+  /** Euler XYZ radians. */
+  rot?: Vec3;
+  /** '#rrggbb'. Prefer the values in shared/palette.ts. */
+  color: string;
+  surface?: SurfaceKind;
+  /** Radial segments for round shapes (default 10). */
+  seg?: number;
+}
+
+/** A static map piece. Collides unless `solid` is false. */
+export interface MapPiece extends Part {
+  solid?: boolean;
+  /** Set false for thin trim that need not cast a shadow. */
+  shadow?: boolean;
+}
+
+// ------------------------------------------------------------------- props
+
+export interface PropDef {
+  id: string;
+  name: string;
+  /** Full extents; also the hit box. Base sits at y=0, centred on x/z. */
+  size: Vec3;
+  /** Visual parts in local space. The front faces +Z. Empty when `glbNode` is set. */
+  parts: Part[];
+  /** For imported maps: name of the GLB node that supplies the visual. */
+  glbNode?: string;
+}
+
+export interface PropPlacement {
+  prop: string;
+  /** Centre of the base. */
+  pos: Vec3;
+  yaw: number;
+  /** Optional props are randomly left out of some rounds, so layouts vary. */
+  optional?: boolean;
+}
+
+/** A placement that exists this round. `index` is its index in MapDef.props. */
+export interface ActiveProp extends PropPlacement {
+  index: number;
+}
+
+// -------------------------------------------------------------------- maps
+
+export interface Spawn {
+  pos: Vec3;
+  yaw: number;
+}
+
+export interface Poster {
+  /** Centre of the poster; it faces along `yaw` (yaw 0 faces +Z). */
+  pos: Vec3;
+  yaw: number;
+  width: number;
+  height: number;
+  /** Index into POSTERS in shared/posters.ts; wraps around. */
+  art: number;
+}
+
+export interface Lamp {
+  pos: Vec3;
+  color: string;
+  intensity: number;
+  range: number;
+}
+
+export interface MapLook {
+  skyTop: string;
+  skyHorizon: string;
+  fog: string;
+  fogNear: number;
+  fogFar: number;
+  sunColor: string;
+  sunIntensity: number;
+  /** Direction the light travels FROM (towards the sun). */
+  sunDir: Vec3;
+  ambientSky: string;
+  ambientGround: string;
+  ambientIntensity: number;
+}
+
+export interface MapDef {
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+  look: MapLook;
+  bounds: { min: Vec3; max: Vec3 };
+  /** Anyone below this height is returned to a spawn. */
+  killY: number;
+  pieces: MapPiece[];
+  props: PropPlacement[];
+  posters: Poster[];
+  lamps: Lamp[];
+  spawns: { props: Spawn[]; hunters: Spawn[] };
+  /** Extra prop types that exist only in this (imported) map. */
+  customProps?: PropDef[];
+  /** Present for imported maps: where the client downloads the GLB. */
+  glbUrl?: string;
+  suggestedPlayers?: [number, number];
+}
+
+/** A map ready for use. Imported maps also carry their collision triangles. */
+export interface LoadedMap {
+  def: MapDef;
+  /** Flat xyz triangle soup in world space (9 numbers per triangle). */
+  triangles?: Float32Array;
+}
+
+export interface MapSummary {
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+  imported: boolean;
+  propCount: number;
+  suggestedPlayers?: [number, number];
+  /** Present on imports: identity id of the uploader. */
+  ownerId?: string;
+}
+
+// ---------------------------------------------------------------- identity
+
+export interface Identity {
+  /** 'd_<discord id>' or 'g_<random>'. */
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  kind: 'discord' | 'guest' | 'bot';
+}
+
+// ---------------------------------------------------------------- movement
+
+export const Button = { Jump: 1, Sprint: 2, Crouch: 4 } as const;
+
+/** One fixed 1/60 s simulation step of player intent. */
+export interface InputCmd {
+  seq: number;
+  /** Strafe: -1 left .. 1 right. */
+  mx: number;
+  /** Forward: -1 back .. 1 forward. */
+  mz: number;
+  yaw: number;
+  pitch: number;
+  buttons: number;
+}
+
+export interface MoveState {
+  pos: Vec3;
+  vel: Vec3;
+  grounded: boolean;
+}
+
+/** Upright capsule; physics clamps radius to height / 2. */
+export interface Collider {
+  radius: number;
+  height: number;
+}
+
+export interface MoveParams {
+  collider: Collider;
+  walkSpeed: number;
+  sprintSpeed: number;
+  jumpSpeed: number;
+  /** Frozen players still fall, but ignore movement input. */
+  frozen: boolean;
+}
+
+export interface RayHit {
+  distance: number;
+  point: Vec3;
+  normal: Vec3;
+  /** Index in MapDef.props, or -1 for map geometry. */
+  propIndex: number;
+}
+
+// --------------------------------------------------------------- game state
+
+export type Role = 'prop' | 'hunter' | 'spectator';
+
+export type Phase = 'lobby' | 'loading' | 'hiding' | 'hunting' | 'roundEnd' | 'matchEnd';
+
+export interface RoomSettings {
+  mapId: string;
+  isPublic: boolean;
+  maxPlayers: number;
+  rounds: number;
+  hideSeconds: number;
+  huntSeconds: number;
+  /** 0 = automatic (about one hunter per four players). */
+  hunters: number;
+  /** True: caught props join the hunters. False: they spectate. */
+  caughtBecomeHunters: boolean;
+  bots: number;
+}
+
+export interface RoomPlayer {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  kind: Identity['kind'];
+  role: Role;
+  alive: boolean;
+  connected: boolean;
+  ready: boolean;
+  score: number;
+  catches: number;
+  ping: number;
+}
+
+export interface RoomState {
+  code: string;
+  hostId: string;
+  settings: RoomSettings;
+  mapName: string;
+  phase: Phase;
+  /** Server time (ms) when the current phase ends; 0 = open-ended. */
+  phaseEndsAt: number;
+  round: number;
+  players: RoomPlayer[];
+}
+
+export interface RoomSummary {
+  code: string;
+  hostName: string;
+  mapName: string;
+  players: number;
+  maxPlayers: number;
+  phase: Phase;
+}
+
+export interface Decoy {
+  id: number;
+  prop: string;
+  pos: Vec3;
+  yaw: number;
+}
