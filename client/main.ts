@@ -75,7 +75,8 @@ const actions: UiActions = {
   },
   loginDiscord() {
     if (wantRoom) sessionStorage.setItem(ROOM_KEY, wantRoom);
-    location.href = '/api/auth/discord';
+    // The server brings the player back to /?room=CODE, so an invite survives signing in.
+    location.href = wantRoom ? `/api/auth/discord?room=${encodeURIComponent(wantRoom)}` : '/api/auth/discord';
   },
   async logout() {
     connection.stop();
