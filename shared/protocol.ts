@@ -8,7 +8,7 @@ import type {
   Decoy, InputCmd, MoveState, Phase, PropChoices, Role, RoomSettings, RoomState, Vec3,
 } from './types.ts';
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 // -------------------------------------------------------- client -> server
 
