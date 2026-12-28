@@ -206,6 +206,11 @@ function makeTarget(w: number, h: number, samples: number): THREE.WebGLRenderTar
   return t;
 }
 
+/** How many whole texels apart the key line pass samples, for a target this tall. */
+export function inkStep(height: number): number {
+  return Math.max(1, Math.round(height / 900));
+}
+
 export function createPost(): Post {
   let target = makeTarget(4, 4, 0);
   let samples = 0;
@@ -222,6 +227,7 @@ export function createPost(): Post {
       uInkColor: { value: new THREE.Color(INK.black) },
       uNatural: { value: 0 },
       uScale: { value: 1 },
+      uStep: { value: 1 },
       uExposure: { value: 1 },
     },
     vertexShader: /* glsl */ `
@@ -230,7 +236,7 @@ export function createPost(): Post {
     fragmentShader: /* glsl */ `
       uniform sampler2D tColor, tDepth;
       uniform vec2 uTexel, uFog;
-      uniform float uNear, uFar, uPix, uInk, uHalftone, uGrain, uNatural, uScale, uExposure;
+      uniform float uNear, uFar, uPix, uInk, uHalftone, uGrain, uNatural, uScale, uStep, uExposure;
       uniform vec3 uInkColor;
       varying vec2 vUv;
 
@@ -249,7 +255,12 @@ export function createPost(): Post {
       }
 
       void main() {
-        vec3 col = texture2D(tColor, vUv).rgb;
+        // Texel centres come from the pixel itself. The screen's viewport can
+        // be a pixel larger than the target when the window size times the
+        // pixel ratio is not whole, and stretched coordinates then drift
+        // across texel borders, which the key lines read as a crease.
+        vec2 uv = gl_FragCoord.xy * uTexel;
+        vec3 col = texture2D(tColor, uv).rgb;
         if (uNatural > 0.5) {
           col = aces(col * uExposure);
           float v = length(vUv - 0.5);
@@ -260,11 +271,12 @@ export function createPost(): Post {
         col = toSrgb(clamp(col * 1.12, 0.0, 1.0));
 
         // Key lines.
-        vec2 o = uTexel * uScale;
-        float c = inv(vUv);
-        float lap = inv(vUv + vec2(o.x, 0.0)) + inv(vUv - vec2(o.x, 0.0))
-                  + inv(vUv + vec2(0.0, o.y)) + inv(vUv - vec2(0.0, o.y)) - 4.0 * c;
-        float edge = smoothstep(0.45, 1.5, abs(lap) / c / (uPix * uScale));
+        // Whole texels only, so both neighbours sit the same distance away.
+        vec2 o = uTexel * uStep;
+        float c = inv(uv);
+        float lap = inv(uv + vec2(o.x, 0.0)) + inv(uv - vec2(o.x, 0.0))
+                  + inv(uv + vec2(0.0, o.y)) + inv(uv - vec2(0.0, o.y)) - 4.0 * c;
+        float edge = smoothstep(0.45, 1.5, abs(lap) / c / (uPix * uStep));
         float dist = 1.0 / c;
         float far = smoothstep(uFog.x, uFog.y, dist);
         edge *= uInk * (1.0 - 0.8 * far);
@@ -310,6 +322,7 @@ export function createPost(): Post {
       (u.uTexel!.value as THREE.Vector2).set(1 / w, 1 / h);
       // Line and dot size follow the height, so the look holds at any resolution.
       u.uScale!.value = Math.max(1, h / 900);
+      u.uStep!.value = inkStep(h);
     },
     setStyle(style, s, exposure) {
       u.uExposure!.value = exposure;

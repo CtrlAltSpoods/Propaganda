@@ -1,10 +1,11 @@
 // Plays a real round in Chrome with two guests and bots, against a running server.
 //
-//   npx tsx tools/playtest-browser.ts <map name | file.glb> [output folder]     (env URL, default http://localhost:3000)
+//   npx tsx tools/playtest-browser.ts <map name | file.glb | file.bsp> [output folder]     (env URL, default http://localhost:3000)
 //
-// A .glb is imported through the game's own import screen first. Prints what each
+// A .glb or .bsp is imported through the game's own import screen first. Prints what each
 // player saw and any browser errors, and saves screenshots. Exits 1 on problems.
 // With EDIT=1 the import's props are changed in the prop editor before the round.
+// SIZE=2560x1271 sets the window size.
 import { mkdirSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { chromium, type Page } from 'playwright-core';
@@ -13,6 +14,7 @@ const base = process.env.URL ?? 'http://localhost:3000';
 const map = process.argv[2] ?? 'The Print Works';
 const out = resolve(process.argv[3] ?? 'test-output');
 mkdirSync(out, { recursive: true });
+const [width, height] = (process.env.SIZE ?? '1280x720').split('x').map(Number) as [number, number];
 
 const began = Date.now();
 const issues: string[] = [];
@@ -21,7 +23,7 @@ const log = (...a: unknown[]) => console.log(((Date.now() - began) / 1000).toFix
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 
 async function player(name: string, path = '/'): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const context = await browser.newContext({ viewport: { width, height } });
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   page.on('pageerror', (e) => issues.push(`${name}: ${e.message}`));
@@ -55,8 +57,8 @@ try {
 
   await ann.getByRole('button', { name: 'Change map' }).click();
   let mapName = map;
-  if (map.endsWith('.glb')) {
-    mapName = `Test ${basename(map, '.glb')} ${began % 10_000}`;
+  if (/\.(glb|bsp)$/i.test(map)) {
+    mapName = `Test ${basename(map).replace(/\.\w+$/, '')} ${began % 10_000}`;
     await ann.locator('dialog.picker input[type=file]').setInputFiles(resolve(map));
     await ann.locator('dialog.picker').getByLabel('Map name').fill(mapName);
     await ann.getByRole('button', { name: 'Import map' }).click();
@@ -108,7 +110,7 @@ try {
     log(name, 'start:', await words(p));
 
     // Wander, look about, and keep trying the keys a player would use.
-    let x = 640, y = 360, shots = 0, n = 0;
+    let x = width / 2, y = height / 2, shots = 0, n = 0;
     while (Date.now() - began < 170_000) {
       if (await p.locator('.focus-button').isHidden() === false && !(await p.evaluate('!!document.pointerLockElement'))) await p.locator('.focus-button').click().catch(() => {});
       const over = await p.locator('[data-winner]').first().isVisible().catch(() => false);
@@ -116,7 +118,7 @@ try {
       await p.keyboard.down('KeyW');
       if (n % 4 === 1) await p.keyboard.press('Space');
       await p.waitForTimeout(500);
-      x += n % 5 === 4 ? 420 : 120; y = 360 + ((n % 3) - 1) * 20;
+      x += n % 5 === 4 ? 420 : 120; y = height / 2 + ((n % 3) - 1) * 20;
       await p.mouse.move(x, y, { steps: 8 });
       await p.keyboard.press('KeyE');
       await p.keyboard.up('KeyW');

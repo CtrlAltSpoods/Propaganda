@@ -51,13 +51,13 @@ export async function createUploads(opts: { dir: string; maps: MapStore; maxByte
         if (!checked) {
           head = Buffer.concat([head, bytes.subarray(0, 4)]);
           if (head.length >= 4) {
-            if (head.toString('latin1', 0, 4) !== 'glTF') break;
+            if (!['glTF', 'VBSP'].includes(head.toString('latin1', 0, 4))) break;
             checked = true;
           }
         }
         await out.appendFile(bytes);
       }
-      if (!checked) throw new HttpError(400, 'That is not a GLB file. Export the map as glTF Binary (.glb).');
+      if (!checked) throw new HttpError(400, 'That is not a GLB or Source engine BSP file. Export the map as glTF Binary (.glb).');
     } finally {
       req.setTimeout(0);
       await out.close();

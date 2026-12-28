@@ -4,6 +4,9 @@ Any `.glb` (glTF 2.0 Binary) file can be a map, realistic or not. It keeps its
 own materials, textures, vertex colours and lamps. A plain model with no
 preparation works; names on your objects give you control.
 
+A Source engine .bsp map (Half-Life 2, Counter-Strike: Source, Garry's Mod
+and games of that age) can be imported too. See [Source engine maps](#source-engine-maps).
+
 Two examples to import and take apart:
 
     npx tsx tools/sample-map.ts
@@ -131,6 +134,42 @@ Properties, and tick Include > Custom Properties when exporting.
 `"style": "poster"` gives a map the game's own retro print look instead.
 `sunDir` points towards the sun.
 
+## Source engine maps
+
+Upload the `.bsp` as it is. The server turns it into a GLB once and keeps only
+that, so everything above and below applies to it afterwards, including
+choosing props in the game.
+
+A BSP holds the map's walls, floors and baked lighting, and where things stand.
+It does not hold the game's textures or models, and the game neither bundles
+nor downloads them. So:
+
+| In the BSP | In the game |
+| --- | --- |
+| Brushes and displacements | The map's own shapes, each surface in its texture's average colour, lit by the map's own lightmaps |
+| `prop_physics` and similar | The game's own furniture, picked by the model's name (`oildrum001` becomes an oil drum), standing on the floor below. Unknown names get something plain |
+| `prop_static`, `prop_dynamic` | The same, but only where the name is recognised and the floor is close |
+| `func_physbox`, `func_pushable` | Props with their own shape |
+| `func_brush`, `func_breakable` and other visible brush entities | Solid scenery, each its own object, so it can be ticked as a prop |
+| `func_door`, `func_door_rotating` | Left out, so doorways stay open |
+| Player clip brushes | Invisible walls, as in the original |
+| Terrorist, rebel and red spawns | Where props start |
+| Counter-terrorist, combine and blue spawns | Where hunters start |
+| `info_player_start` and `info_player_deathmatch` | Where props start, if the map has no teams |
+| `light_environment` | The sun |
+| Sky, triggers, tool textures, the miniature 3D skybox | Left out |
+
+One Source unit is 1/72 of the player's height, about 2.4 cm, so rooms and
+doorways feel the size they did. Ladders do not work, and water is only drawn.
+
+BSP versions 19 to 21 are read. A map with compressed tables is refused with a
+message saying so: repack it uncompressed, or use the original file.
+
+    npx tsx tools/sample-bsp.ts
+
+writes `sample-hall.bsp` into `test-output/`. It is laid out here from scratch
+and holds no game content.
+
 ## Exporting from Blender
 
 1. Apply scale to your objects (Ctrl+A, Scale).
@@ -145,6 +184,7 @@ The message says what to change. The usual ones:
 - *Only 0.4 m across* or *1500 m across*: the units are wrong. Scale the map.
 - *Players would collide with ... triangles*: add `COL_` meshes.
 - *Refers to separate files*: export as `.glb`, not `.gltf`.
+- *This BSP is compressed* or *is version ...*: see [Source engine maps](#source-engine-maps).
 
 ## How it works
 
@@ -160,3 +200,8 @@ numbers, `{ "on": [], "off": [] }`, holding only what differs from the file.
 `shared/maps/glb-assets.ts` lists the assets and carries the choices out by
 renaming nodes before anything else reads them, so nothing after it needs to
 know. Each round tells its players which choices to use.
+
+A BSP is converted by `server/maps/bsp.ts` in the same thread as the checks,
+before them, and the result goes through every check a GLB upload gets. The
+conversion happens once: node numbers in the stored GLB identify the assets, so
+it is never made again. `server/maps/bsp-file.ts` checks the BSP's own tables.

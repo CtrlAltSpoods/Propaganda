@@ -132,7 +132,8 @@ export async function createMapStore(opts: { dir: string; log: Logger }): Promis
     try {
       await writeFile(temporary, bytes, { flag: 'wx' });
       const { map, warnings } = await parseInWorker({ file: temporary, opts: { id, name, glbUrl: glbUrl(id), checkAll: true } });
-      const entry: Saved = { summary: summarise(map.def, ownerId), ownerId, createdAt: Date.now(), bytes: bytes.length };
+      // A BSP was converted by the worker, so the file kept is not the one sent.
+      const entry: Saved = { summary: summarise(map.def, ownerId), ownerId, createdAt: Date.now(), bytes: (await stat(temporary)).size };
       // The JSON goes last: a GLB without one is an unfinished import.
       await rename(temporary, glbFile(id));
       await writeEntry(id, entry);
