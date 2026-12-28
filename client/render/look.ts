@@ -262,7 +262,8 @@ export function createPost(): Post {
       // 1 / distance. Planes are straight lines in this, so only creases and
       // silhouettes show up in its second derivative.
       float inv(vec2 uv) {
-        float z = texture2D(tDepth, uv).x * 2.0 - 1.0;
+        // Read without mipmap gradients, which are not allowed inside the loop below.
+        float z = textureLod(tDepth, uv, 0.0).x * 2.0 - 1.0;
         return ((uFar + uNear) - z * (uFar - uNear)) / (2.0 * uNear * uFar);
       }
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }

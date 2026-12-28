@@ -3,6 +3,7 @@ import { mapPicture } from './art.ts';
 import type { chatLog } from './chat.ts';
 import { isHost, self, type Ctx, type View } from './context.ts';
 import { attr, button, disable, flag, h, keyed, show, text } from './dom.ts';
+import { downloadBar } from './download.ts';
 import { plural, settingText, shareLink, stepSetting, type NumberSetting } from './format.ts';
 import { avatar } from './home.ts';
 import { mapLibrary } from './maps.ts';
@@ -64,6 +65,7 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
     h('div', { class: 'head' }, h('h2', { id: 'picker-title' }, 'Choose a map'), button('Close', () => picker.close(), 'plain small')), library.el);
   picker.addEventListener('click', (e) => { if (e.target === picker) picker.close(); });
   const changeMap = button('Change map', () => { library.choose(settings().mapId); picker.showModal(); }, 'navy');
+  const download = downloadBar();
   let pictured = '';
 
   function drawSettings() {
@@ -123,7 +125,7 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
     h('header', { class: 'strip' }, h('div', { class: 'room-code' }, h('span', {}, 'Room'), code), copy, linkBox, h('span', { class: 'gap' }),
       button('Settings', ctx.openSettings, 'plain small'), button('Leave room', actions.leaveRoom, 'plain small')),
     h('div', { class: 'lobby-grid' },
-      h('section', { class: 'sheet lobby-map' }, picture, h('div', { class: 'lobby-map-text' }, mapName, mapTag, changeMap)),
+      h('section', { class: 'sheet lobby-map' }, picture, h('div', { class: 'lobby-map-text' }, mapName, mapTag, download.el, changeMap)),
       h('section', { class: 'sheet lobby-rules' }, h('h2', {}, 'Rules'), hostNote, ...controls.map((c) => c.el)),
       h('section', { class: 'sheet lobby-players' }, count, list),
       h('section', { class: 'sheet lobby-chat' }, h('h2', {}, 'Chat'), chat.lobby.el),
@@ -135,6 +137,7 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
     update(changed) {
       const { room } = ctx.state;
       if (!room) { if (picker.open) picker.close(); return; }
+      if (changed.has('download')) download.update(ctx.state.download);
       if (changed.has('maps')) library.choose(settings().mapId);
       if (changed.has('room') || changed.has('me') || changed.has('maps')) {
         const host = isHost(ctx.state);

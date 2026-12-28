@@ -15,7 +15,7 @@ import { createSessions, createSigner } from '../auth/session.ts';
 import type { Hub, Logger, MapStore } from '../contracts.ts';
 import type { Config } from './config.ts';
 import { clientAddress, createLimiter, HttpError, isSameOrigin, readJson, redirect, sendJson } from './http.ts';
-import { createStatic, sendFile } from './static.ts';
+import { createPacks, createStatic, sendFile } from './static.ts';
 import { createUploads } from './uploads.ts';
 
 const MAX_MAP_NAME = 40;
@@ -35,6 +35,8 @@ export interface AppOptions {
   log: Logger;
   /** Folder of the built client. */
   clientDir: string;
+  /** Folder of the baked map packs. */
+  packsDir?: string;
   /** For tests. */
   fetch?: typeof fetch;
   maxUploadBytes?: number;
@@ -53,6 +55,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   const discord = config.discord ? createDiscordAuth({ ...config, discord: config.discord }, signer, opts.fetch) : null;
   const uploads = await createUploads({ dir: path.join(config.dataDir, 'uploads'), maps, maxBytes: opts.maxUploadBytes });
   const serveClient = createStatic(opts.clientDir);
+  const servePacks = opts.packsDir ? createPacks(opts.packsDir) : null;
 
   // Generous, because a household or a proxy can share one address.
   const signInLimit = createLimiter(60, 60_000);
@@ -198,6 +201,10 @@ export async function createApp(opts: AppOptions): Promise<App> {
     if (url.pathname.startsWith('/api/')) return api(req, res, url);
 
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'That is not possible here.');
+    if (servePacks && url.pathname.startsWith('/packs/')) {
+      if (await servePacks(req, res, url)) return;
+      throw new HttpError(404, 'There is nothing at that address.');
+    }
     if (await serveClient(req, res, url.pathname)) return;
     if (url.pathname === '/') throw new HttpError(503, 'The game has not been built yet. Run "npm start".');
     throw new HttpError(404, 'There is nothing at that address.');

@@ -5,14 +5,13 @@
  *   packs/realistic-room/map.glb        desktop
  *   packs/realistic-room/map.lite.glb   phones and Low quality
  *
- *   npx tsx tools/realistic/bake-room.ts
+ *   npm run packs:bake room
  */
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { model, texture } from './fetch.ts';
+import { join } from 'node:path';
+import { model, PACKS, texture } from './fetch.ts';
 import { Builder, createIo, type V3, writeVariant } from './kit.ts';
 
-const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'client', 'public', 'packs', 'realistic-room');
+const OUT = join(PACKS, 'realistic-room');
 
 const io = await createIo();
 const b = new Builder(io, 'Room 214');

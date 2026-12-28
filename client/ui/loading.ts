@@ -1,7 +1,8 @@
 import type { Role } from '../../shared/types.ts';
 import { mapPicture, poster } from './art.ts';
 import { self, type Ctx, type View } from './context.ts';
-import { attr, h, text } from './dom.ts';
+import { attr, h, show, text } from './dom.ts';
+import { downloadBar } from './download.ts';
 import { hash } from './format.ts';
 
 const ORDERS: Record<Role, [string, string]> = {
@@ -16,14 +17,17 @@ export function loadingScreen(ctx: Ctx): View {
   const role = h('strong'), order = h('span'), round = h('p', { class: 'facts' });
   const orders = h('div', { class: 'orders' }, role, order);
   const art = h('div', { class: 'loading-poster' });
+  const working = h('p', { class: 'working', role: 'status' }, 'Moving the furniture in', h('i'));
+  const download = downloadBar();
   let drawn = '', posterFor = -1;
   return {
     el: h('main', { class: 'screen loading' },
       picture,
-      h('section', { class: 'sheet loading-card' }, round, name, about, orders, h('p', { class: 'working', role: 'status' }, 'Moving the furniture in', h('i'))),
+      h('section', { class: 'sheet loading-card' }, round, name, about, orders, download.el, working),
       art),
     update() {
       const { room, maps } = ctx.state;
+      show(working, !download.update(ctx.state.download));
       if (!room) return;
       const map = maps.find((m) => m.id === room.settings.mapId);
       const key = `${room.settings.mapId} ${!!map}`;
