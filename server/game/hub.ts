@@ -1,11 +1,330 @@
+/** Owns every room and every game socket. */
+import { randomInt } from 'node:crypto';
+import type { WebSocket } from 'ws';
+import { DEFAULT_SETTINGS } from '../../shared/constants.ts';
+import { createCollisionWorld } from '../../shared/physics/index.ts';
+import { PROTOCOL_VERSION, type ClientMsg, type ErrorCode, type ServerMsg } from '../../shared/protocol.ts';
+import type { Identity, RoomSummary } from '../../shared/types.ts';
 import type { Hub, Logger, MapStore } from '../contracts.ts';
+import { buildNav, createBot } from './bots.ts';
+import { Room, type Link, type RoomDeps } from './room.ts';
+import { Bucket, CODE_ALPHABET, CODE_LENGTH, cleanCode, MAX_FRAME, mergeSettings, parseClientMsg } from './validate.ts';
 
-/** Owns every room. */
-export function createHub(_opts: { maps: MapStore; log: Logger }): Hub {
+export interface HubOptions {
+  maps: MapStore;
+  log: Logger;
+  /** Server clock in ms. Tests pass their own. */
+  now?: () => number;
+  /** Random numbers in [0, 1). */
+  rng?: () => number;
+  /** True: nothing runs until `tick()` is called. For tests. */
+  manualTick?: boolean;
+  createWorld?: RoomDeps['createWorld'];
+  createBot?: RoomDeps['createBot'];
+  buildNav?: RoomDeps['buildNav'];
+}
+
+export interface GameHub extends Hub {
+  /** Advances every room to the current time. Runs by itself unless `manualTick` is set. */
+  tick(): void;
+}
+
+const TICK_MS = 1000 / 60;
+const MAX_ROOMS = 200;
+const PING_EVERY_MS = 3000;
+const SILENT_MS = 20_000;
+const HELLO_MS = 10_000;
+const MAX_BUFFERED = 512 * 1024;
+const OPEN = 1;
+
+class Conn implements Link {
+  ping = 0;
+  helloed = false;
+  closed = false;
+  readonly openedAt: number;
+  lastPong: number;
+  pingSentAt = 0;
+  lastRateError = 0;
+  strikes = 0;
+  /** Everything a client sends. Movement is at most about 60 messages a second. */
+  readonly messages = new Bucket(120, 240);
+  /** Creating and joining rooms, which also slows guessing of room codes. */
+  readonly joins = new Bucket(0.5, 6);
+
+  constructor(readonly ws: WebSocket, readonly identity: Identity, now: number) {
+    this.openedAt = now;
+    this.lastPong = now;
+  }
+
+  send(msg: ServerMsg): void {
+    this.raw(JSON.stringify(msg));
+  }
+
+  raw(text: string): void {
+    if (this.closed || this.ws.readyState !== OPEN) return;
+    try {
+      this.ws.send(text);
+    } catch {
+      // The close handler tidies up.
+    }
+  }
+
+  congested(): boolean {
+    return this.ws.bufferedAmount > MAX_BUFFERED;
+  }
+
+  error(code: ErrorCode, message: string): void {
+    this.send({ t: 'error', code, message });
+  }
+
+  close(code: number, reason: string): void {
+    if (this.closed) return;
+    this.closed = true;
+    try {
+      this.ws.close(code, reason);
+    } catch {
+      // Already gone.
+    }
+  }
+}
+
+export function createHub(opts: HubOptions): GameHub {
+  const { maps, log } = opts;
+  const now = opts.now ?? Date.now;
+  const rng = opts.rng ?? Math.random;
+  const conns = new Map<string, Conn>();
+  const rooms = new Map<string, Room>();
+  /** Which room each person belongs to, connected or not. */
+  const memberRoom = new Map<string, Room>();
+  let lastPingRound = 0;
+  let shut = false;
+
+  const deps: RoomDeps = {
+    maps, log, now, rng,
+    createWorld: opts.createWorld ?? createCollisionWorld,
+    createBot: opts.createBot ?? createBot,
+    buildNav: opts.buildNav ?? buildNav,
+    onMemberGone: (id) => memberRoom.delete(id),
+    onClosed: (room) => {
+      rooms.delete(room.code);
+      log.info('Room closed', { room: room.code });
+    },
+  };
+
+  function newCode(): string {
+    for (;;) {
+      let code = '';
+      for (let i = 0; i < CODE_LENGTH; i++) code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+      if (!rooms.has(code)) return code;
+    }
+  }
+
+  function leaveCurrent(conn: Conn): void {
+    memberRoom.get(conn.identity.id)?.remove(conn.identity.id, 'left');
+  }
+
+  function enter(conn: Conn, room: Room): void {
+    const refused = room.addHuman(conn.identity, conn);
+    if (refused === 'kicked') conn.error('kicked', 'The host removed you from that room.');
+    else if (refused) conn.error('room_full', 'That room is full.');
+    else memberRoom.set(conn.identity.id, room);
+  }
+
+  function create(conn: Conn, partial: unknown): void {
+    if (rooms.size >= MAX_ROOMS) return conn.error('rate_limited', 'The Ministry has no rooms to spare right now. Try again shortly.');
+    const fallback = maps.has(DEFAULT_SETTINGS.mapId) ? DEFAULT_SETTINGS.mapId : maps.list()[0]?.id;
+    if (!fallback) return conn.error('bad_map', 'There are no maps to play on.');
+    const { settings, badMap } = mergeSettings({ ...DEFAULT_SETTINGS, mapId: fallback }, partial, (id) => maps.has(id));
+    leaveCurrent(conn);
+    const room = new Room(newCode(), settings, deps);
+    rooms.set(room.code, room);
+    log.info('Room opened', { room: room.code, map: settings.mapId });
+    enter(conn, room);
+    if (badMap) conn.error('bad_map', 'That map is not on file, so the room uses another.');
+  }
+
+  function onMessage(conn: Conn, msg: ClientMsg): void {
+    const id = conn.identity.id;
+    if (!conn.helloed) {
+      if (msg.t !== 'hello') return conn.error('bad_request', 'Say hello first.');
+      if (msg.v !== PROTOCOL_VERSION) {
+        conn.error('version', 'The game has been updated. Refresh the page to carry on.');
+        return conn.close(4002, 'version');
+      }
+      conn.helloed = true;
+      conn.send({ t: 'welcome', id, now: now() });
+      memberRoom.get(id)?.reattach(id, conn);
+      return;
+    }
+    switch (msg.t) {
+      case 'hello':
+        return;
+      case 'ping':
+        return conn.send({ t: 'pong', at: msg.at, now: now() });
+      case 'create':
+        if (!conn.joins.take(now())) return conn.error('rate_limited', 'One moment, then try again.');
+        return create(conn, msg.settings);
+      case 'join': {
+        if (!conn.joins.take(now())) return conn.error('rate_limited', 'One moment, then try again.');
+        const code = cleanCode(msg.code);
+        const room = code ? rooms.get(code) : undefined;
+        if (!room) return conn.error('no_room', 'No room has that code.');
+        // Clients rejoin by code after a drop, but hello has already put them back.
+        if (memberRoom.get(id) === room) return room.resend(id);
+        if (!room.hasSpace) return conn.error('room_full', 'That room is full.');
+        leaveCurrent(conn);
+        if (room.closed) return conn.error('no_room', 'No room has that code.');
+        return enter(conn, room);
+      }
+      case 'quick': {
+        if (!conn.joins.take(now())) return conn.error('rate_limited', 'One moment, then try again.');
+        const current = memberRoom.get(id);
+        // Prefer a room still in its lobby, then the busiest.
+        const rank = (r: Room) => (r.phase === 'lobby' ? 1000 : 0) + r.humans;
+        let best: Room | null = null;
+        for (const room of rooms.values()) {
+          if (!room.settings.isPublic || !room.hasSpace || room === current) continue;
+          if (!best || rank(room) > rank(best)) best = room;
+        }
+        if (!best) return create(conn, { isPublic: true });
+        leaveCurrent(conn);
+        return enter(conn, best);
+      }
+      case 'leave': {
+        const room = memberRoom.get(id);
+        if (room) room.remove(id, 'left');
+        else conn.send({ t: 'left', reason: 'left' });
+        return;
+      }
+      default: {
+        const room = memberRoom.get(id);
+        if (!room) {
+          if (msg.t !== 'input' && msg.t !== 'loaded') conn.error('no_room', 'You are not in a room.');
+          return;
+        }
+        room.handle(id, msg);
+      }
+    }
+  }
+
+  function onData(conn: Conn, data: unknown, isBinary: boolean): void {
+    if (conn.closed) return;
+    const t = now();
+    if (!conn.messages.take(t)) {
+      // Honest clients never get here. Keep ignoring, and hang up on a flood.
+      if (++conn.strikes > 600) return conn.close(4008, 'rate_limited');
+      if (t - conn.lastRateError > 1000) {
+        conn.lastRateError = t;
+        conn.error('rate_limited', 'You are sending too much. Slow down.');
+      }
+      return;
+    }
+    let text: string | null = null;
+    if (!isBinary) {
+      if (typeof data === 'string') text = data;
+      else if (Buffer.isBuffer(data)) text = data.length <= MAX_FRAME * 4 ? data.toString('utf8') : null;
+      else if (Array.isArray(data)) {
+        const whole = Buffer.concat(data as Buffer[]);
+        text = whole.length <= MAX_FRAME * 4 ? whole.toString('utf8') : null;
+      } else if (data instanceof ArrayBuffer) text = data.byteLength <= MAX_FRAME * 4 ? Buffer.from(data).toString('utf8') : null;
+    }
+    const msg = text === null ? null : parseClientMsg(text);
+    if (!msg) {
+      if (++conn.strikes > 600) return conn.close(4008, 'bad_request');
+      return conn.error('bad_request', 'That message made no sense.');
+    }
+    try {
+      onMessage(conn, msg);
+    } catch (err) {
+      log.error('A message could not be handled', { type: msg.t, err: String(err) });
+    }
+  }
+
+  function onGone(conn: Conn): void {
+    conn.closed = true;
+    const id = conn.identity.id;
+    if (conns.get(id) !== conn) return; // replaced by a newer socket
+    conns.delete(id);
+    memberRoom.get(id)?.detach(id);
+  }
+
+  function attach(ws: WebSocket, identity: Identity): void {
+    if (shut) return ws.close(1001, 'closing');
+    const conn = new Conn(ws, identity, now());
+    const old = conns.get(identity.id);
+    conns.set(identity.id, conn);
+    if (old) {
+      old.error('replaced', 'You joined from another window, so this one was disconnected.');
+      old.close(4001, 'replaced');
+    }
+    ws.on('message', (data, isBinary) => onData(conn, data, isBinary));
+    ws.on('pong', () => {
+      const t = now();
+      conn.lastPong = t;
+      if (conn.pingSentAt) conn.ping = conn.ping ? conn.ping * 0.7 + (t - conn.pingSentAt) * 0.3 : t - conn.pingSentAt;
+      conn.pingSentAt = 0;
+    });
+    ws.on('close', () => onGone(conn));
+    ws.on('error', (err) => log.warn('Socket error', { err: String(err) }));
+  }
+
+  function heartbeat(t: number): void {
+    for (const conn of conns.values()) {
+      if (t - conn.lastPong > SILENT_MS || (!conn.helloed && t - conn.openedAt > HELLO_MS)) {
+        conn.closed = true;
+        try {
+          conn.ws.terminate();
+        } catch {
+          // Already gone.
+        }
+        onGone(conn);
+        continue;
+      }
+      if (conn.ws.readyState !== OPEN) continue;
+      try {
+        conn.pingSentAt ||= t;
+        conn.ws.ping();
+      } catch {
+        // The close handler tidies up.
+      }
+    }
+  }
+
+  function tick(): void {
+    if (shut) return;
+    const t = now();
+    if (t - lastPingRound >= PING_EVERY_MS) {
+      lastPingRound = t;
+      heartbeat(t);
+    }
+    for (const room of [...rooms.values()]) {
+      try {
+        room.tick(t);
+      } catch (err) {
+        log.error('A room broke and was closed', { room: room.code, err: String(err), stack: (err as Error)?.stack });
+        room.close();
+      }
+    }
+  }
+
+  const timer = opts.manualTick ? null : setInterval(tick, TICK_MS);
+
   return {
-    attach: (ws) => ws.close(1013, 'Rooms are not built yet'),
-    publicRooms: () => [],
-    stats: () => ({ rooms: 0, players: 0 }),
-    close: () => {},
+    attach,
+    tick,
+    publicRooms(): RoomSummary[] {
+      const out: RoomSummary[] = [];
+      for (const room of rooms.values()) if (room.settings.isPublic) out.push(room.summary());
+      return out;
+    },
+    stats: () => ({ rooms: rooms.size, players: conns.size }),
+    close(): void {
+      if (shut) return;
+      shut = true;
+      if (timer) clearInterval(timer);
+      for (const room of [...rooms.values()]) room.close();
+      for (const conn of conns.values()) conn.close(1001, 'closing');
+      conns.clear();
+    },
   };
 }
