@@ -14,6 +14,7 @@
  *   ?spot=<n>[,yaw]      stand on the n-th spawn
  *   ?tour=1              walk the camera from spawn to spawn, looking round
  *   ?bench=<seconds>     time frames for that long and show the result on the page
+ *   ?hurry=1            work out which rooms see which before the first frame
  *   ?fx=0               no shots, stamps or confetti
  *   ?cull=0              draw the furniture of every room, seen or not
  *   ?frames=<n>          draw exactly n frames, then stop and title the page "done"
@@ -29,7 +30,7 @@ import { sightSwitch } from './sight.ts';
 
 const q = new URLSearchParams(location.search);
 sightSwitch.on = q.get('cull') !== '0';
-sightSwitch.hurry = q.has('frames');
+sightSwitch.hurry = q.has('frames') || q.get('hurry') === '1';
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const panel = document.querySelector<HTMLElement>('#panel')!;
 const renderer = createRenderer(canvas);

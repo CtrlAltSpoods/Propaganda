@@ -28,6 +28,13 @@ async function player(name: string, path = '/'): Promise<Page> {
   page.setDefaultTimeout(15_000);
   page.on('pageerror', (e) => issues.push(`${name}: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') issues.push(`${name} ${m.type()}: ${m.text()}`); });
+  // A realistic map works out which rooms see which on a second thread, which ends once it has answered.
+  page.on('worker', (w) => {
+    if (!w.url().includes('sight-worker')) return;
+    const at = Date.now();
+    log(name, 'second thread started');
+    w.on('close', () => log(name, `second thread ended after ${Date.now() - at} ms`));
+  });
   page.on('requestfailed', (r) => issues.push(`${name}: ${r.url()} ${r.failure()?.errorText}`));
   await page.goto(base + path);
   await page.getByLabel('Your name').fill(name);

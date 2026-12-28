@@ -133,6 +133,16 @@ describe('which rooms see each other', () => {
     expect(open.seenFrom([0, 1.6, 0])).toEqual([true, true, true]);
   });
 
+  it('works out the rooms round the eye before the rest', () => {
+    const four = [...rooms, room(24, 0)];
+    const s = new Sight(four, new Float32Array([...wall(4, false), ...wall(12, false), ...wall(20, false)]));
+    const eye: [number, number, number] = [24, 1.6, 0];
+    do s.step(0, eye); while (s.urgent);
+    expect(s.seenFrom(eye)).toEqual([false, false, false, true]);
+    expect(s.done).toBe(false);
+    expect(s.seenFrom([0, 1.6, 0])).toEqual([true, true, true, false]);
+  });
+
   it('draws everything for an eye outside every room, and both rooms for one in a doorway', () => {
     const s = new Sight(rooms, new Float32Array([...wall(4, false), ...wall(12, false)]));
     settle(s);

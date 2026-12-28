@@ -150,6 +150,7 @@ export class World {
     if (glb && realistic) {
       this.takeLamps(glb.scenery);
       for (const root of [glb.scenery, ...glb.props.values()]) this.glaze(root);
+      this.bareLamps(glb.scenery);
     }
     if (glb) {
       this.addScenery(glb.scenery);
@@ -159,11 +160,18 @@ export class World {
         // Nothing in the building moves, so its placing is worked out once.
         glb.scenery.updateMatrixWorld(true);
         glb.scenery.traverse((o) => { o.matrixAutoUpdate = false; });
-        // Walls shade from the face the sun strikes, not their inner one: otherwise light
-        // creeps round a thin wall onto whatever is fixed to its inside, such as a ceiling moulding.
+        // For the sun, walls shade from the face it strikes, not their inner one: otherwise
+        // light creeps round a thin wall onto whatever is fixed to its inside, such as a
+        // ceiling moulding. Lamps keep the usual way, or a ceiling would shade itself.
+        const sunDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+        // The renderer sets the side from each surface's own material; this one is always both.
+        Object.defineProperty(sunDepth, 'side', { get: () => THREE.DoubleSide, set: () => {} });
+        this.owned.push(sunDepth);
         glb.scenery.traverse((o) => {
           const mesh = o as THREE.Mesh;
-          if (mesh.isMesh) for (const mat of [mesh.material].flat()) mat.shadowSide = THREE.DoubleSide;
+          if (!mesh.isMesh || mesh.userData.pane) return;
+          const plain = [mesh.material].flat().every((m) => !m.transparent && !m.alphaTest && m.side === THREE.FrontSide);
+          if (plain) mesh.customDepthMaterial = sunDepth;
         });
       }
     } else if (map.triangles && !map.def.pieces.length) this.addTriangles(map.triangles);
@@ -412,6 +420,23 @@ export class World {
         m.userData.pane = true;
       }
     });
+  }
+
+  /**
+   * A lamp's own fitting must not shade the room from its bulb: the light sits
+   * inside it, and its arms and shades would throw petal-shaped patches on the
+   * ceiling and floor. Small things with a lamp inside them cast no shadow.
+   */
+  private bareLamps(scenery: THREE.Object3D): void {
+    if (!this.spots.length) return;
+    const box = new THREE.Box3(), size = new THREE.Vector3(), at = new THREE.Vector3();
+    for (const o of scenery.children) {
+      if (box.setFromObject(o).isEmpty()) continue;
+      box.getSize(size);
+      if (Math.max(size.x, size.y, size.z) > 2.5) continue;
+      box.expandByScalar(0.15);
+      if (this.spots.some((l) => box.containsPoint(at.set(...l.pos)))) o.traverse((c) => { c.userData.pane = true; });
+    }
   }
 
   /** Glass lets the sun and the lamps through. */
