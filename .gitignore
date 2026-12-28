@@ -7,3 +7,6 @@ data/
 *.log
 test-output/
 .claude/
+client/public/packs/
+/packs/
+.asset-cache/

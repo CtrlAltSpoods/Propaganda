@@ -362,6 +362,8 @@ export function createAudio(): MapAudioEngine {
       const before = style;
       inMap = map !== null;
       style = map?.def.look.style ?? 'poster';
+      // A realistic map sounds like a natural one.
+      if (style === 'realistic') style = 'natural';
       probe = world ?? null;
       carry = map ? carryScale(map.def.bounds) : 1;
       measured = 0;

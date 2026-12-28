@@ -28,15 +28,25 @@ interface Placed {
   matrix: Mat4;
 }
 
+export interface ParseOptions {
+  id: string;
+  name: string;
+  glbUrl: string;
+  /** Also decodes parts the game rules do not need; used at upload. */
+  checkAll?: boolean;
+  /** Changes which objects are props. */
+  propChoices?: PropChoices | null;
+  /** For maps that ship with the game: they must bring every prop themselves. */
+  packed?: boolean;
+}
+
 /**
  * Reads a GLB into a playable map. Runs on the server and in the browser and
  * must give identical results, because both build collision from it.
- * `checkAll` also decodes parts the game rules do not need; used at upload.
- * `propChoices` changes which objects are props.
  */
 export async function parseGlbMap(
   bytes: Uint8Array,
-  opts: { id: string; name: string; glbUrl: string; checkAll?: boolean; propChoices?: PropChoices | null },
+  opts: ParseOptions,
 ): Promise<{ map: LoadedMap; warnings: string[] }> {
   try {
     return await parse(bytes, opts);
@@ -48,7 +58,7 @@ export async function parseGlbMap(
 }
 
 async function parse(
-  bytes: Uint8Array, opts: { id: string; name: string; glbUrl: string; checkAll?: boolean; propChoices?: PropChoices | null },
+  bytes: Uint8Array, opts: ParseOptions,
 ): Promise<{ map: LoadedMap; warnings: string[] }> {
   const gltf: Gltf = readContainer(bytes);
   const warnings = checkGltf(gltf);
@@ -122,6 +132,11 @@ async function parse(
   // ---- props
   const customProps: PropDef[] = [], placements: PropPlacement[] = [];
   readProps(json, reader, props, customProps, placements, warnings);
+  if (opts.packed) {
+    const foreign = placements.find((p) => !customProps.some((d) => d.id === p.prop));
+    if (foreign) throw new MapImportError(`A packed map must bring its own props, but it places the game's own "${foreign.prop}".`);
+    if (placements.length === 0) throw new MapImportError('A packed map must bring its own props, and this one has none.');
+  }
 
   // ---- spawns, and props for maps that have none
   const drop = (list: Mat4[], who: string): Spawn[] => {
@@ -184,6 +199,7 @@ async function parse(
     spawns,
     ...(customProps.length > 0 && { customProps }),
     glbUrl: opts.glbUrl,
+    ...(opts.packed && { packed: true as const }),
     ...(applied && { propChoices: applied }),
     suggestedPlayers: suggested,
   };
@@ -427,7 +443,7 @@ function readLook(json: Json, lights: number[], worlds: Map<number, Mat4>, custo
     const v: unknown = wanted[key];
     const range = ranges[key];
     let ok = false;
-    if (key === 'style') ok = v === 'poster' || v === 'natural';
+    if (key === 'style') ok = v === 'poster' || v === 'natural' || v === 'realistic';
     else if (key === 'sunDir') ok = Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n) && Math.abs(n) <= 1e6) && v.some((n) => n !== 0);
     else if (range) ok = Number.isFinite(v) && (v as number) >= range[0] && (v as number) <= range[1];
     else ok = typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);

@@ -6,6 +6,7 @@ import { getProp } from '../../shared/props/catalog.ts';
 import type { Decoy, Part, Role, SurfaceKind, Vec3 } from '../../shared/types.ts';
 import type { RenderPlayer } from '../contracts.ts';
 import type { Materials } from './look.ts';
+import type { Figure, People } from './people.ts';
 import { POSTER_FONT } from './posters.ts';
 import { mergeParts, type World } from './world.ts';
 
@@ -104,7 +105,7 @@ function limbs(role: Role, variant: number): LimbGeo {
 
 const HIP = 0.84;
 
-class Person {
+class Person implements Figure {
   readonly root = new THREE.Group();
   private readonly hips = new THREE.Group();
   private readonly head: THREE.Mesh;
@@ -169,7 +170,7 @@ class Person {
 interface Actor {
   key: string;
   object: THREE.Object3D;
-  person: Person | null;
+  person: Figure | null;
   last: THREE.Vector3;
   speed: number;
   height: number;
@@ -220,7 +221,8 @@ export class Cast {
   private readonly actors = new Map<string, Actor>();
   private readonly decoys = new Map<number, { prop: string; object: THREE.Object3D }>();
 
-  constructor(private readonly world: World, private readonly mats: Materials) {}
+  /** people holds realistic characters; without it everyone is drawn from blocks. */
+  constructor(private readonly world: World, private readonly mats: Materials, private readonly people: People | null = null) {}
 
   position(id: string): THREE.Vector3 | null {
     return this.actors.get(id)?.last ?? null;
@@ -240,9 +242,10 @@ export class Cast {
       if (!a || a.key !== key) {
         if (a) {
           a.object.removeFromParent();
+          a.person?.dispose?.();
           dropTag(a);
         }
-        const person = p.prop ? null : new Person(p.role, p.id, this.mats.opaque);
+        const person: Figure | null = p.prop ? null : this.people?.figure(p.role, p.id) ?? new Person(p.role, p.id, this.mats.opaque);
         const object = person?.root ?? this.world.propObject(p.prop!) ?? new THREE.Group();
         a = {
           key, object, person, last: new THREE.Vector3(...p.pos), speed: 0, tag: null, tagName: '',
@@ -279,6 +282,7 @@ export class Cast {
     for (const [id, a] of this.actors) {
       if (seen.has(id)) continue;
       a.object.removeFromParent();
+      a.person?.dispose?.();
       dropTag(a);
       this.actors.delete(id);
     }

@@ -5,13 +5,15 @@
   "type": "module",
   "description": "A 3D multiplayer prop hunt for the browser. Trust no chair.",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
     "dev": "node tools/dev.mjs",
     "build": "vite build",
     "start": "vite build && tsx server/index.ts",
     "serve": "tsx server/index.ts",
+    "packs": "node tools/packs.ts",
+    "packs:bake": "node --import tsx tools/packs.ts bake",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -26,10 +28,13 @@
     "ws": "^8.23.4"
   },
   "devDependencies": {
+    "@gltf-transform/functions": "^4.5.1",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "@types/ws": "^8.18.2",
+    "ktx2-encoder": "^0.6.0",
     "playwright-core": "^1.66.1",
+    "sharp": "^0.35.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

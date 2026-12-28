@@ -155,6 +155,8 @@ export interface UiState {
   rooms: RoomSummary[];
   maps: MapSummary[];
   room: RoomState | null;
+  /** The chosen map's download, in bytes; null or absent when there is none. */
+  download?: { done: number; total: number } | null;
   hud: Hud | null;
   scoreboardOpen: boolean;
   menuOpen: boolean;

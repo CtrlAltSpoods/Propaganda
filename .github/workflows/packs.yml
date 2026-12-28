@@ -1,0 +1,66 @@
+# Bakes the realistic maps and people, and publishes them as a GitHub release
+# for the Dockerfile and `npm run packs` to download. Started by hand only.
+# The tag must not begin with "v", because that would publish a game image.
+name: Packs
+
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Number of the new release, which is tagged packs-<number>
+        type: number
+        required: true
+
+permissions:
+  contents: read
+
+concurrency: packs
+
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: packs-${{ inputs.number }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag is new
+        run: |
+          [[ "$TAG" =~ ^packs-[0-9]+$ ]]
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::$TAG exists already. Published packs never change, so choose the next number."
+            exit 1
+          fi
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: .asset-cache
+          key: assets-${{ hashFiles('tools/realistic/sources.lock.json') }}
+          restore-keys: assets-
+      - run: npm ci
+      - run: npm run packs:bake
+      - name: Pack
+        run: |
+          # Every source must be pinned already, and the licences travel with the files.
+          git diff --exit-code tools/realistic/sources.lock.json
+          test -s packs/index.json
+          cp docs/ASSETS.md packs/ASSETS.md
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='2026-01-01 00:00Z' -cf packs.tar -C packs .
+          ls -l packs.tar
+      - name: Publish
+        run: |
+          sum=$(sha256sum packs.tar | cut -d' ' -f1)
+          gh release create "$TAG" packs.tar --target "$GITHUB_SHA" --latest=false --title "Realistic packs ${TAG#packs-}" \
+            --notes "Baked files of the realistic map style. Sources and licences are in ASSETS.md inside. SHA-256: $sum"
+          {
+            echo 'Put this in packs.lock.json:'
+            echo '```json'
+            printf '{\n  "tag": "%s",\n  "sha256": "%s"\n}\n' "$TAG" "$sum"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

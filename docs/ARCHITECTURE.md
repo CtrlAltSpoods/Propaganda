@@ -48,6 +48,7 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
 | `GET /api/maps/:id/props` | The uploader's `PropChoices` for an imported map |
 | `PUT /api/maps/:id/props` `PropChoices` | Uploader only, returns `{ summary, warnings }` |
 | `DELETE /api/maps/:id` | Uploader only |
+| `GET /packs/...` | Files of the realistic maps and people that ship with the game |
 
 Errors are `{ error: string }` with a message fit for players. A share link is `/?room=CODE`.
 
@@ -104,3 +105,13 @@ low-poly to photorealistic, so they default to `look.style = 'natural'`:
   memory at once: one import at a time, with others queued.
 - **Fairness**: custom `PROP_` objects from the map make the best disguises in a
   realistic map. A map with none uses catalogue props, and says so in a warning.
+
+A third style, `realistic`, is `natural` with realistic animated people, light
+reflected from the map itself and shaded corners. It is for **packed maps**: GLB
+files baked from scanned assets that ship with the game. `MapDef.packed` marks
+one, so it is listed as built in even though it has a `glbUrl`, and it must
+bring every prop itself. `glbLiteUrl` is the same map with smaller textures, for
+phones and Low quality; its geometry must be identical, because both sides build
+collision from it. The baked files are not in git: `packs.lock.json` names a
+GitHub release by checksum, and `npm run packs` and the Dockerfile fetch it into
+`packs/`. The plan is in [REALISTIC.md](REALISTIC.md).

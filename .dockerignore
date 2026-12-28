@@ -6,6 +6,9 @@ data
 .env
 .env.*
 test-output
+packs
+client/public/packs
+.asset-cache
 *.log
 .claude
 assets

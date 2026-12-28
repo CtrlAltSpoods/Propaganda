@@ -126,8 +126,12 @@ export interface Lamp {
  * natural: draw the map's own materials faithfully, whether realistic or
  *          stylised: textures, normal/roughness maps, transparency, no
  *          poster effects on the scene.
+ * realistic: natural, for maps made of photo-scanned assets: people are drawn
+ *          as realistic animated characters, rooms light themselves by
+ *          reflection, and corners are shaded. A realistic map brings all of
+ *          its own props, so none of the game's low-poly ones stand in it.
  */
-export type MapStyle = 'poster' | 'natural';
+export type MapStyle = 'poster' | 'natural' | 'realistic';
 
 export interface MapLook {
   /** Absent means 'poster'. Imported maps are 'natural' unless they say otherwise. */
@@ -164,14 +168,18 @@ export interface MapDef {
   spawns: { props: Spawn[]; hunters: Spawn[] };
   /** Extra prop types that exist only in this (imported) map. */
   customProps?: PropDef[];
-  /** Present for imported maps: where the client downloads the GLB. */
+  /** Present for maps read from a GLB, imported or packed: where the client downloads it. */
   glbUrl?: string;
+  /** Packed maps only: the same map with smaller textures, for phones and Low quality. */
+  glbLiteUrl?: string;
+  /** The GLB ships with the game, so this is a built-in map and not an upload. See docs/REALISTIC.md. */
+  packed?: true;
   /** The uploader's choice of props that this map was read with. */
   propChoices?: PropChoices;
   suggestedPlayers?: [number, number];
 }
 
-/** A map ready for use. Imported maps also carry their collision triangles. */
+/** A map ready for use. Maps read from a GLB also carry their collision triangles. */
 export interface LoadedMap {
   def: MapDef;
   /** Flat xyz triangle soup in world space (9 numbers per triangle). */
@@ -186,6 +194,10 @@ export interface MapSummary {
   imported: boolean;
   propCount: number;
   suggestedPlayers?: [number, number];
+  /** Absent on imports saved before this was recorded. */
+  style?: MapStyle;
+  /** Packed maps only: what a player downloads, in full and in the lite version. */
+  download?: { bytes: number; liteBytes: number };
   /** Present on imports: identity id of the uploader. */
   ownerId?: string;
 }

@@ -14,7 +14,8 @@ import { Cast } from './characters.ts';
 import { Effects } from './effects.ts';
 import { loadGlbVisual } from './glb.ts';
 import { Icons } from './icons.ts';
-import { createMaterials, createPost, createSky, styleFor, type Materials, type Style } from './look.ts';
+import { createMaterials, createPost, createSky, isRealistic, styleFor, type Materials, type Style } from './look.ts';
+import { People } from './people.ts';
 import { ViewModel } from './viewmodel.ts';
 import { World } from './world.ts';
 
@@ -48,6 +49,8 @@ interface Stage {
   effects: Effects;
   glb: GlbVisual | null;
   env: THREE.WebGLRenderTarget | null;
+  /** The environment is a picture of the lit map itself, so no other ambient light is added. */
+  probed: boolean;
 }
 
 /** A small display stand, shown behind the menus before any map is chosen. */
@@ -122,6 +125,8 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
   const pmrem = new THREE.PMREMGenerator(gl);
 
   let quality: Quality = 'medium';
+  /** Realistic characters, loaded with the first realistic map and kept. */
+  let people: { lite: boolean; pack: Promise<People | null> } | null = null;
   let stage: Stage | null = null;
   let loadId = 0;
   let showcasing = false;
@@ -161,7 +166,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     hemi.color.set(look.ambientSky);
     hemi.groundColor.set(look.ambientGround);
     // Natural maps take most of their ambient light from the sky image instead.
-    hemi.intensity = natural && env ? look.ambientIntensity * 0.25 : look.ambientIntensity;
+    hemi.intensity = stage?.probed ? 0 : natural && env ? look.ambientIntensity * 0.25 : look.ambientIntensity;
     scene.environment = natural ? env : null;
     scene.environmentIntensity = look.ambientIntensity;
     sun.color.set(look.sunColor);
@@ -179,16 +184,18 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     cam.near = 0.5;
     cam.far = radius * 3.4;
     cam.updateProjectionMatrix();
-    sun.castShadow = q.shadow > 0;
-    if (q.shadow && sun.shadow.mapSize.x !== q.shadow) {
-      sun.shadow.mapSize.set(q.shadow, q.shadow);
+    // Indoors the sun must stop at the walls, so a realistic map keeps a small shadow map even on Low.
+    const shadow = q.shadow || (isRealistic(def) ? 1024 : 0);
+    sun.castShadow = shadow > 0;
+    if (shadow && sun.shadow.mapSize.x !== shadow) {
+      sun.shadow.mapSize.set(shadow, shadow);
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
     }
 
     camera.far = Math.max(120, Math.max(look.fogFar * 1.15, natural ? radius * 4 : 0) * q.reach);
     camera.updateProjectionMatrix();
-    post.setStyle(style, { ink: 1, halftone: quality === 'low' ? 0.6 : 1, grain: 1 }, look.exposure ?? 1);
+    post.setStyle(style, { ink: 1, halftone: quality === 'low' ? 0.6 : 1, grain: 1 }, look.exposure ?? 1, stage?.probed && quality !== 'low' ? 0.85 : 0);
     view.setLook(stage?.mats ?? iconMats, look.ambientSky, look.ambientGround, look.ambientIntensity, look.sunColor, look.sunIntensity, natural ? env : null);
     stage?.world.setLampBudget(q.lamps);
     stage?.glb?.scenery.traverse((o) => {
@@ -202,6 +209,35 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
         }
       }
     });
+  }
+
+  /**
+   * Lights a realistic map by its own reflection: a picture of the lit rooms,
+   * taken from among the spawns, becomes the ambient light. Each pass adds one
+   * more bounce, so sunlight on a floor ends up warming the ceiling.
+   */
+  function probe(s: Stage): void {
+    const def = s.map.def;
+    const spawns = [...def.spawns.props, ...def.spawns.hunters];
+    const at = new THREE.Vector3();
+    for (const p of spawns) at.add(new THREE.Vector3(...p.pos));
+    at.divideScalar(Math.max(1, spawns.length)).y += 1.5;
+    s.probed = true;
+    s.env?.dispose();
+    s.env = null;
+    sky.mesh.position.copy(at);
+    sky.mesh.scale.setScalar(camera.far * 0.9);
+    sky.mesh.updateMatrixWorld();
+    const lit = fog.far;
+    fog.far = 1e6;
+    for (let bounce = 0; bounce < 3; bounce++) {
+      applyLook(def.look, def, s.style, s.env?.texture ?? null);
+      const next = pmrem.fromScene(scene, 0, 0.05, camera.far, { position: at, size: 256 });
+      s.env?.dispose();
+      s.env = next;
+    }
+    fog.far = lit;
+    applyLook(def.look, def, s.style, s.env!.texture);
   }
 
   function dropStage(): void {
@@ -228,6 +264,21 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
         console.warn('Map visuals failed to load; showing collision shapes instead.', err);
       }
     }
+    let cast: People | null = null;
+    if (isRealistic(map.def)) {
+      const lite = quality === 'low';
+      if (people?.lite !== lite) {
+        void people?.pack.then((p) => p?.dispose());
+        people = {
+          lite,
+          pack: People.load(gl, lite).catch((err) => {
+            console.warn('Realistic people failed to load; drawing the simple ones.', err);
+            return null;
+          }),
+        };
+      }
+      cast = await people.pack;
+    }
     if (id !== loadId) {
       if (glb) disposeGlb(glb);
       return;
@@ -236,8 +287,8 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     const style = styleFor(map.def);
     const mats = createMaterials(style);
     const world = new World(map, active, glb, mats);
-    const cast = new Cast(world, mats);
-    const effects = new Effects(world, cast, mats);
+    const actors = new Cast(world, mats, cast);
+    const effects = new Effects(world, actors, mats);
     let env: THREE.WebGLRenderTarget | null = null;
     if (style === 'natural') {
       // The sky itself is the ambient light for physically based materials.
@@ -249,11 +300,12 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       skyScene.add(dome);
       env = pmrem.fromScene(skyScene, 0.02, 1, 100);
     }
-    stage = { map, style, mats, world, cast, effects, glb, env };
-    scene.add(world.group, cast.group, effects.group);
-    overlay.add(cast.tags);
+    stage = { map, style, mats, world, cast: actors, effects, glb, env, probed: false };
+    scene.add(world.group, actors.group, effects.group);
+    overlay.add(actors.tags);
     fit(true);
     applyLook(map.def.look, map.def, style, env?.texture ?? null);
+    if (isRealistic(map.def)) probe(stage);
     // Compile now, so the first visible frame does not hitch.
     gl.compile(scene, camera);
     showcasing = false;
@@ -370,6 +422,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       quality = q;
       fit(true);
       if (stage) applyLook(stage.map.def.look, stage.map.def, stage.style, stage.env?.texture ?? null);
+      if (stage?.probed) probe(stage);
     },
 
     resize: () => fit(true),

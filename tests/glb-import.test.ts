@@ -14,7 +14,7 @@ import { GLB_LIMITS } from '../shared/constants.ts';
 import { imageSize } from '../shared/maps/glb-file.ts';
 import { apply, compose, matrixYaw, multiply, parsePropName, turnMatrix } from '../shared/maps/glb-nodes.ts';
 import { cleanText, MapImportError, parseGlbMap } from '../shared/maps/glb.ts';
-import { BUILTIN_MAPS } from '../shared/maps/index.ts';
+import { BUILTIN_MAPS, summarise } from '../shared/maps/index.ts';
 import { getProp } from '../shared/props/catalog.ts';
 import type { MapDef, Vec3 } from '../shared/types.ts';
 import { hills, png, workshop } from '../tools/sample-map.ts';
@@ -210,6 +210,25 @@ describe('details', () => {
   it('reads picture sizes', () => {
     expect(imageSize(png(16, () => [1, 2, 3]))).toMatchObject({ width: 16, height: 16 });
     expect(cleanText('  a\u0000\n\u202eb  ', 10)).toBe('a b');
+  });
+});
+
+describe('a map that ships with the game', () => {
+  const packed = (bytes: Uint8Array) => parseGlbMap(bytes, { ...opts, packed: true });
+
+  it('is a built-in map in the list, unlike the same file as an import', async () => {
+    const chair = floor((j) => add(j, { name: 'PROP_Seat', mesh: 0, scale: [0.05, 1, 0.05] }));
+    const { map } = await packed(chair);
+    expect(map.def.packed).toBe(true);
+    expect(summarise(map.def).imported).toBe(false);
+    const upload = await parseGlbMap(chair, opts);
+    expect(upload.map.def.packed).toBeUndefined();
+    expect(summarise(upload.map.def)).toMatchObject({ imported: true, style: 'natural' });
+  });
+
+  it("is refused when it needs any of the game's own props", async () => {
+    await expect(packed(floor())).rejects.toThrow(/has none/);
+    await expect(packed(floor((j) => add(j, { name: 'PROP_Crate' })))).rejects.toThrow(/"crate"/);
   });
 });
 
