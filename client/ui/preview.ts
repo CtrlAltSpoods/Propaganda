@@ -88,7 +88,9 @@ const actions: UiActions = {
   updateRoom: (s) => { log('updateRoom')(s); const now = { ...current.room!, settings: { ...current.room!.settings, ...s } }; current.room = now; ui.set({ room: now }); },
   prefer: (role) => { log('prefer')(role); const now = { ...current.room!, players: current.room!.players.map((p) => (p.id === 'g_me' ? { ...p, prefers: role } : p)) }; current.room = now; ui.set({ room: now }); },
   toggleMic: log('toggleMic'),
-  setReady: log('setReady'), startMatch: () => ui.set({ screen: 'loading' }), kick: log('kick'), chat: (t) => { log('chat')(t); ui.chat('g_me', 'Robin', t); },
+  setReady: log('setReady'), startMatch: () => ui.set({ screen: 'loading' }), kick: log('kick'), ban: log('ban'), unban: log('unban'), makeHost: log('makeHost'), matchControl: log('matchControl'),
+  mute: (id, muted) => { log('mute')(id, muted); const now = { ...current.room!, players: current.room!.players.map((p) => (p.id === id ? { ...p, muted } : p)) }; current.room = now; ui.set({ room: now }); },
+  chat: (t) => { log('chat')(t); ui.chat('g_me', 'Robin', t); },
   importMap: async (file, name, progress) => {
     log('importMap')(file.name, name);
     for (let i = 0; i <= 10; i++) { progress(i / 10); await pause(60); }
@@ -131,9 +133,13 @@ const current: Partial<UiState> = {
   ],
   settings: { sensitivity: 1, invertY: false, fov: 75, quality: 'medium', master: 0.8, sfx: 0.8, music: 0.5, showFps: true, voice: 1, voiceMode: 'push', voiceMic: false },
   voice: { support: 'yes', mic: 'on', talking: false, hold: true, speakers: ['Sideboard Sid'], heard: 1, sent: 0, played: 0, peak: 0 },
+  bans: q.has('host') ? [{ id: 'g_7', name: 'Rude Ottoman', reason: 'host' }, { id: 'g_8', name: 'Peeking Pouffe', reason: 'cheating' }] : [],
   ...scenes[scene],
 };
+// ?s=pause&host opens the host menu as it is during a match.
+if (current.screen === 'game') current.room = { ...room, phase: 'hunting' };
 ui.set(current);
+if (q.has('host')) ui.openHostMenu();
 ui.chat('g_2', 'Sideboard Sid', 'that lamp was not there before');
 ui.chat(null, '', 'Ottoman joined the room.');
 if (current.screen === 'game') { ui.feed('Sideboard Sid stamped Comrade Cushion (Teapot)'); ui.feed('Ottoman stamped an innocent barrel'); }

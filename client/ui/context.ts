@@ -9,6 +9,7 @@ export interface Ctx {
   audio: AudioEngine;
   toast(text: string, kind?: 'info' | 'good' | 'bad'): void;
   openSettings(): void;
+  openHostMenu(): void;
 }
 
 export interface View {

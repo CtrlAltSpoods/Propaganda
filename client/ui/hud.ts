@@ -9,7 +9,7 @@ import { needCover } from '../anticheat/covers.ts';
 import type { Hud } from '../contracts.ts';
 import { leaflets } from './art.ts';
 import type { chatLog } from './chat.ts';
-import { self, type Ctx, type Slice } from './context.ts';
+import { isHost, self, type Ctx, type Slice } from './context.ts';
 import { fullscreen } from './device.ts';
 import { attr, button, css, flag, h, keyOr, keyed, show, text } from './dom.ts';
 import { clock, reasonText } from './format.ts';
@@ -107,9 +107,10 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
   const drawFull = () => text(full, fullscreen.active ? 'Leave full screen' : 'Full screen');
   show(full, fullscreen.supported);
   fullscreen.onChange(drawFull);
+  const hostMenu = button('Host menu', ctx.openHostMenu, 'mustard');
   const pause = h('div', { class: 'pause', 'data-no-lock': true }, h('div', { class: 'sheet pause-sheet' },
     h('nav', { 'aria-label': 'Menu' }, h('h2', {}, 'Menu'),
-      button('Back to the game', ctx.actions.resume, 'primary'), button('Settings', ctx.openSettings, 'navy'), full, button('Leave match', ctx.actions.leaveRoom, 'plain'),
+      button('Back to the game', ctx.actions.resume, 'primary'), hostMenu, button('Settings', ctx.openSettings, 'navy'), full, button('Leave match', ctx.actions.leaveRoom, 'plain'),
       h('p', { class: 'hint' }, 'The round carries on while this is open.')),
     pauseHelp));
 
@@ -212,6 +213,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
       }
     }
     if (changed.has('menuOpen')) show(pause, s.menuOpen);
+    if (changed.has('room') || changed.has('me')) show(hostMenu, isHost(s));
     if (changed.has('chatOpen')) {
       flag(chat.game.el, 'open', s.chatOpen);
       if (s.chatOpen) chat.game.input.focus();

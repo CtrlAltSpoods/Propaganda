@@ -136,6 +136,11 @@ const actions: UiActions = {
   prefer: (role) => request({ t: 'prefer', role }),
   startMatch: () => request({ t: 'start' }),
   kick: (id) => request({ t: 'kick', id }),
+  ban: (id) => request({ t: 'ban', id }),
+  unban: (id) => request({ t: 'unban', id }),
+  mute: (id, muted) => request({ t: 'mute', id, muted }),
+  makeHost: (id) => request({ t: 'makeHost', id }),
+  matchControl: (what, round) => request({ t: 'matchControl', what, round }),
   chat: (text) => {
     const trimmed = text.trim();
     if (trimmed) request({ t: 'chat', text: trimmed });
@@ -202,6 +207,12 @@ function onAction(action: Action): void {
       return;
     case 'talk':
       voice.talk(action.held);
+      return;
+    case 'host':
+      if (screen !== 'game' || room?.hostId !== selfId) return;
+      setMenu(true);
+      ui.openHostMenu();
+      input.releaseLock();
       return;
     case 'chat':
       // The key only arrives here while chat is shut; the on-screen button also puts it away.
@@ -317,7 +328,7 @@ function setRoom(next: RoomState | null): void {
     game.reset();
     result = null;
     scoreboardOpen = false;
-    ui.set({ room: null, result, scoreboardOpen });
+    ui.set({ room: null, bans: [], result, scoreboardOpen });
     if (had) history.replaceState(null, '', location.pathname);
   } else {
     game.onRoom(next);
@@ -329,6 +340,8 @@ function setRoom(next: RoomState | null): void {
     // Imported and packed maps can be large: fetch them while everyone is still in the lobby.
     const { mapId } = next.settings;
     if (next.phase === 'lobby' && mapId !== had?.settings.mapId) mapLoader.prefetch(mapId);
+    // The host chose another map during the match: fetch it once this round is over, while the result is on screen.
+    if (next.phase === 'roundEnd' && mapId !== next.mapId && (had?.phase !== 'roundEnd' || mapId !== had.settings.mapId)) mapLoader.prefetch(mapId);
     if (had?.code !== next.code) history.replaceState(null, '', `${location.pathname}?room=${encodeURIComponent(next.code)}`);
   }
   updateScreen();
@@ -348,10 +361,13 @@ function onMessage(msg: ServerMsg): void {
     case 'room':
       setRoom(msg.room);
       break;
+    case 'bans':
+      ui.set({ bans: msg.bans });
+      break;
     case 'left':
       wantRoom = null;
       setRoom(null);
-      if (msg.reason === 'kicked') ui.toast('You were removed from the room.', 'bad');
+      if (msg.reason === 'kicked') ui.toast('The host removed you from the room. You can come back in a minute.', 'bad');
       else if (msg.reason === 'banned') ui.toast('The host banned you from the room.', 'bad');
       else if (msg.reason === 'cheating') ui.toast('You hid part of the game that keeps play fair, so you are banned from that room.', 'bad');
       else if (msg.reason === 'closed') ui.toast('The room was closed.', 'info');
@@ -405,7 +421,7 @@ function onMessage(msg: ServerMsg): void {
         // Open in another tab, or this page is out of date: do not fight over the seat.
         connection.stop();
         setRoom(null);
-      } else if (msg.code === 'no_room' || msg.code === 'room_full' || msg.code === 'banned') {
+      } else if (msg.code === 'no_room' || msg.code === 'room_full' || msg.code === 'banned' || msg.code === 'kicked' || msg.code === 'locked') {
         history.replaceState(null, '', location.pathname);
       }
       break;
@@ -468,7 +484,7 @@ async function boot(): Promise<void> {
 
 applySettings();
 ui.set({
-  screen, connection: 'offline', me, discordEnabled: false, rooms, maps, room, hud: null,
+  screen, connection: 'offline', me, discordEnabled: false, rooms, maps, room, bans: [], hud: null,
   scoreboardOpen, menuOpen, chatOpen, settings, result,
 });
 
