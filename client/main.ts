@@ -1,5 +1,409 @@
-// Placeholder; the client netcode part joins renderer, interface, audio and network here.
+// Joins the renderer, interface, sound and network into the running client.
+import { BUILTIN_MAPS, builtinMap } from '../shared/maps/index.ts';
+import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
+import type { Identity, MapSummary, RoomState, RoomSummary } from '../shared/types.ts';
+import { createAudio } from './audio/index.ts';
+import type { ClientSettings, UiActions, UiState } from './contracts.ts';
+import { Game } from './game/game.ts';
+import { createInput } from './game/input.ts';
+import { createMapLoader } from './game/maps.ts';
+import { loadSettings, sanitiseSettings, saveSettings } from './game/settings.ts';
+import { api } from './net/api.ts';
+import { ServerClock } from './net/clock.ts';
+import { createConnection } from './net/connection.ts';
 import { createRenderer } from './render/index.ts';
+import { createUi } from './ui/index.ts';
 
-createRenderer(document.querySelector<HTMLCanvasElement>('#view')!);
-document.querySelector('#ui')!.textContent = 'PROPERGANDER';
+const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
+const root = document.querySelector<HTMLElement>('#ui')!;
+
+const ROOM_KEY = 'propergander.room';
+const ROOMS_REFRESH_MS = 5000;
+
+// ------------------------------------------------------------------- state
+
+let settings: ClientSettings = loadSettings();
+let me: Identity | null = null;
+let selfId = '';
+let room: RoomState | null = null;
+let maps: MapSummary[] = [];
+let rooms: RoomSummary[] = [];
+let screen: UiState['screen'] = 'boot';
+let menuOpen = false;
+let chatOpen = false;
+let scoreboardOpen = false;
+let result: UiState['result'] = null;
+/** Room to enter as soon as the server says hello: a share link, or the room a dropped connection left. */
+let wantRoom: string | null = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? null;
+let showcased: string | null = null;
+let music: 'menu' | 'hiding' | 'hunting' | 'none' | null = null;
+
+// ----------------------------------------------------------------- modules
+
+const audio = createAudio();
+const renderer = createRenderer(canvas);
+const clock = new ServerClock();
+
+const connection = createConnection({
+  clock,
+  onMessage,
+  onState: (state) => {
+    ui.set({ connection: state });
+    if (state !== 'online' && room) {
+      // The round cannot go on without the server; come back to the room when it answers again.
+      wantRoom = room.code;
+      setRoom(null);
+    }
+  },
+});
+
+function send(msg: ClientMsg): boolean {
+  return connection.send(msg);
+}
+
+/** For things the player asked for: says so when it cannot be sent. */
+function request(msg: ClientMsg): void {
+  if (send(msg)) return;
+  audio.play('ui_error');
+  ui.toast('Not connected to the Ministry. Trying again.', 'bad');
+}
+
+const actions: UiActions = {
+  async playAsGuest(name) {
+    me = (await api.guest(name)).identity;
+    enterHome();
+  },
+  loginDiscord() {
+    if (wantRoom) sessionStorage.setItem(ROOM_KEY, wantRoom);
+    location.href = '/api/auth/discord';
+  },
+  async logout() {
+    connection.stop();
+    wantRoom = null;
+    setRoom(null);
+    try {
+      await api.logout();
+    } finally {
+      me = null;
+      selfId = '';
+      ui.set({ me: null });
+      updateScreen();
+    }
+  },
+  refreshRooms,
+  quickPlay: () => request({ t: 'quick' }),
+  createRoom: (s) => request({ t: 'create', settings: s }),
+  joinRoom: (code) => request({ t: 'join', code: code.trim().toUpperCase() }),
+  leaveRoom: () => {
+    wantRoom = null;
+    request({ t: 'leave' });
+  },
+  updateRoom: (s) => request({ t: 'settings', settings: s }),
+  setReady: (ready) => request({ t: 'ready', ready }),
+  startMatch: () => request({ t: 'start' }),
+  kick: (id) => request({ t: 'kick', id }),
+  chat: (text) => {
+    const trimmed = text.trim();
+    if (trimmed) request({ t: 'chat', text: trimmed });
+  },
+  async importMap(file, name, onProgress) {
+    const out = await api.importMap(file, name, onProgress);
+    void refreshMaps();
+    return out;
+  },
+  async deleteMap(id) {
+    await api.deleteMap(id);
+    await refreshMaps();
+  },
+  changeSettings(patch) {
+    settings = sanitiseSettings({ ...settings, ...patch }, settings);
+    saveSettings(settings);
+    applySettings();
+    ui.set({ settings });
+  },
+  resume() {
+    setMenu(false);
+    input.requestLock();
+  },
+  setChatOpen,
+};
+
+const ui = createUi(root, actions, audio);
+
+const input = createInput({
+  canvas,
+  active: () => screen === 'game' && !menuOpen && !chatOpen,
+  onLockChange(locked) {
+    // Esc gives the pointer back; unless the player was only typing, that means the menu.
+    if (locked) setMenu(false);
+    else if (screen === 'game' && !chatOpen) setMenu(true);
+  },
+  onAction(action) {
+    switch (action.a) {
+      case 'scoreboard':
+        if (room && scoreboardOpen !== action.open) {
+          scoreboardOpen = action.open;
+          ui.set({ scoreboardOpen });
+        }
+        return;
+      case 'menu':
+        if (chatOpen) setChatOpen(false);
+        else if (screen === 'game') {
+          if (menuOpen) actions.resume();
+          else setMenu(true);
+        }
+        return;
+      case 'chat':
+        if (room) setChatOpen(true);
+        return;
+      default:
+        game.action(action);
+    }
+  },
+});
+
+const game = new Game({
+  renderer, audio, ui, input, clock, send,
+  settings: () => settings,
+  selfId: () => selfId,
+  room: () => room,
+  loadMap: createMapLoader((id) => maps.find((m) => m.id === id)?.name ?? room?.mapName ?? 'Imported map'),
+});
+
+// ------------------------------------------------------------------ screens
+
+function setMenu(open: boolean): void {
+  if (menuOpen === open) return;
+  menuOpen = open;
+  ui.set({ menuOpen });
+}
+
+function setChatOpen(open: boolean): void {
+  if (chatOpen === open) return;
+  chatOpen = open;
+  ui.set({ chatOpen });
+}
+
+function applySettings(): void {
+  renderer.setQuality(settings.quality);
+  audio.setVolumes({ master: settings.master, sfx: settings.sfx, music: settings.music });
+}
+
+function setMusic(track: NonNullable<typeof music>): void {
+  if (track === music) return;
+  music = track;
+  audio.music(track);
+}
+
+function updateScreen(): void {
+  let next: UiState['screen'];
+  if (!me) next = 'title';
+  else if (!room) next = 'home';
+  else if (room.phase === 'lobby') next = 'lobby';
+  else if (!game.ready) next = room.phase === 'matchEnd' ? 'lobby' : 'loading';
+  else next = 'game';
+
+  if (next !== screen) {
+    const wasGame = screen === 'game';
+    screen = next;
+    if (wasGame) setMenu(false);
+    // The pointer stays held while the next round loads, so play carries straight on.
+    if (next !== 'game' && next !== 'loading') input.releaseLock();
+    if (next !== 'game' && next !== 'lobby') setChatOpen(false);
+    ui.set({ screen, ...(next !== 'game' && { hud: null }) });
+  }
+
+  if (screen === 'game') {
+    const phase = game.currentPhase;
+    setMusic(phase === 'hiding' ? 'hiding' : phase === 'hunting' ? 'hunting' : 'none');
+  } else {
+    setMusic('menu');
+    showBackdrop();
+  }
+}
+
+/** Behind the menus: the room's map when it is a built-in one, else the first. */
+function showBackdrop(): void {
+  if (screen === 'loading') return;
+  const map = (room && builtinMap(room.settings.mapId)) ?? BUILTIN_MAPS[0];
+  if (!map || map.id === showcased) return;
+  showcased = map.id;
+  renderer.showcase({ def: map }).catch((err) => console.error(err));
+}
+
+function setRoom(next: RoomState | null): void {
+  const had = room;
+  room = next;
+  if (!next) {
+    game.reset();
+    result = null;
+    scoreboardOpen = false;
+    ui.set({ room: null, result, scoreboardOpen });
+    if (had) history.replaceState(null, '', location.pathname);
+  } else {
+    game.onRoom(next);
+    if (next.phase !== 'roundEnd' && next.phase !== 'matchEnd' && result) {
+      result = null;
+      ui.set({ result });
+    }
+    ui.set({ room: next });
+    if (had?.code !== next.code) history.replaceState(null, '', `${location.pathname}?room=${encodeURIComponent(next.code)}`);
+  }
+  updateScreen();
+}
+
+// ----------------------------------------------------------------- network
+
+function onMessage(msg: ServerMsg): void {
+  switch (msg.t) {
+    case 'welcome':
+      selfId = msg.id;
+      if (wantRoom) send({ t: 'join', code: wantRoom });
+      wantRoom = null;
+      break;
+    case 'pong':
+      break;
+    case 'room':
+      setRoom(msg.room);
+      break;
+    case 'left':
+      wantRoom = null;
+      setRoom(null);
+      if (msg.reason === 'kicked') ui.toast('You were removed from the room.', 'bad');
+      else if (msg.reason === 'closed') ui.toast('The room was closed.', 'info');
+      void refreshRooms();
+      break;
+    case 'round':
+      result = null;
+      ui.set({ result });
+      // The round's map takes the place of the menu backdrop in the renderer.
+      showcased = null;
+      void game.onRound(msg).then(updateScreen);
+      updateScreen();
+      break;
+    case 'phase':
+      game.onPhase(msg);
+      updateScreen();
+      break;
+    case 'snap':
+      game.onSnap(msg);
+      break;
+    case 'roundEnd': {
+      const role = game.currentRole;
+      const youWon = role === 'prop' ? msg.winner === 'props' : role === 'hunter' && msg.winner === 'hunters';
+      const reason = {
+        time: 'Time ran out with furniture still at large.',
+        allCaught: 'Every last prop was stamped.',
+        huntersOut: 'The hunters stamped themselves out of a job.',
+        left: 'The other side left the building.',
+      }[msg.reason];
+      result = { winner: msg.winner, survivors: msg.survivors, reason, youWon };
+      ui.set({ result });
+      if (role !== 'spectator') audio.play(youWon ? 'win' : 'lose');
+      break;
+    }
+    case 'chat':
+      ui.chat(msg.from, msg.name, msg.text);
+      break;
+    case 'error':
+      audio.play('ui_error');
+      ui.toast(msg.message, 'bad');
+      if (msg.code === 'not_signed_in') {
+        connection.stop();
+        me = null;
+        ui.set({ me: null });
+        setRoom(null);
+      } else if (msg.code === 'replaced' || msg.code === 'version') {
+        // Open in another tab, or this page is out of date: do not fight over the seat.
+        connection.stop();
+        setRoom(null);
+      } else if (msg.code === 'no_room' || msg.code === 'room_full') {
+        history.replaceState(null, '', location.pathname);
+      }
+      break;
+  }
+}
+
+async function refreshRooms(): Promise<void> {
+  try {
+    rooms = await api.rooms();
+    ui.set({ rooms });
+  } catch {
+    // The connection badge already says so.
+  }
+}
+
+async function refreshMaps(): Promise<void> {
+  try {
+    maps = await api.maps();
+    ui.set({ maps });
+  } catch {
+    // Kept as it was.
+  }
+}
+
+function enterHome(): void {
+  ui.set({ me });
+  updateScreen();
+  connection.start();
+  void refreshRooms();
+  void refreshMaps();
+}
+
+async function boot(): Promise<void> {
+  const stored = sessionStorage.getItem(ROOM_KEY);
+  sessionStorage.removeItem(ROOM_KEY);
+  wantRoom ??= stored;
+  if (new URLSearchParams(location.search).get('error') === 'discord') {
+    ui.toast('Discord sign-in did not work. You can still play as a guest.', 'bad');
+    history.replaceState(null, '', location.pathname);
+  }
+  for (let wait = 1000; ; wait = Math.min(wait * 2, 8000)) {
+    try {
+      const res = await api.me();
+      ui.set({ discordEnabled: res.discordEnabled });
+      me = res.identity;
+      break;
+    } catch {
+      ui.set({ connection: 'offline' });
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+  if (me) enterHome();
+  else {
+    void refreshMaps();
+    updateScreen();
+  }
+}
+
+// -------------------------------------------------------------------- loop
+
+applySettings();
+ui.set({
+  screen, connection: 'offline', me, discordEnabled: false, rooms, maps, room, hud: null,
+  scoreboardOpen, menuOpen, chatOpen, settings, result,
+});
+
+const unlock = () => audio.unlock();
+window.addEventListener('pointerdown', unlock, { once: true });
+window.addEventListener('keydown', unlock, { once: true });
+window.addEventListener('resize', () => renderer.resize());
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && screen === 'home') void refreshRooms();
+});
+setInterval(() => {
+  if (screen === 'home' && !document.hidden) void refreshRooms();
+}, ROOMS_REFRESH_MS);
+
+let last = performance.now();
+function tick(time: number): void {
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.1, Math.max(0, (time - last) / 1000));
+  last = time;
+  const hud = screen === 'game' ? game.frame(dt) : null;
+  if (hud) ui.set({ hud });
+  else renderer.renderIdle(dt);
+}
+requestAnimationFrame(tick);
+
+void boot();
