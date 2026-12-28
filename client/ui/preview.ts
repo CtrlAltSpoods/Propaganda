@@ -97,6 +97,23 @@ const actions: UiActions = {
     return { summary, warnings: ['No PROP_ objects were found, so the game added its own furniture.'] };
   },
   deleteMap: async (id) => { log('deleteMap')(id); current.maps = current.maps!.filter((m) => m.id !== id); ui.set({ maps: current.maps }); },
+  openAssets: async () => {
+    await pause(400);
+    const names = ['Chair', 'Filing cabinet', 'Oil drum', 'Potted palm', 'Traffic cone', 'Crate', 'Radiator', 'Desk lamp with a very long name', 'World'];
+    const picture = (id: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="3" y="2" width="4" height="7" fill="hsl(${id * 40} 45% 45%)"/></svg>`)}`;
+    return {
+      sheet: {
+        assets: names.map((name, id) => ({ id, name, nodes: Array.from({ length: 1 + (id * 5) % 13 }, (_, i) => id + i * 100), marked: id < 3 })),
+        size: (id) => (id === 8 ? [60, 9, 48] : [0.6 + id * 0.1, 1, 0.6]), picture, dispose: log('disposeAssets'),
+      },
+      choices: { on: [5], off: [1] },
+    };
+  },
+  savePropChoices: async (id, choices) => {
+    log('savePropChoices')(id, choices);
+    await pause(500);
+    return { summary: current.maps!.find((m) => m.id === id)!, warnings: ['The map has only 12 props, so hiding will be hard. Forty or more is better.'] };
+  },
   changeSettings: (p) => { log('changeSettings')(p); current.settings = { ...current.settings!, ...p }; ui.set({ settings: current.settings }); },
   resume: () => { log('resume')(); ui.set({ menuOpen: false, hud: { ...hud, pointerLocked: true } }); },
   setChatOpen: (open) => { log('setChatOpen')(open); ui.set({ chatOpen: open }); },

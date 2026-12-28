@@ -9,7 +9,7 @@ import { rayBox } from '../shared/geometry.ts';
 import type { CollisionWorld } from '../shared/physics/index.ts';
 import { getProp } from '../shared/props/catalog.ts';
 import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
-import type { ActiveProp, Identity, InputCmd, LoadedMap, MapDef, RoomState, Vec3 } from '../shared/types.ts';
+import type { ActiveProp, Identity, InputCmd, LoadedMap, MapDef, PropChoices, RoomState, Vec3 } from '../shared/types.ts';
 import type { Logger, MapStore } from '../server/contracts.ts';
 import { History } from '../server/game/combat.ts';
 import { createHub, type GameHub } from '../server/game/hub.ts';
@@ -43,6 +43,7 @@ function fakeMaps(): MapStore {
     get: async (id) => (id === field.id ? loaded : null),
     importGlb: async () => { throw new Error('not here'); },
     glbPath: () => null,
+    propChoices: () => null, setPropChoices: async () => null,
     remove: async () => false,
   };
 }
@@ -103,13 +104,13 @@ const quiet: Logger = { info() {}, warn() {}, error(msg, extra) { console.error(
 class Harness {
   t = 1_000_000;
   hub: GameHub;
-  constructor(seed = 7) {
+  constructor(seed = 7, maps = fakeMaps()) {
     let a = seed;
     const rng = () => {
       a = (a * 1664525 + 1013904223) >>> 0;
       return a / 4294967296;
     };
-    this.hub = createHub({ maps: fakeMaps(), log: quiet, now: () => this.t, rng, manualTick: true, createWorld: fakeWorld });
+    this.hub = createHub({ maps, log: quiet, now: () => this.t, rng, manualTick: true, createWorld: fakeWorld });
   }
   /** Advances the clock in 1/60 s ticks. */
   run(ms: number) {
@@ -523,6 +524,60 @@ describe('rounds', () => {
     h.run(200);
     expect(back.self.ack).toBe(6);
     expect(hunter.room.players.find((p) => p.id === prop.id)!.connected).toBe(true);
+  });
+
+  it('keeps a round\'s props when the map\'s uploader changes them meanwhile', async () => {
+    const imported = (choices: PropChoices | null): LoadedMap => ({
+      def: { ...field, props: choices ? field.props.slice(0, 1) : field.props, ...(choices && { propChoices: choices }) },
+    });
+    let choices: PropChoices | null = { on: [4], off: [] };
+    let slow: (() => void) | null = null;
+    const maps: MapStore = {
+      ...fakeMaps(),
+      propChoices: () => choices,
+      get: async () => {
+        if (slow === null) return imported(choices);
+        await new Promise<void>((r) => { slow = r; });
+        return imported(choices);
+      },
+    };
+    const h = new Harness(7, maps);
+    const a = h.join('ann'), b = h.join('bob');
+    a.say({ t: 'create', settings: { mapId: 'field', hideSeconds: 10, huntSeconds: 60, rounds: 3 } });
+    h.hub.tick();
+    b.say({ t: 'join', code: a.room.code });
+    a.say({ t: 'start' });
+    await h.settle();
+    for (const c of [a, b]) c.say({ t: 'loaded', round: 1 });
+    h.run(100);
+    expect(b.last('round')!.propChoices).toEqual({ on: [4], off: [] });
+
+    // Changed during the round: whoever joins or comes back still gets the round's own props.
+    choices = null;
+    h.run(1000);
+    b.ws.close();
+    h.run(500);
+    expect(h.join('bob').last('round')).toMatchObject({ round: 1, propChoices: { on: [4], off: [] } });
+    const c = h.join('cat');
+    c.say({ t: 'join', code: a.room.code });
+    expect(c.last('round')).toMatchObject({ round: 1, propChoices: { on: [4], off: [] } });
+
+    // The next round has the new ones, here none.
+    h.run(10_000 + 60_000 + ROUND_END_MS + 200);
+    await h.settle();
+    expect(a.last('round')!.round).toBe(2);
+    expect(a.last('round')).not.toHaveProperty('propChoices');
+
+    // Changed while the server is still reading the map: everyone is told again, and must load again.
+    slow = () => {};
+    h.run(LOADING_TIMEOUT_MS + 10_000 + 60_000 + ROUND_END_MS + 400);
+    expect(a.last('round')).toMatchObject({ round: 3 });
+    expect(a.last('round')).not.toHaveProperty('propChoices');
+    a.clear();
+    choices = { on: [], off: [9] };
+    slow!();
+    await h.settle();
+    expect(a.all('round')).toMatchObject([{ round: 3, propChoices: { on: [], off: [9] } }]);
   });
 
   it('ends the round when a side walks out', async () => {

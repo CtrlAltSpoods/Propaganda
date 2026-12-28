@@ -4,10 +4,12 @@
  */
 import * as THREE from 'three';
 import { INK } from '../../shared/palette.ts';
+import { choicesKey } from '../../shared/maps/glb-assets.ts';
 import { activeProps } from '../../shared/maps/index.ts';
 import { getProp } from '../../shared/props/catalog.ts';
 import type { ActiveProp, LoadedMap, MapDef, MapLook, Vec3 } from '../../shared/types.ts';
 import type { Frame, GameRenderer, GlbVisual, Quality } from '../contracts.ts';
+import { createAssetSheet, disposeObject } from './assets.ts';
 import { Cast } from './characters.ts';
 import { Effects } from './effects.ts';
 import { loadGlbVisual } from './glb.ts';
@@ -86,19 +88,8 @@ function idleMap(): MapDef {
 
 function disposeGlb(glb: GlbVisual): void {
   const seen = new Set<THREE.Material>();
-  const drop = (o: THREE.Object3D) => o.traverse((c) => {
-    const m = c as THREE.Mesh;
-    if (!m.isMesh) return;
-    m.geometry.dispose();
-    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
-      if (seen.has(mat)) continue;
-      seen.add(mat);
-      for (const v of Object.values(mat)) if ((v as THREE.Texture | null)?.isTexture) (v as THREE.Texture).dispose();
-      mat.dispose();
-    }
-  });
-  drop(glb.scenery);
-  glb.props.forEach(drop);
+  disposeObject(glb.scenery, seen);
+  glb.props.forEach((o) => disposeObject(o, seen));
 }
 
 export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
@@ -226,8 +217,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     if (map.def.glbUrl) {
       try {
         // The importer reuses this WebGL context to decode compressed textures.
-        const load = loadGlbVisual as (url: string, renderer?: THREE.WebGLRenderer) => Promise<GlbVisual>;
-        glb = await load(map.def.glbUrl, gl);
+        glb = await loadGlbVisual(map.def.glbUrl, gl, map.def.propChoices);
       } catch (err) {
         console.warn('Map visuals failed to load; showing collision shapes instead.', err);
       }
@@ -297,8 +287,31 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     triangles = gl.info.render.triangles;
   }
 
+  function propIcon(map: LoadedMap | null, propId: string): string {
+    const key = `${map?.def.id ?? ''}:${choicesKey(map?.def.propChoices)}:${propId}`;
+    const had = icons.get(key);
+    if (had) return had;
+    const def = getProp(map, propId);
+    if (!def) return '';
+    // A prop from an imported file can only be drawn while that map is loaded.
+    const live = stage && map && stage.map === map ? stage : null;
+    if (def.glbNode && !live) return '';
+    const temp = live ? null : new World({ def: { ...idleMap(), pieces: [], props: [], posters: [] } }, [], null, iconMats);
+    const object = (live?.world ?? temp!).propObject(propId);
+    if (!object) return '';
+    const url = icons.draw(gl, key, object, def.size, live?.env?.texture ?? null);
+    temp?.dispose();
+    return url;
+  }
+
   return {
     loadMap,
+    propIcon,
+
+    loadAssets: (url) => createAssetSheet(gl, url, (id) => {
+      const def = getProp(null, id);
+      return def && { url: propIcon(null, id), size: def.size };
+    }),
 
     async showcase(map) {
       await loadMap(map, activeProps(map.def, 7));
@@ -355,22 +368,6 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
 
     resize: () => fit(true),
 
-    propIcon(map, propId) {
-      const key = `${map?.def.id ?? ''}:${propId}`;
-      const had = icons.get(key);
-      if (had) return had;
-      const def = getProp(map, propId);
-      if (!def) return '';
-      // A prop from an imported file can only be drawn while that map is loaded.
-      const live = stage && map && stage.map.def.id === map.def.id ? stage : null;
-      if (def.glbNode && !live) return '';
-      const temp = live ? null : new World({ def: { ...idleMap(), pieces: [], props: [], posters: [] } }, [], null, iconMats);
-      const object = (live?.world ?? temp!).propObject(propId);
-      if (!object) return '';
-      const url = icons.draw(gl, key, object, def.size, live?.env?.texture ?? null);
-      temp?.dispose();
-      return url;
-    },
 
     stats: () => ({ fps: Math.round(fps), drawCalls, triangles }),
   };

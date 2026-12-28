@@ -142,6 +142,27 @@
 .ui .bar { height: 16px; background: var(--paper); margin-top: 6px; }
 .ui .bar i { display: block; height: 100%; background: var(--red); transform-origin: left; scale: var(--done, 0) 1; }
 
+/* ---- the prop editor */
+.ui .prop-editor[open] { display: flex; flex-direction: column; gap: 12px; width: 1080px; height: calc(100dvh - 32px); overflow: hidden; }
+.ui .prop-editor h2 { overflow-wrap: anywhere; }
+.ui .prop-tools { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+.ui .prop-tools input { flex: 0 1 280px; }
+.ui .prop-scroll { flex: 1; min-height: 0; overflow: auto; }
+.ui .assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 12px; padding: 5px; }
+.ui .asset { position: relative; display: flex; flex-direction: column; gap: 2px; min-height: 226px; padding: 8px 10px 10px; background: var(--paper); cursor: pointer; overflow-wrap: anywhere; }
+.ui .asset img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; }
+.ui .asset img:not([src]) { visibility: hidden; }
+.ui .asset input { position: absolute; left: 8px; top: 8px; width: 28px; height: 28px; cursor: inherit; }
+.ui .asset .facts { font-weight: 400; }
+.ui .asset:hover { background: #dcc490; }
+.ui .asset.on { box-shadow: 0 0 0 4px var(--red); }
+.ui .asset.off { cursor: default; background: none; box-shadow: inset 0 0 0 2px var(--paper); }
+.ui .prop-foot { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.ui .prop-foot > div { display: grid; gap: 4px; min-width: 0; }
+.ui .prop-foot ul { max-height: 90px; overflow: auto; list-style: disc; padding-left: 20px; font-size: 14px; }
+.ui .prop-foot ul:empty { display: none; }
+.ui .prop-foot .btn { flex: none; }
+
 /* ---- help */
 .ui .help { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 28px; }
 .ui .help section { display: grid; gap: 10px; align-content: start; }

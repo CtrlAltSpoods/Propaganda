@@ -1,5 +1,5 @@
 /** The HTTP API. Every failure is an Error whose message can be shown to the player. */
-import type { Identity, MapSummary, RoomSummary } from '../../shared/types.ts';
+import type { Identity, MapSummary, PropChoices, RoomSummary } from '../../shared/types.ts';
 
 const OFFLINE = 'The Ministry is not answering. Check your connection and try again.';
 
@@ -38,6 +38,10 @@ export const api = {
   rooms: () => call<RoomSummary[]>('/api/rooms'),
   maps: () => call<MapSummary[]>('/api/maps'),
   deleteMap: (id: string) => call<unknown>(`/api/maps/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  propChoices: (id: string) => call<PropChoices>(`/api/maps/${encodeURIComponent(id)}/props`),
+  savePropChoices: (id: string, choices: PropChoices) =>
+    call<{ summary: MapSummary; warnings: string[] }>(`/api/maps/${encodeURIComponent(id)}/props`, json('PUT', choices)),
 
   async mapFile(id: string): Promise<Uint8Array> {
     let res: Response;

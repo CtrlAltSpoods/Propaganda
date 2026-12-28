@@ -9,7 +9,9 @@ import dracoWasm from 'three/examples/jsm/libs/draco/gltf/draco_decoder.wasm?url
 import basisJs from 'three/examples/jsm/libs/basis/basis_transcoder.js?url';
 import basisWasm from 'three/examples/jsm/libs/basis/basis_transcoder.wasm?url';
 import { type Json, readContainer } from '../../shared/maps/glb-file.ts';
+import { applyPropChoices, listAssets } from '../../shared/maps/glb-assets.ts';
 import { matrixYaw, nodeKeys, sunNode, walkScene } from '../../shared/maps/glb-nodes.ts';
+import type { MapAsset, PropChoices, Vec3 } from '../../shared/types.ts';
 import type { GlbVisual } from '../contracts.ts';
 
 /** More lamps than this would make every surface expensive to draw. */
@@ -18,24 +20,73 @@ const MAX_LAMPS = 16;
 /**
  * Loads a map's scenery and prop models. Pass the game's renderer so that KTX2
  * textures use the formats its graphics card supports; without it a temporary
- * one is made to find out.
+ * one is made to find out. `choices` must be the ones the map was read with.
  */
-export async function loadGlbVisual(url: string, renderer?: THREE.WebGLRenderer): Promise<GlbVisual> {
-  const response = await fetch(url, { credentials: 'same-origin' });
-  if (!response.ok) throw new Error(`The map could not be downloaded (${response.status}).`);
-  const { json, bin } = readContainer(new Uint8Array(await response.arrayBuffer()));
-
-  json.scene ??= 0;
-  json.nodes ??= [];
-  for (const n of json.nodes) n.children ??= [];
-  json.scenes[json.scene].nodes ??= [];
+export async function loadGlbVisual(url: string, renderer?: THREE.WebGLRenderer, choices?: PropChoices): Promise<GlbVisual> {
+  const { json, bin } = await download(url);
+  applyPropChoices(json, choices);
   const walked = walkScene(json);
   const keys = nodeKeys(json);
   const lit = walked.filter((n) => n.prop < 0 && json.nodes[n.index].extensions?.KHR_lights_punctual?.light !== undefined);
   const sun = sunNode(json, lit.map((n) => n.index));
   const hidden = new Set(walked.filter((n) => n.kind === 'col' || n.kind === 'spawnProp' || n.kind === 'spawnHunter').map((n) => n.index));
   prepare(json, hidden);
+  const gltf = await decode(json, bin, renderer);
+  return split(gltf, json, keys, new Map(walked.map((n) => [n.index, n])), hidden, sun);
+}
 
+export interface GlbAssets {
+  assets: MapAsset[];
+  /** One copy of an asset, base at the origin and front +Z, with its size. Shares its geometry and materials. */
+  object(id: number): { object: THREE.Object3D; size: Vec3 } | null;
+  /** Everything that was loaded, for disposal. */
+  scene: THREE.Object3D;
+}
+
+/** Loads a map's file to look at its assets one by one. */
+export async function loadGlbAssets(url: string, renderer?: THREE.WebGLRenderer): Promise<GlbAssets> {
+  const { json, bin } = await download(url);
+  const assets = listAssets(json);
+  const walked = walkScene(json);
+  const hidden = new Set(walked.filter((n) => n.kind === 'col' || n.kind === 'spawnProp' || n.kind === 'spawnHunter').map((n) => n.index));
+  prepare(json, hidden);
+  const { scene, parser } = await decode(json, bin, renderer);
+  scene.updateMatrixWorld(true);
+  const byNode = new Map<number, THREE.Object3D>();
+  scene.traverse((o) => {
+    const index = (parser.associations.get(o) as { nodes?: number } | undefined)?.nodes;
+    // The pieces of a mesh with several materials carry its number too; the parent comes first.
+    if (index !== undefined && !byNode.has(index)) byNode.set(index, o);
+  });
+  return {
+    assets,
+    scene,
+    object(id) {
+      const source = byNode.get(id);
+      if (!source) return null;
+      const copy = source.clone();
+      const lights: THREE.Object3D[] = [];
+      copy.traverse((o) => { if ((o as THREE.Light).isLight) lights.push(o); });
+      for (const l of lights) l.removeFromParent();
+      const object = asProp(copy);
+      const box = new THREE.Box3().setFromObject(object, true);
+      return box.isEmpty() ? null : { object, size: box.getSize(new THREE.Vector3()).toArray() as Vec3 };
+    },
+  };
+}
+
+async function download(url: string): Promise<{ json: Json; bin: Uint8Array }> {
+  const response = await fetch(url, { credentials: 'same-origin' });
+  if (!response.ok) throw new Error(`The map could not be downloaded (${response.status}).`);
+  const { json, bin } = readContainer(new Uint8Array(await response.arrayBuffer()));
+  json.scene ??= 0;
+  json.nodes ??= [];
+  for (const n of json.nodes) n.children ??= [];
+  json.scenes[json.scene].nodes ??= [];
+  return { json, bin };
+}
+
+async function decode(json: Json, bin: Uint8Array, renderer?: THREE.WebGLRenderer): Promise<GLTF> {
   const manager = new THREE.LoadingManager();
   const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
   const draco = new DRACOLoader(manager).setDecoderPath({ js: dracoJs, wasm: dracoWasm } as unknown as string);
@@ -53,14 +104,12 @@ export async function loadGlbVisual(url: string, renderer?: THREE.WebGLRenderer)
     }
     loader.setKTX2Loader(ktx2);
   }
-  let gltf: GLTF;
   try {
-    gltf = await loader.parseAsync(pack(json, bin), '');
+    return await loader.parseAsync(pack(json, bin), '');
   } finally {
     draco.dispose();
     ktx2?.dispose();
   }
-  return split(gltf, json, keys, new Map(walked.map((n) => [n.index, n])), hidden, sun);
 }
 
 /** Leaves out what the game never draws, and translates one old kind of material. */

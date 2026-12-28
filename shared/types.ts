@@ -79,6 +79,8 @@ export interface MapAsset {
   marked: boolean;
   /** Set for an empty that places one of the game's own props. */
   catalogue?: string;
+  /** What the object was in the original map, when only a stand-in could be placed. */
+  source?: string;
 }
 
 export interface PropPlacement {

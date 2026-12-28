@@ -8,7 +8,7 @@ import { Game } from './game/game.ts';
 import { createInput } from './game/input.ts';
 import { createMapLoader } from './game/maps.ts';
 import { loadSettings, sanitiseSettings, saveSettings } from './game/settings.ts';
-import { api } from './net/api.ts';
+import { api, mapFileUrl } from './net/api.ts';
 import { ServerClock } from './net/clock.ts';
 import { createConnection } from './net/connection.ts';
 import { createRenderer } from './render/index.ts';
@@ -115,6 +115,15 @@ const actions: UiActions = {
   async deleteMap(id) {
     await api.deleteMap(id);
     await refreshMaps();
+  },
+  async openAssets(id) {
+    const [sheet, choices] = await Promise.all([renderer.loadAssets(mapFileUrl(id)), api.propChoices(id)]);
+    return { sheet, choices };
+  },
+  async savePropChoices(id, choices) {
+    const out = await api.savePropChoices(id, choices);
+    await refreshMaps();
+    return out;
   },
   changeSettings(patch) {
     settings = sanitiseSettings({ ...settings, ...patch }, settings);
@@ -254,7 +263,10 @@ function setRoom(next: RoomState | null): void {
     ui.set({ room: next });
     // Imported maps can be large: fetch them while everyone is still in the lobby.
     const { mapId } = next.settings;
-    if (next.phase === 'lobby' && mapId !== had?.settings.mapId && !builtinMap(mapId)) loadMap(mapId).catch(() => {});
+    if (next.phase === 'lobby' && mapId !== had?.settings.mapId && !builtinMap(mapId)) {
+      // If the choices change before the round, the round's own ones are read again then.
+      api.propChoices(mapId).then((choices) => loadMap(mapId, choices)).catch(() => {});
+    }
     if (had?.code !== next.code) history.replaceState(null, '', `${location.pathname}?room=${encodeURIComponent(next.code)}`);
   }
   updateScreen();

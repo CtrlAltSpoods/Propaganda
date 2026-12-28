@@ -48,6 +48,7 @@ async function start(opts: {
   };
   const maps: MapStore = {
     list: () => [], has: () => false, get: async () => null, glbPath: () => null, remove: async () => false,
+    propChoices: () => null, setPropChoices: async () => null,
     importGlb: async (_bytes, name, ownerId) => ({
       summary: { id: 'm1', name, tagline: '', description: '', imported: true, propCount: 0, ownerId }, warnings: [],
     }),
@@ -332,6 +333,40 @@ describe('maps', () => {
     socket.destroy();
     await expect.poll(files).toBe(0);
     expect((await s.upload(cookie)).status).toBe(200);
+  });
+
+  it('lets only the uploader change a map\'s props', async () => {
+    const calls: unknown[] = [];
+    let owner = '';
+    const s = await start({ maps: {
+      has: (id) => id === 'm1',
+      propChoices: () => ({ on: [3], off: [] }),
+      setPropChoices: async (id, choices, ownerId) => {
+        if (ownerId !== owner) return null;
+        if (choices.on.includes(666)) throw new MapImportError('Nothing solid is left.');
+        calls.push([id, choices]);
+        return { summary: { id, name: 'Depot', tagline: '', description: '', imported: true, propCount: 1, ownerId }, warnings: ['few'] };
+      },
+    } });
+    const ada = await s.guest('Ada'), eve = await s.guest('Eve');
+    owner = ada.identity.id;
+    const put = (body: unknown, cookie = ada.cookie, id = 'm1', headers = {}) =>
+      s.get(`/api/maps/${id}/props`, { method: 'PUT', body: typeof body === 'string' ? body : JSON.stringify(body), headers: { cookie, ...headers } });
+    const good = { on: [2, 1], off: [7] };
+
+    expect(await (await s.get('/api/maps/m1/props')).json()).toEqual({ on: [3], off: [] });
+    expect((await s.get('/api/maps/nope/props')).status).toBe(404);
+    expect((await put(good, '')).status).toBe(401);
+    expect((await put(good, eve.cookie)).status).toBe(403);
+    expect((await put(good, ada.cookie, 'nope')).status).toBe(404);
+    expect((await put(good, ada.cookie, 'm1', { origin: 'https://evil.test' })).status).toBe(403);
+    for (const bad of ['{', '[]', { on: [1, 1], off: [] }, { on: [1.5], off: [] }, { on: [1], off: [1] }]) expect((await put(bad)).status).toBe(400);
+    expect((await put({ on: Array.from({ length: 20_000 }, (_, i) => i), off: [] })).status).toBe(413);
+    expect(calls).toEqual([]);
+    const refused = await put({ on: [666], off: [] });
+    expect([refused.status, await refused.json()]).toEqual([422, { error: 'Nothing solid is left.' }]);
+    expect(await (await put(good)).json()).toMatchObject({ summary: { id: 'm1', propCount: 1 }, warnings: ['few'] });
+    expect(calls).toEqual([['m1', { on: [1, 2], off: [7] }]]);
   });
 
   it('serves and deletes imported maps', async () => {

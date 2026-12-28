@@ -45,6 +45,8 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
 | `GET /api/maps` | `MapSummary[]` |
 | `POST /api/maps?name=...` | Raw GLB body, returns `{ summary, warnings }` |
 | `GET /api/maps/:id/file.glb` | Imported map file (`MapDef.glbUrl`) |
+| `GET /api/maps/:id/props` | The uploader's `PropChoices` for an imported map |
+| `PUT /api/maps/:id/props` `PropChoices` | Uploader only, returns `{ summary, warnings }` |
 | `DELETE /api/maps/:id` | Uploader only |
 
 Errors are `{ error: string }` with a message fit for players. A share link is `/?room=CODE`.
