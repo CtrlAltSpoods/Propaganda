@@ -377,7 +377,7 @@ export function createAudio(): MapAudioEngine {
       if (!audible()) return;
       const s = SFX[name];
       start(sfxBuffer(name, Math.floor(Math.random() * s.takes)), pos, s, INTERFACE_SOUNDS.has(name) ? graph!.sfx : graph!.world, MINOR.has(name));
-      if (DUCKING.has(name)) duck(name === 'cheater' ? 3.8 : 1.8);
+      if (DUCKING.has(name)) duck(name === 'cheater' ? 5.8 : 1.8);
     },
 
     taunt(id, pos) {

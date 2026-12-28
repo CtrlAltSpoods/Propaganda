@@ -70,8 +70,8 @@ function fanfare(c: Clip, beat: number, notes: readonly (readonly [number, numbe
 }
 
 /** A crowd that disapproves: many voices on one long "boo", each a little late and a little flat. */
-function boo(rng: () => number, seconds: number, voices: number): Clip {
-  const crowd = new Clip(seconds, rng);
+function boo(rng: () => number, seconds: number, voices: number, rate: number): Clip {
+  const crowd = new Clip(seconds, rng, rate);
   for (let i = 0; i < voices; i++) {
     const f0 = 88 * Math.pow(2.6, (i + rng() * 0.8) / voices);
     const at = rng() * 0.32;
@@ -84,9 +84,9 @@ function boo(rng: () => number, seconds: number, voices: number): Clip {
   }
   crowd.noise({ dur: seconds, a: 0.3, r: 0.9, gain: 1.1 });
   // The mouth: from the closed lips of the b to a long oo.
-  const out = new Clip(seconds, rng);
+  const out = new Clip(seconds, rng, rate);
   for (const [f, q, gain] of [[330, 3, 1], [820, 4, 0.75], [2300, 3, 0.16]] as const) {
-    const part = new Clip(seconds, rng);
+    const part = new Clip(seconds, rng, rate);
     part.data.set(crowd.data);
     part.filter({ kind: 'band', q, f: (t) => f * (0.6 + 0.4 * Math.min(1, t / 0.3)) });
     for (let i = 0; i < out.data.length; i++) out.data[i]! += part.data[i]! * gain;
@@ -161,17 +161,25 @@ export const SFX: Record<Sfx, Sound> = {
   }),
 
   cheater: sound({
-    // The whole room boos while a police car wails outside.
+    // The whole room boos while a police car wails outside. The knocks are the
+    // hammer, the boot and the door in client/ui/alarm.css, at the same moments.
     level: 0.26,
     make: (rng) => {
-      const c = boo(rng, 4.4, 11);
-      const siren = new Clip(4.4, rng).tone({
-        dur: 4.4, wave: 'square', a: 0.25, r: 1, f: (t) => 620 * Math.pow(2.1, 0.5 - 0.5 * Math.cos((Math.PI * 2 * t) / 1.45)),
+      // Worked out at half the rate, which loses nothing down here and spares slow phones a stutter.
+      const c = new Clip(6.6, rng), half = c.rate / 2;
+      const crowd = boo(rng, 5.4, 11, half);
+      const siren = new Clip(5.4, rng, half).tone({
+        dur: 5.4, wave: 'square', a: 0.25, r: 1, f: (t) => 620 * Math.pow(2.1, 0.5 - 0.5 * Math.cos((Math.PI * 2 * t) / 1.45)),
         filter: { kind: 'low', f: 1700 },
       });
-      const quiet = (0.4 * loudness(c.data, c.rate)) / loudness(siren.data, siren.rate);
-      for (let i = 0; i < c.data.length; i++) c.data[i]! += siren.data[i]! * quiet;
-      return c;
+      const quiet = (0.4 * loudness(crowd.data, half)) / loudness(siren.data, half);
+      const at = (i: number) => (i < crowd.data.length ? crowd.data[i]! + siren.data[i]! * quiet : 0);
+      for (let i = 0; i < c.data.length; i++) c.data[i] = i % 2 ? (at(i >> 1) + at((i >> 1) + 1)) / 2 : at(i >> 1);
+      const knock = 2.2 * loudness(crowd.data, half);
+      thud(c, 2.9, 85, 0.07, knock);
+      for (let i = 0; i < 9; i++) bell(c, 2.92 + rng() * 0.45, 1500 + rng() * 2200, 0.03, knock * 0.22);
+      thud(c, 5.3, 62, 0.08, knock);
+      return wood(thud(c, 6, 95, 0.05, knock), 6, 240, knock * 0.6);
     },
   }),
 
