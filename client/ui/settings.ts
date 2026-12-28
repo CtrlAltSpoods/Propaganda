@@ -10,7 +10,7 @@ export function settingsDialog(ctx: Ctx) {
   const sync: (() => void)[] = [];
   const send = <K extends keyof ClientSettings>(key: K, value: ClientSettings[K]) => ctx.actions.changeSettings({ [key]: value });
 
-  const slider = (label: string, key: 'sensitivity' | 'fov' | 'master' | 'sfx' | 'music', min: number, max: number, step: number, show: (v: number) => string) => {
+  const slider = (label: string, key: 'sensitivity' | 'fov' | 'master' | 'sfx' | 'music' | 'voice', min: number, max: number, step: number, show: (v: number) => string) => {
     const out = h('output');
     const input = h('input', { type: 'range', min, max, step, oninput: () => { text(out, show(+input.value)); send(key, +input.value); } });
     sync.push(() => {
@@ -30,6 +30,10 @@ export function settingsDialog(ctx: Ctx) {
     h('option', { value: 'low' }, 'Low'), h('option', { value: 'medium' }, 'Medium'), h('option', { value: 'high' }, 'High'));
   sync.push(() => { quality.value = ctx.state.settings.quality; });
 
+  const voiceMode = h('select', { onchange: () => send('voiceMode', voiceMode.value as ClientSettings['voiceMode']) },
+    h('option', { value: 'push' }, 'While I hold V'), h('option', { value: 'open' }, 'Whenever I speak'));
+  sync.push(() => { voiceMode.value = ctx.state.settings.voiceMode; });
+
   const el = h('dialog', { class: 'sheet settings', 'aria-labelledby': 'settings-title' },
     h('h2', { id: 'settings-title' }, 'Settings'),
     h('section', {}, h('h3', {}, h('span', { class: 'for-keys' }, 'Mouse and view'), h('span', { class: 'for-touch' }, 'Looking around')),
@@ -44,6 +48,10 @@ export function settingsDialog(ctx: Ctx) {
       slider('Overall', 'master', 0, 1, 0.01, percent),
       slider('Effects', 'sfx', 0, 1, 0.01, percent),
       slider('Music', 'music', 0, 1, 0.01, percent)),
+    h('section', {}, h('h3', {}, 'Voice chat'),
+      slider('Other players', 'voice', 0, 1, 0.01, percent),
+      h('label', { class: 'field-row for-keys' }, h('span', {}, 'Send my voice'), voiceMode),
+      h('p', { class: 'hint' }, 'You hear players who are near you in the map, louder the closer they are. A prop that talks can be found by its voice.')),
     h('div', { class: 'actions' }, button('Done', () => el.close(), 'primary')));
   // The game listens for keys too; what happens in here is not for it.
   el.addEventListener('keydown', (e) => e.stopPropagation());

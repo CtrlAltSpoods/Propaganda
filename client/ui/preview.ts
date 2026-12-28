@@ -87,6 +87,7 @@ const actions: UiActions = {
   quickPlay: log('quickPlay'), createRoom: (s) => { log('createRoom')(s); ui.set({ screen: 'lobby' }); }, joinRoom: log('joinRoom'), leaveRoom: () => ui.set({ screen: 'home' }),
   updateRoom: (s) => { log('updateRoom')(s); const now = { ...current.room!, settings: { ...current.room!.settings, ...s } }; current.room = now; ui.set({ room: now }); },
   prefer: (role) => { log('prefer')(role); const now = { ...current.room!, players: current.room!.players.map((p) => (p.id === 'g_me' ? { ...p, prefers: role } : p)) }; current.room = now; ui.set({ room: now }); },
+  toggleMic: log('toggleMic'),
   setReady: log('setReady'), startMatch: () => ui.set({ screen: 'loading' }), kick: log('kick'), chat: (t) => { log('chat')(t); ui.chat('g_me', 'Robin', t); },
   importMap: async (file, name, progress) => {
     log('importMap')(file.name, name);
@@ -128,7 +129,8 @@ const current: Partial<UiState> = {
     { code: 'K7PQ', hostName: 'Sideboard Sid', mapName: 'The Print Works', players: 5, maxPlayers: 12, phase: 'lobby' },
     { code: 'M2XA', hostName: 'Ottoman', mapName: 'Abandoned hospital (photoscanned)', players: 12, maxPlayers: 12, phase: 'hunting' },
   ],
-  settings: { sensitivity: 1, invertY: false, fov: 75, quality: 'medium', master: 0.8, sfx: 0.8, music: 0.5, showFps: true },
+  settings: { sensitivity: 1, invertY: false, fov: 75, quality: 'medium', master: 0.8, sfx: 0.8, music: 0.5, showFps: true, voice: 1, voiceMode: 'push', voiceMic: false },
+  voice: { support: 'yes', mic: 'on', talking: false, hold: true, speakers: ['Sideboard Sid'], heard: 1, sent: 0, played: 0, peak: 0 },
   ...scenes[scene],
 };
 ui.set(current);
