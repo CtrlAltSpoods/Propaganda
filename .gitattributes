@@ -2,3 +2,4 @@
 *.glb binary
 *.png binary
 *.sh text eol=lf
+*.bsp binary
