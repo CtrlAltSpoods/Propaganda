@@ -61,3 +61,24 @@ It ships as one Docker container for Unraid ([UNRAID.md](UNRAID.md)). The server
 
 On `SIGTERM` the server closes rooms and exits within five seconds. Runtime code may
 import only `dependencies`, not `devDependencies`.
+
+## Map styles
+
+Built-in maps use the retro `poster` look. Imported maps can be anything from
+low-poly to photorealistic, so they default to `look.style = 'natural'`:
+
+- **Import** keeps the file's materials, textures, vertex colours and lights. A
+  `look` object in the GLB scene's `extras` may override any `MapLook` field,
+  including `style`; every value is validated. Draco, Meshopt, WebP and KTX2
+  content should load. All decoders are bundled, never fetched from a CDN.
+  Collision prefers `COL_` meshes when a map has them, so detailed scenery need
+  not be collided with. Limits are in `GLB_LIMITS`; going over one gives a clear message.
+- **Renderer** draws `natural` maps with physically based materials, image-based
+  ambient light and tone mapping, and no poster effects on the scene. Built-in
+  props and players take the same lighting, so disguises do not stand out by
+  shading. Outlines and the interface stay the game's own. Quality settings scale
+  texture size, shadows and draw distance, because these maps can be heavy.
+- **Server** handles uploads of up to `MAX_GLB_BYTES` without holding several in
+  memory at once: one import at a time, with others queued.
+- **Fairness**: custom `PROP_` objects from the map make the best disguises in a
+  realistic map. A map with none uses catalogue props, and says so in a warning.

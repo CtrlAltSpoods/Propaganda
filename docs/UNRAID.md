@@ -23,7 +23,7 @@ Put it behind your reverse proxy (such as Nginx Proxy Manager or SWAG) with
 HTTPS, and:
 
 - turn on **WebSocket support** for the proxy host, or nobody can join a room;
-- allow request bodies of at least 50 MB, or larger map imports fail;
+- allow request bodies of at least 200 MB, or larger map imports fail (some proxy services set a lower limit of their own);
 - set **Public address** to the HTTPS address, and **Behind a reverse proxy** to `1`.
 
 Discord sign-in also needs an application; see `DISCORD.md` when it lands.

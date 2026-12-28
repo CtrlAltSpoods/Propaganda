@@ -97,7 +97,19 @@ export interface Lamp {
   range: number;
 }
 
+/**
+ * poster:  the game's own retro print look (flat colours, ink, paper).
+ * natural: draw the map's own materials faithfully, whether realistic or
+ *          stylised: textures, normal/roughness maps, transparency, no
+ *          poster effects on the scene.
+ */
+export type MapStyle = 'poster' | 'natural';
+
 export interface MapLook {
+  /** Absent means 'poster'. Imported maps are 'natural' unless they say otherwise. */
+  style?: MapStyle;
+  /** Tone-mapping exposure for natural maps; default 1. */
+  exposure?: number;
   skyTop: string;
   skyHorizon: string;
   fog: string;

@@ -46,7 +46,20 @@ export const SCORE_TAUNT = 10;
 
 export const MAX_NAME = 20;
 export const MAX_CHAT = 200;
-export const MAX_GLB_BYTES = 50 * 1024 * 1024;
+export const MAX_GLB_BYTES = 200 * 1024 * 1024;
+/** Limits for imported maps, sized for detailed, realistic scenes. */
+export const GLB_LIMITS = {
+  nodes: 20_000,
+  /** Drawn triangles, counting every instance. */
+  triangles: 5_000_000,
+  /** Triangles players collide with. COL_ meshes keep a detailed map under this. */
+  collisionTriangles: 1_500_000,
+  textures: 512,
+  /** Longest side, in pixels. */
+  textureSize: 8192,
+  /** Longest side of the playable bounds, in metres. */
+  extent: 1000,
+} as const;
 
 export const DEFAULT_SETTINGS: RoomSettings = {
   mapId: 'print_works',
