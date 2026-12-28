@@ -354,7 +354,24 @@ class Plan {
         }
         for (const [p, q] of open) {
           const corner = (end: number, first: boolean): number => {
-            if (Math.abs(end - (first ? r0 : r1)) > EPS) return end;
+            if (Math.abs(end - (first ? r0 : r1)) > EPS) {
+              // An inside corner: the neighbour's own wall stands here, so stop short of its room.
+              // Ending level with the room's face would show as a strip of stone in its corner.
+              const back: Side = ns ? (first ? 'e' : 'w') : (first ? 's' : 'n');
+              let skin = false;
+              for (const o of this.cells) {
+                if (o === c || o.min[1] >= c.max[1] - EPS || o.max[1] <= c.min[1] + EPS) continue;
+                const [o0, o1] = this.range(o, side);
+                if (Math.abs((first ? o1 : o0) - end) > EPS) continue;
+                const gap = side === 'n' ? c.min[2] - o.max[2] : side === 's' ? o.min[2] - c.max[2] : side === 'w' ? c.min[0] - o.max[0] : o.min[0] - c.max[0];
+                if (Math.abs(gap - T) > 1e-4) continue;
+                const [b0, b1] = this.range(o, back);
+                const near = side === 'n' || side === 'w' ? b1 : b0;
+                skin ||= this.outside(o, back).some(([u, v]) => Math.abs((side === 'n' || side === 'w' ? v : u) - near) < EPS);
+              }
+              const inset = HALF + (skin ? SKIN : 0);
+              return first ? end + inset : end - inset;
+            }
             // At a corner of the building the north and south layers reach round it.
             const turn: Side = ns ? (first ? 'w' : 'e') : (first ? 'n' : 's');
             const [t0, t1] = this.range(c, turn);
