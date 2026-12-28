@@ -65,7 +65,7 @@ async function download(): Promise<void> {
 
 /** The script that bakes each pack. */
 const BAKES: Record<string, string> = { people: 'bake-people.ts', hotel: 'hotel.ts', room: 'bake-room.ts' };
-/** Where bake scripts wrote before packs/ existed. Files left there would be built into the client. */
+/** Where bake scripts wrote before packs/ existed. Files left there would be used instead of fresh ones, and built into the client. */
 const OLD = join(ROOT, 'client', 'public', 'packs');
 
 /** Bakes packs into packs/ and writes packs/index.json. */
@@ -73,6 +73,7 @@ async function bake(names: string[]): Promise<void> {
   const script = (name: string) => join(ROOT, 'tools', 'realistic', BAKES[name] ?? '');
   const unknown = names.find((n) => n !== 'index' && !Object.hasOwn(BAKES, n));
   if (unknown) throw new Error(`There is no pack called ${unknown}. Choose from ${Object.keys(BAKES).join(', ')} and index.`);
+  if (existsSync(OLD) && readdirSync(OLD).length) throw new Error('client/public/packs holds files from an older bake, which would hide the new ones. Move or delete that folder first.');
   mkdirSync(PACKS, { recursive: true });
   for (const name of names.length ? names.filter((n) => n !== 'index') : ['people', 'hotel']) {
     if (!existsSync(script(name))) {
@@ -81,11 +82,6 @@ async function bake(names: string[]): Promise<void> {
     }
     console.log(`Baking ${name}`);
     execFileSync(process.execPath, ['--import', 'tsx', script(name)], { cwd: ROOT, stdio: 'inherit' });
-  }
-  for (const folder of existsSync(OLD) ? readdirSync(OLD) : []) {
-    rmSync(join(PACKS, folder), { recursive: true, force: true });
-    renameSync(join(OLD, folder), join(PACKS, folder));
-    console.log(`Moved client/public/packs/${folder} to packs/`);
   }
   const { writeIndex } = await import('./realistic/pack-index.ts');
   const index = await writeIndex(PACKS);

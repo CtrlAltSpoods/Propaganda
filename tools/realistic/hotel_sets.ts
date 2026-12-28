@@ -45,12 +45,12 @@ export interface Placement {
 }
 
 /** A carpet on the floor: seen, but too thin to matter to anyone's feet. */
-export interface Rug { room: string; min: V3; max: V3 }
+export interface Rug { room: string; min: V3; max: V3; colour?: 'blue' | 'green' }
 
 export interface HotelLight { room: string; kind: RoomKind; pos: V3; grand: boolean }
 
-/** The rules in docs/PARTS.md allow 160. */
-const MOST_PROPS = 158;
+/** As many as the rules in docs/PARTS.md allow. */
+const MOST_PROPS = 160;
 const PI = Math.PI;
 const FACING: Record<WallSide, number> = { n: 0, s: PI, w: PI / 2, e: -PI / 2 };
 const WALLS: WallSide[] = ['n', 's', 'e', 'w'];
@@ -304,11 +304,13 @@ class Room {
     return [...(this.def.counters ?? [])].sort((a, b) => long(b) - long(a))[0];
   }
 
-  /** Puts something on a counter, `t` of the way along it, facing the room. */
-  onCounter(counter: Box, item: ItemKey, t: number, wish: Wish = {}): Placement | null {
+  /** Puts something on a counter, `t` of the way along it, facing the room. `back` moves it away from the front edge, or towards it. */
+  onCounter(counter: Box, item: ItemKey, t: number, wish: Wish = {}, back = 0): Placement | null {
     const f = footOfBox(counter), long = f.hx >= f.hz, [w, , d] = HOTEL_ITEMS[item].size;
     const half = (long ? f.hx : f.hz) - Math.max(w, d) / 2 - 0.05, off = (t * 2 - 1) * half;
-    const pos: V3 = [f.x + (long ? off : 0), f.y1, f.z + (long ? 0 : off)];
+    const spare = Math.max(0, (long ? f.hz : f.hx) - d / 2 - 0.04), to = long ? Math.sign(this.middle.z - f.z) || 1 : Math.sign(this.middle.x - f.x) || 1;
+    const deep = -to * Math.max(-spare, Math.min(spare, back));
+    const pos: V3 = [f.x + (long ? off : deep), f.y1, f.z + (long ? deep : off)];
     // The till faces whoever works behind the counter.
     const m = this.middle, yaw = (long ? (m.z >= f.z ? 0 : PI) : (m.x >= f.x ? PI / 2 : -PI / 2)) + (item === 'register' ? PI : 0);
     const foot = footOf(item, pos, yaw);
@@ -326,19 +328,19 @@ class Room {
       const pos: V3 = long ? [f.x + t, this.def.min[1], f.z + side * out] : [f.x + side * out, this.def.min[1], f.z + t];
       const yaw = (long ? (side > 0 ? PI : 0) : (side > 0 ? -PI / 2 : PI / 2)) + (this.random() - 0.5) * 0.5;
       const foot = footOf(item, pos, yaw);
-      if (this.fits(foot) && this.open([foot])) this.add(item, pos, yaw, { ...wish, rank: i < 4 ? 1 : 3, optional: i % 3 === 2 });
+      if (this.fits(foot) && this.open([foot])) this.add(item, pos, yaw, { ...wish, rank: i < 2 ? 1 : i < 4 ? 2 : 3, optional: i % 3 === 2 });
     }
   }
 
   /** Lays a carpet of this size around a spot, cut short at the walls. `yaw` swaps the sides at a quarter turn. */
-  rug(at: { x: number; z: number } | undefined, w: number, d: number, yaw = 0): void {
+  rug(at: { x: number; z: number } | undefined, w: number, d: number, yaw = 0, colour?: Rug['colour']): void {
     if (!at) return;
     const { min, max } = this.def, turned = Math.abs(Math.sin(yaw)) > 0.5, hx = (turned ? d : w) / 2, hz = (turned ? w : d) / 2;
     const lo: V3 = [Math.max(at.x - hx, min[0] + 0.25), min[1], Math.max(at.z - hz, min[2] + 0.25)];
     const hi: V3 = [Math.min(at.x + hx, max[0] - 0.25), min[1] + 0.012, Math.min(at.z + hz, max[2] - 0.25)];
     const foot = { ...footOfBox({ min: lo, max: hi }), y1: min[1] + 0.05 };
     if (hi[0] - lo[0] < 0.8 || hi[2] - lo[2] < 0.8 || this.solid.some((s) => overlap(foot, s))) return;
-    this.rugs.push({ room: this.def.id, min: lo, max: hi });
+    this.rugs.push({ room: this.def.id, min: lo, max: hi, ...(colour && { colour }) });
   }
 
   /** Hangs something flat on a wall, its middle `y` above the floor. */
@@ -361,7 +363,8 @@ class Room {
     const y = Math.max(opts.y ?? 1.65, over) - h / 2;
     if (y + h > this.height - 0.15) return;
     for (const s of spots) {
-      if (opts.above && s.score > 0.6) return;
+      // Measured from its middle, so half its depth is on the way to the wall.
+      if (opts.above && s.score > HOTEL_ITEMS[opts.above.item].size[2] / 2 + 0.35) return;
       const pos: V3 = [s.x, min[1] + y, s.z];
       // Seen from the room, so nothing may stand right in front of it either.
       const foot = { ...footOf(item, pos, s.yaw) }, deep = { ...foot, hz: 0.5 };
@@ -427,6 +430,14 @@ function luggage(r: Room): Part[] {
   ];
 }
 
+/** What lies about on the kitchen's worktops, longest worktop first: thing, how far along, how far back. */
+const WORKTOPS: [ItemKey, number, number][][] = [
+  [['milkChurn', 0.03, 0.1], ['milkChurn', 0.07, 0], ['copperPot', 0.2, 0.05], ['jug', 0.31, 0], ['teapot', 0.42, -0.05], ['kettle', 0.53, 0.05],
+    ['books', 0.64, 0.12], ['wine', 0.73, 0.1], ['basket', 0.83, 0], ['copperPot', 0.95, 0.05]],
+  [['basket', 0.1, 0], ['cake', 0.5, 0.05], ['copperPot', 0.85, 0]],
+  [['succulent', 0.2, 0.1], ['milkCrate', 0.45, 0], ['milkChurn', 0.72, 0.05], ['jug', 0.95, 0]],
+];
+
 const SETS: Record<RoomKind, (r: Room) => void> = {
   lobby(r) {
     for (const c of r.counter ? [r.counter] : []) {
@@ -489,11 +500,11 @@ const SETS: Record<RoomKind, (r: Room) => void> = {
   },
 
   dining(r) {
-    const tables = Math.max(1, Math.min(4, Math.floor(r.area / 14)));
+    const tables = Math.max(1, Math.min(3, Math.floor(r.area / 14)));
     const cols = Math.max(1, Math.round(Math.sqrt((tables * r.width) / r.depth))), rows = Math.ceil(tables / cols);
     for (let i = 0; i < tables; i++) {
       const near = { x: r.def.min[0] + (((i % cols) + 0.5) * r.width) / cols, z: r.def.min[2] + ((Math.floor(i / cols) + 0.5) * r.depth) / rows };
-      const t = r.group(tableFor(i % 3 === 1 ? 3 : 4, i % 4 === 3 ? 'carvedChair' : 'diningChair'), { near, gap: 0.2, yaws: [i % 2 ? PI / 4 : 0, 0] })?.[0];
+      const t = r.group(tableFor(i % 3 === 1 ? 3 : 4, i % 3 === 2 ? 'carvedChair' : 'diningChair'), { near, gap: 0.2, yaws: [i % 2 ? PI / 4 : 0, 0] })?.[0];
       if (i % 3 === 0) r.on(t, 'candelabra');
       else if (i % 3 === 1) {
         r.on(t, 'wine', 0.05, 0.1);
@@ -552,15 +563,18 @@ const SETS: Record<RoomKind, (r: Room) => void> = {
     const stove = r.wall('stove', { at: 'middle', rank: 1 });
     r.on(stove, 'copperPot', 0, 0.05, 0.3);
     r.on(stove ? r.wall('stove', { at: { x: stove.pos[0], z: stove.pos[2] } }) : null, 'kettle', 0, 0.05, 0.4);
-    const table = r.group([['kitchenTable', 0, 0, 0, { rank: 1 }], ['kitchenStool', 0.3, 0.72, 0, { rank: 1 }], ['kitchenStool', -0.3, -0.72, 0, { rank: 2, optional: true }]], { gap: 0.3 })?.[0];
+    const table = r.def.counters?.length ? null : r.group([['kitchenTable', 0, 0, 0, { rank: 1 }], ['kitchenStool', 0.3, 0.72, 0, { rank: 1 }], ['kitchenStool', -0.3, -0.72, 0, { rank: 2, optional: true }]], { gap: 0.3 })?.[0];
     r.on(table, 'basket', 0.25, 0, 0.2);
     r.on(table, 'jug', -0.3, 0.1, 0.5);
     r.on(table, 'cake', -0.05, -0.18, 0, { rank: 3 });
-    for (const [i, c] of (r.def.counters ?? []).entries()) {
-      r.onCounter(c, i % 2 ? 'jug' : 'copperPot', 0.2);
-      r.onCounter(c, i % 2 ? 'teapot' : 'milkChurn', 0.5);
-      r.onCounter(c, i % 2 ? 'basket' : 'kettle', 0.8, { rank: 3 });
+    const tops = [...(r.def.counters ?? [])].sort((a, b) => b.max[0] - b.min[0] - a.max[0] + a.min[0]);
+    for (const [i, c] of tops.entries()) {
+      const set = WORKTOPS[i % WORKTOPS.length]!;
+      for (const [k, [item, t, back]] of set.entries()) r.onCounter(c, item, t, k % 4 === 3 ? { rank: 2, optional: true } : { rank: 1 }, back);
     }
+    // Stools drawn up to the block in the middle, which stands clear of the walls.
+    const block = tops.find((c) => c.min[0] > r.def.min[0] + 1 && c.min[2] > r.def.min[2] + 1);
+    if (block) r.alongCounter(block, 'barStool', 0.95, 3);
     const side = r.wall('kitchenCabinet', { at: 'middle', rank: 1 });
     r.on(side, 'copperPot', 0.3, 0);
     r.on(side, 'milkChurn', -0.3, 0);
@@ -623,7 +637,8 @@ const SETS: Record<RoomKind, (r: Room) => void> = {
     r.chandeliers('chandelier', 8);
   },
   bedroom(r) {
-    const bed = r.wall('bed', { at: 'middle', rank: 1, gap: 0.1 });
+    const kind = r.pick<ItemKey>('redBed', 'bed', 'blueBed', 'greenBed');
+    const bed = r.wall(kind, { at: 'middle', rank: 1, gap: 0.1 });
     if (bed) {
       const c = Math.cos(bed.yaw), n = Math.sin(bed.yaw), wall = WALLS.filter((w) => FACING[w] === bed.yaw);
       for (const side of [-1, 1]) {
@@ -631,8 +646,8 @@ const SETS: Record<RoomKind, (r: Room) => void> = {
         const stand = r.wall('nightstand', { walls: wall, at: { x: bed.pos[0] + off * c, z: bed.pos[2] - off * n }, rank: side < 0 ? 1 : 3 });
         r.on(stand, side < 0 ? 'bedsideLamp' : r.pick<ItemKey>('mantelClock', 'succulent', 'books', 'bedsideLamp'), 0, 0, 0, { rank: side < 0 ? 2 : 3 });
       }
-      r.hang(r.pick<ItemKey>('landscape', 'cityPicture'), { above: bed });
-      r.rug({ x: bed.pos[0] + n * 0.5, z: bed.pos[2] + c * 0.5 }, 2.9, 2.3, bed.yaw);
+      r.hang(r.pick<ItemKey>('landscape', 'streetPicture', 'ridersPicture', 'cityPicture', 'millPicture'), { above: bed });
+      r.rug({ x: bed.pos[0] + n * 0.5, z: bed.pos[2] + c * 0.5 }, 2.9, 2.3, bed.yaw, kind === 'blueBed' ? 'blue' : kind === 'greenBed' ? 'green' : undefined);
     }
     if (r.nth % 2 === 0) r.wall('wardrobe', { at: 'corner', rank: 1 });
     else {
@@ -640,25 +655,24 @@ const SETS: Record<RoomKind, (r: Room) => void> = {
       r.on(chest, r.pick<ItemKey>('television', 'blueVase', 'mantelClock', 'bust', 'television'), 0.1, 0, 0, { rank: 2 });
       r.hang('mirror', { above: chest });
     }
-    r.wall(r.pick<ItemKey>('armchair', 'greenChair', 'rockingChair'), { at: 'corner', rank: 2 });
+    r.wall(r.pick<ItemKey>('armchair', 'greenChair', 'rockingChair'), { at: 'corner', rank: 2, optional: r.nth % 2 === 0 });
     r.wall(r.pick<ItemKey>('suitcase', 'ottoman', 'labelledSuitcase', 'screen', 'plant', 'trunk'), { at: 'corner', rank: 2, optional: r.nth % 3 === 0 });
     r.wall(r.pick<ItemKey>('ukulele', 'broadPlant', 'ottoman'), { at: 'any', rank: 3, optional: true });
-    r.hang('landscape');
+    r.hang(r.pick<ItemKey>('millPicture', 'cityPicture', 'streetPicture', 'landscape', 'ridersPicture'));
     r.chandeliers('chandelier', 9);
   },
 
   store(r) {
     if (/office/.test(r.def.id)) {
-      const desk = r.wall('console', { at: 'middle', rank: 1 });
+      // The manager's desk stands free, with a chair on each side of it.
+      const desk = r.group([['console', 0, 0, 0, { rank: 1 }], ['carvedChair', 0, -0.72, 0, { rank: 1 }], ['greenChair', 0.1, 0.9, PI - 0.2, { rank: 1 }]], { gap: 0.1 })?.[0];
       r.on(desk, 'books', 0.45, 0, 0, { rank: 1 });
-      r.on(desk, 'bedsideLamp', -0.5, 0);
-      r.wall('carvedChair', { at: 'any', rank: 1 });
+      r.on(desk, 'bedsideLamp', -0.5, 0, 0, { rank: 1 });
       const chest = r.wall('commode', { at: 'middle', rank: 1 });
-      r.on(chest, 'books', 0.3, 0);
+      r.on(chest, 'books', 0.3, 0, 0, { rank: 1 });
       r.on(chest, 'mantelClock', -0.2, 0);
-      r.wall('oakChest', { at: 'corner' });
-      r.wall('greenChair', { at: 'corner' });
-      r.wall('succulent', { at: 'corner', rank: 3, optional: true });
+      r.on(r.wall('oakChest', { at: 'corner', rank: 1 }), 'succulent');
+      r.wall('suitcase', { at: 'corner', rank: 3, optional: true });
       r.hang('landscape');
     } else if (/luggage/.test(r.def.id)) {
       for (const bag of ['suitcase', 'labelledSuitcase', 'suitcase', 'labelledSuitcase'] as const) r.wall(bag, { at: 'any', rank: 1 });
@@ -668,17 +682,23 @@ const SETS: Record<RoomKind, (r: Room) => void> = {
       r.wall('ukulele', { rank: 3, optional: true });
       r.wall('suitcase', { at: 'corner', optional: true });
     } else {
-      for (let i = 0; i < 3; i++) r.on(r.wall('crate', { at: 'corner' }), i % 2 ? 'milkCrate' : 'basket', 0, 0, i % 2 ? PI / 2 : 0);
-      r.wall('basket', { rank: 2 });
-      r.wall('ottoman', {});
+      // Low things only: the cupboard has shelves 46 cm above it, in three bays.
+      for (const c of r.counter ? [r.counter] : []) {
+        for (const [item, t] of [['basket', 0.09], ['books', 0.25], ['jug', 0.42], ['basket', 0.58], ['milkChurn', 0.75], ['kettle', 0.92]] as const) r.onCounter(c, item, t, item === 'jug' || item === 'kettle' ? { rank: 2, optional: true } : { rank: 1 }, -0.02);
+      }
+      for (let i = 0; i < 2; i++) r.on(r.wall('crate', { at: 'corner', rank: i ? 2 : 1 }), i % 2 ? 'milkCrate' : 'basket', 0, 0, i % 2 ? PI / 2 : 0);
+      r.wall('ottoman', { rank: 1 });
       r.wall('bucket', { rank: 1 });
       r.wall('floorSign', { rank: 2 });
-      r.wall('bin', { at: 'corner', rank: 3 });
+      r.wall('bin', { at: 'corner', rank: 2 });
     }
     r.chandeliers('chandelier', 9);
   },
 };
 export interface HotelPlan { placements: Placement[]; lights: HotelLight[]; rugs: Rug[] }
+
+/** A room with no more than this gives up nothing while a fuller one can. */
+const LEAST: Record<RoomKind, number> = { lobby: 12, lounge: 11, dining: 12, bar: 12, kitchen: 18, bedroom: 4, store: 7, corridor: 3, landing: 2 };
 
 export const isProp = (p: Placement) => !HOTEL_ITEMS[p.item].scenery;
 
@@ -698,8 +718,9 @@ export function planFurniture(rooms: HotelRoom[]): HotelPlan {
     const count = new Map<ItemKey, number>();
     for (const { p } of list) count.set(p.item, (count.get(p.item) ?? 0) + 1);
     const hosts = new Set(list.map(({ p }) => p.on));
-    const spareness = ({ r, p }: typeof list[number]) => count.get(p.item)! + (p.rank === 3 ? 6 : 0) - (p.optional ? 2 : 0)
-      - (count.get(p.item)! <= 2 ? 8 : 0) - (list.filter((q) => q.r === r).length <= 4 ? 8 : 0);
+    const spareness = ({ r, p }: typeof list[number]) => count.get(p.item)! + (p.rank === 3 ? 6 : 0) - (p.optional ? 5 : 0)
+      - (count.get(p.item)! <= 2 ? 8 : 0) - (list.filter((q) => q.r === r).length <= LEAST[r.def.kind] ? 100 : 0)
+      + (list.filter((q) => q.r === r).length - LEAST[r.def.kind]) * 0.5;
     const spare = list.filter(({ p }) => p.rank > 1 && !hosts.has(p)).sort((a, b) => spareness(b) - spareness(a))[0];
     if (!spare) break;
     spare.r.placed.splice(spare.r.placed.indexOf(spare.p), 1);
