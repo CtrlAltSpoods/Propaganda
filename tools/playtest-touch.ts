@@ -11,10 +11,15 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium, type CDPSession, type Page } from 'playwright-core';
 import { BUILTIN_MAPS } from '../shared/maps/index.ts';
+import { readPackIndex, variantOf } from '../shared/packs.ts';
 
 const base = process.env.URL ?? 'http://localhost:3000';
 const out = resolve(process.argv[2] ?? 'test-output');
 mkdirSync(out, { recursive: true });
+
+// Realistic maps are not in the code, so their names come from the server.
+const packs = await fetch(`${base}/packs/index.json`).then(async (r) => (r.ok ? readPackIndex(await r.json()) : null), () => null);
+const MAPS = [...BUILTIN_MAPS, ...(packs?.maps ?? [])];
 
 const began = Date.now();
 const issues: string[] = [];
@@ -39,6 +44,8 @@ interface Player {
   mapId: () => string;
   /** Everything this player sent to the server, newest last. */
   sent: any[];
+  /** Files of realistic maps this player downloaded. */
+  packs: string[];
 }
 
 async function player(name: string, size: { width: number; height: number }, likeIphone: boolean, path = '/'): Promise<Player> {
@@ -47,7 +54,8 @@ async function player(name: string, size: { width: number; height: number }, lik
   if (process.env.QUALITY) await context.addInitScript(`if (!localStorage.getItem('propergander.settings.v1')) localStorage.setItem('propergander.settings.v1', '${JSON.stringify({ quality: process.env.QUALITY })}')`);
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
-  const sent: any[] = [];
+  const sent: any[] = [], files: string[] = [];
+  page.on('request', (r) => { const f = /\/packs\/(.+\.glb)/.exec(r.url())?.[1]; if (f) files.push(f); });
   page.on('pageerror', (e) => issues.push(`${name}: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') issues.push(`${name} error: ${m.text()}`); });
   let mapId = '';
@@ -59,7 +67,7 @@ async function player(name: string, size: { width: number; height: number }, lik
   await page.getByLabel('Your name').fill(name);
   await page.screenshot({ path: `${out}/${name}-0-title.png` });
   await page.getByRole('button', { name: 'Play as guest' }).tap();
-  return { name, page, mapId: () => mapId, cdp: await context.newCDPSession(page), sent };
+  return { name, page, mapId: () => mapId, cdp: await context.newCDPSession(page), sent, packs: files };
 }
 
 // ---- fingers
@@ -107,7 +115,8 @@ async function play(p: Player) {
   await page.locator('.touch-pad').waitFor({ state: 'visible', timeout: 60_000 });
   await page.waitForTimeout(500);
   check(name, '"Click to play" is not shown', !(await visible(p, '.focus-button')));
-  if (process.env.MAP) check(name, 'the round is on the map chosen just before Start', BUILTIN_MAPS.find((m) => m.id === p.mapId())?.name === process.env.MAP);
+  if (process.env.MAP) check(name, 'the round is on the map chosen just before Start', MAPS.find((m) => m.id === p.mapId())?.name === process.env.MAP);
+  if (p.packs.length) check(name, `only the lighter files were downloaded (${p.packs.length})`, p.packs.every((f) => variantOf(packs!, f, true) === f));
   const side = await role(p);
   log(name, 'is a', side);
   await shot(p, '2-start');
@@ -147,6 +156,12 @@ async function play(p: Player) {
   from = p.sent.length;
   await page.waitForTimeout(300);
   check(name, 'letting go of the stick stops', inputs(p, from).every((c) => c.mx === 0 && c.mz === 0));
+
+  log(name, 'frames a second:', await page.evaluate(`new Promise((done) => {
+    let n = 0;
+    const t0 = performance.now();
+    requestAnimationFrame(function f(t) { n++; if (t - t0 < 2000) requestAnimationFrame(f); else done(Math.round(n / (t - t0) * 1000)); });
+  })`));
 
   // Jump and crouch.
   from = p.sent.length;
