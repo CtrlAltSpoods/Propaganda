@@ -5,6 +5,7 @@
  *   ?glb=<url>           a realistic map file (default: a built-in map, lit as a realistic one)
  *   ?show=lineup         every character side by side (default)
  *   ?show=crowd          sixteen people on the move, to measure speed
+ *   ?show=nobody         the empty map, to measure against
  *   ?do=stand|walk|run|jump|fall|land|hop   what the line-up is doing
  *   ?who=0,3,7           only these of the line-up (guests first, then guards)
  *   ?gap=<metres>        how far apart they stand (default 0.95)
@@ -116,8 +117,8 @@ const loop = (now: number) => {
     dt: frozen === null ? dt : 1 / 60,
     camera: fixed
       ? { pos: [fixed[0]!, fixed[1]!, fixed[2]!], yaw: fixed[3] ?? 0, pitch: fixed[4] ?? 0, fov: fixed[5] ?? 60 }
-      : { pos: [at[0], at[1] + 1.3, at[2] + (show === 'crowd' ? 9 : 5.2)], yaw: 0, pitch: show === 'crowd' ? -0.25 : -0.05, fov: 60 },
-    players: show === 'crowd' ? crowd(t) : lineup(t),
+      : { pos: [at[0], at[1] + 1.3, at[2] + (show === 'lineup' ? 5.2 : 7.5)], yaw: 0, pitch: show === 'lineup' ? -0.05 : -0.25, fov: 60 },
+    players: show === 'crowd' ? crowd(t) : show === 'nobody' ? [] : lineup(t),
     decoys: [],
     highlightProp: -1,
     viewModel: false,

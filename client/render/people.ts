@@ -265,15 +265,16 @@ export class People {
 
   /** Shadows, culling, and hair with soft edges. */
   private dress(scene: THREE.Object3D, lite: boolean): void {
+    scene.updateMatrixWorld(true);
     const fringes: [THREE.SkinnedMesh, THREE.SkinnedMesh][] = [];
     scene.traverse((o) => {
       const mesh = o as THREE.SkinnedMesh;
       if (!mesh.isSkinnedMesh) return;
       mesh.castShadow = mesh.receiveShadow = true;
       // The bind pose has the arms out, so its sphere holds every pose once it is a little bigger.
-      mesh.geometry.computeBoundingSphere();
-      mesh.boundingSphere = mesh.geometry.boundingSphere!.clone();
-      mesh.boundingSphere.radius *= 1.3;
+      // Measured through the skeleton: the packed vertices alone are not in the mesh's own space.
+      mesh.computeBoundingSphere();
+      mesh.boundingSphere!.radius *= 1.3;
       const material = mesh.material as THREE.MeshStandardMaterial;
       if (material.alphaTest <= 0) return;
       // Hair, lashes and brows: cards with holes in.
@@ -391,11 +392,7 @@ class RealPerson implements Figure {
     body.traverse((o) => {
       const mesh = o as THREE.SkinnedMesh;
       if (!mesh.isSkinnedMesh) return;
-      if (!mesh.boundingSphere) {
-        mesh.boundingSphere = mesh.geometry.boundingSphere!.clone();
-        mesh.boundingSphere.radius *= 1.3;
-      }
-      mesh.frustumCulled = true;
+      mesh.frustumCulled = mesh.boundingSphere !== null;
       if (!first) return;
       first = false;
       // Being drawn is the only news of the camera this class gets: people out of view are not posed.
