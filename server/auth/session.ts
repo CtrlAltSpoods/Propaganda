@@ -10,6 +10,7 @@ import { readCookie, setCookie } from '../http/http.ts';
 const SESSION_SECONDS = 180 * 24 * 3600;
 const RENEW_AFTER_MS = 24 * 3600 * 1000;
 const MAX_ENDED = 10_000;
+const DEVICE = /^[\w-]{22}$/;
 
 /** Signs small values. `purpose` stops a token made for one use from working in another. */
 export function createSigner(secret: string) {
@@ -42,6 +43,7 @@ export interface Session {
 export function createSessions(signer: Signer, secure: boolean) {
   // Browsers only accept __Host- cookies that are Secure and tied to this exact host.
   const cookie = secure ? '__Host-propergander' : 'propergander';
+  const deviceCookie = `${cookie}-device`;
   const ended = new Set<string>();
 
   const write = (res: ServerResponse, session: Session) =>
@@ -51,6 +53,18 @@ export function createSessions(signer: Signer, secure: boolean) {
     read(req: IncomingMessage): Session | null {
       const session = signer.verify<Session>('session', readCookie(req, cookie));
       return session && !ended.has(session.sid) ? session : null;
+    },
+    /**
+     * A random mark on the browser. It outlives signing out, so that a player
+     * banned from a room cannot walk back in under a new guest name.
+     */
+    device(req: IncomingMessage): string | null {
+      const value = readCookie(req, deviceCookie);
+      return value && DEVICE.test(value) ? value : null;
+    },
+    markDevice(req: IncomingMessage, res: ServerResponse): void {
+      if (this.device(req)) return;
+      setCookie(res, deviceCookie, randomBytes(16).toString('base64url'), { maxAgeSeconds: SESSION_SECONDS, secure });
     },
     start(res: ServerResponse, identity: Identity): void {
       write(res, { sid: randomBytes(16).toString('base64url'), identity, issued: Date.now() });

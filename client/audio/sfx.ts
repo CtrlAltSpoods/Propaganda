@@ -2,11 +2,11 @@
 import { createRng } from '../../shared/rng.ts';
 import type { MapStyle } from '../../shared/types.ts';
 import type { Sfx } from '../contracts.ts';
-import { Clip, glide, midi, type Samples } from './dsp.ts';
+import { Clip, glide, loudness, midi, type Samples } from './dsp.ts';
 
 /** Not part of the world: these ignore the map's echoes and tone. */
 export const INTERFACE_SOUNDS: ReadonlySet<Sfx> = new Set([
-  'ui_hover', 'ui_click', 'ui_error', 'countdown', 'round_start', 'hunt_start', 'win', 'lose',
+  'ui_hover', 'ui_click', 'ui_error', 'countdown', 'round_start', 'hunt_start', 'win', 'lose', 'cheater',
 ]);
 
 export interface Sound {
@@ -67,6 +67,31 @@ function fanfare(c: Clip, beat: number, notes: readonly (readonly [number, numbe
     c.brass({ at: at * beat, dur: len * beat * 0.95, f: midi(n) * 1.004, a: 0.03, gain: gain * 0.5 });
   }
   return c;
+}
+
+/** A crowd that disapproves: many voices on one long "boo", each a little late and a little flat. */
+function boo(rng: () => number, seconds: number, voices: number): Clip {
+  const crowd = new Clip(seconds, rng);
+  for (let i = 0; i < voices; i++) {
+    const f0 = 88 * Math.pow(2.6, (i + rng() * 0.8) / voices);
+    const at = rng() * 0.32;
+    const dur = seconds - at - rng() * 0.7;
+    crowd.tone({
+      at, dur, wave: 'saw', a: 0.12 + rng() * 0.15, r: 0.7, gain: 0.7 + rng() * 0.5,
+      // Up a touch, then sagging.
+      f: (t) => f0 * (0.94 + 0.1 * Math.min(1, t / 0.4) - (0.24 * t) / seconds), vib: [4 + rng() * 2.5, 0.012],
+    });
+  }
+  crowd.noise({ dur: seconds, a: 0.3, r: 0.9, gain: 1.1 });
+  // The mouth: from the closed lips of the b to a long oo.
+  const out = new Clip(seconds, rng);
+  for (const [f, q, gain] of [[330, 3, 1], [820, 4, 0.75], [2300, 3, 0.16]] as const) {
+    const part = new Clip(seconds, rng);
+    part.data.set(crowd.data);
+    part.filter({ kind: 'band', q, f: (t) => f * (0.6 + 0.4 * Math.min(1, t / 0.3)) });
+    for (let i = 0; i < out.data.length; i++) out.data[i]! += part.data[i]! * gain;
+  }
+  return out;
 }
 
 export const SFX: Record<Sfx, Sound> = {
@@ -132,6 +157,21 @@ export const SFX: Record<Sfx, Sound> = {
       const c = new Clip(2.5, rng);
       [58, 57, 56].forEach((n, i) => c.brass({ at: i * 0.36, dur: 0.33, f: midi(n), bright: 4 }));
       return c.brass({ at: 1.08, dur: 1.3, f: glide(midi(55), midi(52), 1.3), bright: 4, vib: [5.5, 0.03], r: 0.4 });
+    },
+  }),
+
+  cheater: sound({
+    // The whole room boos while a police car wails outside.
+    level: 0.26,
+    make: (rng) => {
+      const c = boo(rng, 4.4, 11);
+      const siren = new Clip(4.4, rng).tone({
+        dur: 4.4, wave: 'square', a: 0.25, r: 1, f: (t) => 620 * Math.pow(2.1, 0.5 - 0.5 * Math.cos((Math.PI * 2 * t) / 1.45)),
+        filter: { kind: 'low', f: 1700 },
+      });
+      const quiet = (0.4 * loudness(c.data, c.rate)) / loudness(siren.data, siren.rate);
+      for (let i = 0; i < c.data.length; i++) c.data[i]! += siren.data[i]! * quiet;
+      return c;
     },
   }),
 
