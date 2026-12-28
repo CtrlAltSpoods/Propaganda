@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- Development page for hearing every sound: npm run dev, then /audio/soundboard.html. Not part of the built game. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sound board</title>
+    <style>
+      body { margin: 0 auto; padding: 24px 16px 48px; max-width: 860px; background: #efe3c8; color: #221d1a; font: 16px/1.5 Georgia, serif; }
+      h1 { margin: 0; font: 700 2rem/1.1 Impact, 'Arial Narrow', sans-serif; text-transform: uppercase; }
+      h2 { margin: 28px 0 8px; font-size: 1.1rem; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      button { padding: 9px 13px; border: 2px solid #221d1a; background: #fbf5e6; color: inherit; font: inherit; cursor: pointer; }
+      button:hover { background: #fff; }
+      button:focus-visible { outline: 3px solid #b3261e; outline-offset: 2px; }
+      button[aria-pressed='true'] { background: #b3261e; border-color: #b3261e; color: #fff; }
+      label { display: flex; gap: 8px; align-items: center; margin-right: 12px; }
+    </style>
+  </head>
+  <body>
+    <h1>Sound board</h1>
+    <p>Pick the kind of map and place first, then press sounds. Headphones make direction easier to hear.</p>
+    <div id="board"></div>
+    <script type="module" src="./soundboard.ts"></script>
+  </body>
+</html>
