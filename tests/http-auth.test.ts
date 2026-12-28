@@ -27,7 +27,7 @@ function memoryLog() {
 }
 
 async function tempDir() {
-  const dir = await mkdtemp(path.join(tmpdir(), 'propaganda-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'propergander-'));
   cleanups.push(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   return dir;
 }
@@ -144,7 +144,7 @@ describe('guests', () => {
 
   it('uses HTTPS-only cookies for an https address', async () => {
     const s = await start({ env: { PUBLIC_URL: 'https://game.test' } });
-    expect((await s.guest()).res.headers.get('set-cookie')).toMatch(/^__Host-propaganda=.*; Path=\/;.*Secure/);
+    expect((await s.guest()).res.headers.get('set-cookie')).toMatch(/^__Host-propergander=.*; Path=\/;.*Secure/);
   });
 
   it('limits by the address the proxy reports, only when told to', async () => {

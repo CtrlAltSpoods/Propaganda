@@ -32,7 +32,7 @@ export function readConfig(env: Record<string, string | undefined>, log: Logger)
   const publicText = get('PUBLIC_URL') ?? `http://localhost:${port}`;
   const url = URL.canParse(publicText) ? new URL(publicText) : null;
   if (!url || !/^https?:$/.test(url.protocol)) {
-    throw new ConfigError(`PUBLIC_URL must be a full address such as https://propaganda.example.com, not "${publicText}"`);
+    throw new ConfigError(`PUBLIC_URL must be a full address such as https://propergander.example.com, not "${publicText}"`);
   }
   if (url.pathname !== '/' || url.search) log.warn(`PUBLIC_URL: only ${url.origin} is used; the game cannot run under a path`);
 

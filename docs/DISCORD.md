@@ -6,13 +6,13 @@ in and use their Discord name and picture. The game asks Discord only for
 
 ## Set it up
 
-1. Decide the address players will open, such as `https://propaganda.example.com`.
+1. Decide the address players will open, such as `https://propergander.example.com`.
 2. Open the [Discord developer portal](https://discord.com/developers/applications),
    choose **New Application** and name it. Players see this name when they sign in.
 3. On the **OAuth2** page, under **Redirects**, add that address followed by
    `/api/auth/discord/callback`, and save. It must match exactly:
 
-       https://propaganda.example.com/api/auth/discord/callback
+       https://propergander.example.com/api/auth/discord/callback
 
 4. On the same page, copy the **Client ID**, then choose **Reset Secret** and copy
    the **Client Secret**. Discord shows the secret only once.
@@ -23,7 +23,7 @@ in and use their Discord name and picture. The game asks Discord only for
 
    **Anywhere else:** copy `.env.example` to `.env` and fill in:
 
-       PUBLIC_URL=https://propaganda.example.com
+       PUBLIC_URL=https://propergander.example.com
        DISCORD_CLIENT_ID=...
        DISCORD_CLIENT_SECRET=...
 

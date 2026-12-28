@@ -41,7 +41,7 @@ export interface Session {
 
 export function createSessions(signer: Signer, secure: boolean) {
   // Browsers only accept __Host- cookies that are Secure and tied to this exact host.
-  const cookie = secure ? '__Host-propaganda' : 'propaganda';
+  const cookie = secure ? '__Host-propergander' : 'propergander';
   const ended = new Set<string>();
 
   const write = (res: ServerResponse, session: Session) =>

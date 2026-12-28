@@ -29,7 +29,7 @@ export function createDiscordAuth(
   const redirectUri = config.publicUrl + CALLBACK;
   const publicHost = new URL(config.publicUrl).host;
   const secure = config.secureCookies;
-  const cookie = secure ? '__Host-propaganda-discord' : 'propaganda-discord';
+  const cookie = secure ? '__Host-propergander-discord' : 'propergander-discord';
   const headers = { 'user-agent': `DiscordBot (${config.publicUrl}, 1.0)`, accept: 'application/json' };
 
   async function call(url: string, init: RequestInit): Promise<Record<string, unknown>> {

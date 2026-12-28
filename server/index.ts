@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   process.once('SIGINT', stop);
 
   const port = await app.listen(config.port);
-  log.info(`Propaganda is running on port ${port}`, { publicUrl: config.publicUrl, discord: config.discord !== null });
+  log.info(`Propergander is running on port ${port}`, { publicUrl: config.publicUrl, discord: config.discord !== null });
 }
 
 main().catch((err: unknown) => {

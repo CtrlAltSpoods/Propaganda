@@ -1,10 +1,10 @@
 # docker compose up -d --build
 # Settings come from a .env file next to this one. It is never committed.
 services:
-  propaganda:
+  propergander:
     build: .
-    image: propaganda:local
-    container_name: propaganda
+    image: propergander:local
+    container_name: propergander
     restart: unless-stopped
     ports:
       - "${HOST_PORT:-3000}:3000"
