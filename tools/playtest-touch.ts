@@ -2,6 +2,7 @@
 //
 //   npx tsx tools/playtest-touch.ts [output folder]     (env URL, default http://localhost:3000)
 //
+// MAP='Merriment Sands' picks a map, QUALITY=low|medium|high the picture quality.
 // Two guests on phone-sized touch screens, one of them without pointer lock or
 // full screen as on an iPhone. Checks that every on-screen control reaches the
 // server, saves screenshots, and exits 1 on problems. This is Chrome pretending:
@@ -38,8 +39,9 @@ interface Player {
 }
 
 async function player(name: string, size: { width: number; height: number }, likeIphone: boolean, path = '/'): Promise<Player> {
-  const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, ...(likeIphone && { userAgent: IPHONE }) });
+  const context = await browser.newContext({ viewport: size, deviceScaleFactor: likeIphone ? 3 : 2, hasTouch: true, isMobile: true, ...(likeIphone && { userAgent: IPHONE }) });
   if (likeIphone) await context.addInitScript(NO_LOCK);
+  if (process.env.QUALITY) await context.addInitScript(`if (!localStorage.getItem('propergander.settings.v1')) localStorage.setItem('propergander.settings.v1', '${JSON.stringify({ quality: process.env.QUALITY })}')`);
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   const sent: any[] = [];
@@ -276,7 +278,8 @@ try {
   await shot(bob, '1-lobby');
   await ann.page.getByRole('button', { name: 'Change map' }).tap();
   await shot(ann, '1-picker');
-  await ann.page.locator('dialog.picker').getByRole('button', { name: 'Close' }).tap();
+  if (process.env.MAP) await ann.page.locator('dialog.picker article.map').filter({ hasText: process.env.MAP }).getByRole('button').first().tap();
+  else await ann.page.locator('dialog.picker').getByRole('button', { name: 'Close' }).tap();
   await ann.page.getByRole('button', { name: 'Start' }).tap();
   await Promise.all([ann, bob].map((p) => play(p).catch((err) => { issues.push(`${p.name} script: ${err instanceof Error ? err.message : String(err)}`); return shot(p, 'x-stuck').catch(() => {}); })));
 } catch (err) {
