@@ -89,9 +89,10 @@ desktop, quality 170, and no model over about 25,000 triangles.
 - In the image the packs are their own layer at `/app/packs`, so an update
   that leaves them alone does not download them again.
 
-**Loading.** File names carry a hash of their content
-(`hotel/map.3fa9c1d2.glb`), listed in `packs/index.json`, so they can be
-cached for a year like `/assets/`. A packed map starts downloading in the
+**Loading.** `packs/index.json` lists every file with a hash of its content,
+and the hash goes in the address (`/packs/hotel/map.glb?v=3fa9c1d2...`), so files
+can be cached for a year like `/assets/`. An address with an old hash is not
+found, and the client then reads the index again. A packed map starts downloading in the
 lobby as soon as it is chosen, as imported maps do. The client takes the lite
 variant on a touch device or on Low.
 

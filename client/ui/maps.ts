@@ -1,6 +1,7 @@
 /** The map collection: choose, import and delete. Used on the home screen and in the lobby. */
 import type { MapSummary } from '../../shared/types.ts';
 import { MAX_GLB_BYTES } from '../../shared/constants.ts';
+import { wantsLite } from '../net/packs.ts';
 import { mapPicture } from './art.ts';
 import type { Ctx } from './context.ts';
 import { button, css, disable, flag, h, keyed, message, show, text } from './dom.ts';
@@ -45,7 +46,9 @@ export function mapLibrary(ctx: Ctx, pickLabel: string, onPick: (map: MapSummary
         text(tag, map.tagline || map.description);
         el.title = map.description;
         const size = map.suggestedPlayers ? `Best with ${map.suggestedPlayers[0]} to ${map.suggestedPlayers[1]} players` : '';
-        text(facts, [map.imported ? 'Imported' : '', plural(map.propCount, 'object'), size].filter(Boolean).join(', '));
+        const lite = wantsLite(ctx.state.settings.quality);
+        const download = map.download ? `downloads ${megabytes(lite ? map.download.liteBytes : map.download.bytes)}` : '';
+        text(facts, [map.imported ? 'Imported' : '', map.style === 'realistic' ? 'Realistic' : '', plural(map.propCount, 'object'), download, size].filter(Boolean).join(', '));
         const mine = map.imported && !!map.ownerId && map.ownerId === ctx.state.me?.id;
         show(props, mine);
         show(remove, mine);

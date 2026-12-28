@@ -1,4 +1,4 @@
-/** Serves the built client and imported map files. */
+/** Serves the built client, map packs and imported map files. */
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
+import { readIndexFile } from '../maps/packs.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -14,6 +15,7 @@ const TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/plain; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -69,22 +71,48 @@ export async function sendFile(
   return true;
 }
 
+/** The file a request path names inside `root`, or null when it is not a name in there. */
+function fileIn(root: string, pathname: string): { name: string; file: string } | null {
+  let name: string;
+  try {
+    name = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (name.includes('\0')) return null;
+  const file = path.join(root, name === '/' ? 'index.html' : name);
+  return file.startsWith(root + path.sep) ? { name, file } : null;
+}
+
+const FOR_GOOD = 'public, max-age=31536000, immutable';
+
+/**
+ * Serves `/packs/`. An address with the file's hash (`?v=`) never changes its
+ * content, so it is cached for good; one with an old hash is not found, and
+ * the client reads the index again. Without a hash the browser asks each time.
+ */
+export function createPacks(dir: string) {
+  const root = path.resolve(dir);
+  return async (req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> => {
+    const found = fileIn(root, url.pathname.slice('/packs'.length));
+    if (!found) return false;
+    const version = url.searchParams.get('v');
+    if (version !== null) {
+      const index = await readIndexFile(root).catch(() => null);
+      if (index?.files[found.name.slice(1)]?.hash !== version) return false;
+    }
+    return sendFile(req, res, found.file, version === null ? 'no-cache' : FOR_GOOD);
+  };
+}
+
 export function createStatic(dir: string) {
   const root = path.resolve(dir);
   const compressed = new Map<string, Promise<Buffer>>();
 
   return async (req: IncomingMessage, res: ServerResponse, pathname: string): Promise<boolean> => {
-    let name: string;
-    try {
-      name = decodeURIComponent(pathname);
-    } catch {
-      return false;
-    }
-    if (name.includes('\0')) return false;
-    const file = path.join(root, name === '/' ? 'index.html' : name);
-    if (!file.startsWith(root + path.sep)) return false;
+    const found = fileIn(root, pathname);
+    if (!found) return false;
     // Vite puts a content hash in the names of everything under /assets/.
-    const cache = name.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
-    return sendFile(req, res, file, cache, compressed);
+    return sendFile(req, res, found.file, found.name.startsWith('/assets/') ? FOR_GOOD : 'no-cache', compressed);
   };
 }

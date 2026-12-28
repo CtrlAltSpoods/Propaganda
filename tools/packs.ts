@@ -6,12 +6,16 @@
  *   npm run packs        fills packs/ from the release
  *   npm run packs:bake   bakes packs/ on this computer instead
  *
+ * Baking takes names, to do only some of it: `npm run packs:bake people`,
+ * `npm run packs:bake room` for the test room, which is never published, or
+ * `npm run packs:bake index` to list what is in packs/ already.
+ *
  * The Dockerfile runs this file by itself, without node_modules, so everything
  * outside bake() may use only Node's own modules and types that can be erased.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -59,13 +63,39 @@ async function download(): Promise<void> {
   console.log(`packs/ now holds ${lock.tag}, ${(bytes.length / 1048576).toFixed(1)} MB.`);
 }
 
-/** Part `part/packs` fills this in: bake every pack into packs/ and write packs/index.json. */
-async function bake(): Promise<void> {
-  throw new Error('Baking all packs is not written yet. Until then use tools/realistic/bake-room.ts and bake-people.ts.');
+/** The script that bakes each pack. */
+const BAKES: Record<string, string> = { people: 'bake-people.ts', hotel: 'hotel.ts', room: 'bake-room.ts' };
+/** Where bake scripts wrote before packs/ existed. Files left there would be built into the client. */
+const OLD = join(ROOT, 'client', 'public', 'packs');
+
+/** Bakes packs into packs/ and writes packs/index.json. */
+async function bake(names: string[]): Promise<void> {
+  const script = (name: string) => join(ROOT, 'tools', 'realistic', BAKES[name] ?? '');
+  const unknown = names.find((n) => n !== 'index' && !Object.hasOwn(BAKES, n));
+  if (unknown) throw new Error(`There is no pack called ${unknown}. Choose from ${Object.keys(BAKES).join(', ')} and index.`);
+  mkdirSync(PACKS, { recursive: true });
+  for (const name of names.length ? names.filter((n) => n !== 'index') : ['people', 'hotel']) {
+    if (!existsSync(script(name))) {
+      console.log(`${name}: left out, because tools/realistic/${BAKES[name]} is not written yet`);
+      continue;
+    }
+    console.log(`Baking ${name}`);
+    execFileSync(process.execPath, ['--import', 'tsx', script(name)], { cwd: ROOT, stdio: 'inherit' });
+  }
+  for (const folder of existsSync(OLD) ? readdirSync(OLD) : []) {
+    rmSync(join(PACKS, folder), { recursive: true, force: true });
+    renameSync(join(OLD, folder), join(PACKS, folder));
+    console.log(`Moved client/public/packs/${folder} to packs/`);
+  }
+  const { writeIndex } = await import('./realistic/pack-index.ts');
+  const index = await writeIndex(PACKS);
+  // No longer what the release holds.
+  rmSync(STAMP, { force: true });
+  console.log(`packs/index.json lists ${index.maps.length} maps and ${Object.keys(index.files).length} files.`);
 }
 
 try {
-  await (process.argv[2] === 'bake' ? bake() : download());
+  await (process.argv[2] === 'bake' ? bake(process.argv.slice(3)) : download());
 } catch (err) {
   console.error((err as Error).message);
   process.exitCode = 1;

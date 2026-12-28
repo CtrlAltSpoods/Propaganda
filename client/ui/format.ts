@@ -41,6 +41,9 @@ export function fileProblem(name: string, size: number): string | null {
 }
 export const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1048576))} MB`;
 
+export const downloadText = ({ done, total }: { done: number; total: number }) =>
+  `Downloading the map: ${Math.floor(done / 1048576)} of ${megabytes(total)}`;
+
 // ---- the prop editor
 
 /** 'huge' things would get players stuck; 'odd' ones are allowed but rarely useful. */
