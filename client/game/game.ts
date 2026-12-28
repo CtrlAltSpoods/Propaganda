@@ -1,0 +1,565 @@
+/**
+ * One room's play: loads each round's map, predicts the local player, draws
+ * everyone else a little in the past, and turns input into actions.
+ */
+import {
+  DISGUISE_RANGE, INTERP_MS, SHOT_COOLDOWN_MS, STEP, TAUNT_COUNT, eyeHeight, moveParams,
+} from '../../shared/constants.ts';
+import { activeProps } from '../../shared/maps/index.ts';
+import { createCollisionWorld, type CollisionWorld } from '../../shared/physics/index.ts';
+import { getProp } from '../../shared/props/catalog.ts';
+import type { ClientMsg, GameEvent, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
+import type { Decoy, LoadedMap, MoveParams, Phase, Role, RoomState, Vec3 } from '../../shared/types.ts';
+import type { AudioEngine, ClientSettings, GameRenderer, Hud, RenderPlayer, Ui } from '../contracts.ts';
+import type { ServerClock } from '../net/clock.ts';
+import { StreamClock } from '../net/clock.ts';
+import { InterpBuffer } from '../net/interp.ts';
+import { Predictor } from '../net/predict.ts';
+import { FIRST_PERSON_PITCH, ORBIT_DISTANCE, ORBIT_PITCH, aimOrigin, applyLook, orbitCamera, type Look } from './camera.ts';
+import type { Action, Input } from './input.ts';
+
+type Msg<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;
+
+export interface GameDeps {
+  renderer: GameRenderer;
+  audio: AudioEngine;
+  ui: Ui;
+  input: Input;
+  clock: ServerClock;
+  send(msg: ClientMsg): boolean;
+  settings(): ClientSettings;
+  selfId(): string;
+  room(): RoomState | null;
+  loadMap(id: string): Promise<LoadedMap>;
+}
+
+/** Most simulated time one frame may catch up on; the rest is dropped. */
+const MAX_CATCH_UP = 0.25;
+/** The camera circles this far above a third-person player's eye line. */
+const ORBIT_LIFT = 0.25;
+const FOOTSTEP_SECONDS = 0.36;
+const BLIND_FADE_MS = 600;
+
+const FIRST_PERSON_LIMITS: readonly [number, number] = [-FIRST_PERSON_PITCH, FIRST_PERSON_PITCH];
+
+/** Angles are sent with four decimals: plenty for aiming, far fewer bytes. */
+const trim = (v: number) => Math.round(v * 1e4) / 1e4;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const secondsUntil = (at: number, now: number) => (at > now ? (at - now) / 1000 : 0);
+
+export class Game {
+  private map: LoadedMap | null = null;
+  private world: CollisionWorld | null = null;
+  private loadToken = 0;
+  private loaded = false;
+
+  private role: Role = 'spectator';
+  private phase: Phase = 'lobby';
+  private phaseEndsAt = 0;
+
+  private readonly predictor = new Predictor();
+  private readonly interp = new InterpBuffer();
+  private readonly stream = new StreamClock();
+  private self: SelfSnap | null = null;
+  private decoys: Decoy[] = [];
+
+  private look: Look = { yaw: 0, pitch: 0 };
+  private needLook = true;
+  private orbit = 3.4;
+  private acc = 0;
+  private nextShotAt = 0;
+  private lastCamera: Vec3 | null = null;
+
+  private spectateId: string | null = null;
+  private spectateShift = 0;
+
+  private wasGrounded = true;
+  private airSeconds = 0;
+  private stride = 0;
+  private readonly strides = new Map<string, number>();
+  private lastTick = -1;
+
+  constructor(private readonly deps: GameDeps) {}
+
+  /** True once the round's map is loaded and can be drawn. */
+  get ready(): boolean {
+    return this.loaded;
+  }
+
+  get currentRole(): Role {
+    return this.role;
+  }
+
+  get currentPhase(): Phase {
+    return this.phase;
+  }
+
+  /** Leaves the room: forgets everything. */
+  reset(): void {
+    this.loadToken++;
+    this.loaded = false;
+    this.world?.dispose();
+    this.world = null;
+    this.clearRound();
+    this.phase = 'lobby';
+    this.phaseEndsAt = 0;
+  }
+
+  private clearRound(): void {
+    this.self = null;
+    this.decoys = [];
+    this.interp.clear();
+    this.stream.reset();
+    this.predictor.reset();
+    this.strides.clear();
+    this.needLook = true;
+    this.acc = 0;
+    this.spectateId = null;
+    this.lastCamera = null;
+  }
+
+  // ---------------------------------------------------------------- messages
+
+  /** The room state is the fallback for anything a late joiner was not told. */
+  onRoom(room: RoomState): void {
+    if (room.phase !== this.phase) {
+      this.phase = room.phase;
+      this.phaseEndsAt = room.phaseEndsAt;
+    }
+  }
+
+  async onRound(msg: Msg<'round'>): Promise<void> {
+    const token = ++this.loadToken;
+    this.loaded = false;
+    this.role = msg.role;
+    this.clearRound();
+    try {
+      const map = await this.deps.loadMap(msg.mapId);
+      if (token !== this.loadToken) return;
+      const active = activeProps(map.def, msg.layoutSeed);
+      const world = createCollisionWorld(map, active);
+      this.world?.dispose();
+      this.world = world;
+      this.map = map;
+      await this.deps.renderer.loadMap(map, active);
+      if (token !== this.loadToken) return;
+      this.loaded = true;
+      this.deps.send({ t: 'loaded', round: msg.round });
+    } catch (err) {
+      if (token !== this.loadToken) return;
+      console.error(err);
+      this.deps.ui.toast(`The map could not be loaded. ${err instanceof Error ? err.message : ''}`.trim(), 'bad');
+      this.deps.send({ t: 'leave' });
+    }
+  }
+
+  onPhase(msg: Msg<'phase'>): void {
+    const changed = msg.phase !== this.phase;
+    this.phase = msg.phase;
+    this.phaseEndsAt = msg.endsAt;
+    this.lastTick = -1;
+    if (!changed) return;
+    if (msg.phase === 'hiding') this.deps.audio.play('round_start');
+    else if (msg.phase === 'hunting') this.deps.audio.play('hunt_start');
+  }
+
+  onSnap(msg: Msg<'snap'>): void {
+    if (!this.loaded || !this.world) return;
+    const { audio } = this.deps;
+    const selfId = this.deps.selfId();
+    this.stream.sample(msg.now);
+    this.interp.push(msg.now, msg.players);
+    this.decoys = msg.decoys;
+
+    const mine = msg.players.find((p) => p.id === selfId);
+    const role = mine?.role ?? this.deps.room()?.players.find((p) => p.id === selfId)?.role ?? this.role;
+    if (role !== this.role) {
+      // Caught props may join the hunters mid-round: a new body in a new place.
+      this.role = role;
+      this.predictor.reset();
+      this.needLook = true;
+    }
+    if (mine && msg.self && this.needLook) {
+      this.look = { yaw: mine.yaw, pitch: 0 };
+      this.needLook = false;
+    }
+
+    const before = this.self;
+    this.self = msg.self;
+    if (msg.self) {
+      this.predictor.reconcile(this.world, msg.self.move, msg.self.ack, this.params(msg.self));
+      if (before) {
+        if (msg.self.locked !== before.locked) audio.play('lock');
+        if (msg.self.decoys < before.decoys) audio.play('decoy');
+      }
+    } else if (before) {
+      this.predictor.reset();
+      this.needLook = true;
+    }
+
+    for (const ev of msg.events) this.onEvent(ev, selfId);
+  }
+
+  private onEvent(ev: GameEvent, selfId: string): void {
+    const { audio, ui, renderer } = this.deps;
+    renderer.event(ev, selfId);
+    switch (ev.e) {
+      case 'shot':
+        if (ev.by !== selfId) audio.play('shot', ev.from);
+        else if (ev.hit === 'prop' || ev.hit === 'decoy') {
+          ui.hitMarker('wrong');
+          audio.play('shot_wrong');
+        }
+        break;
+      case 'damage':
+        if (ev.victim === selfId) {
+          ui.damageFlash();
+          audio.play('hurt');
+        } else {
+          ui.hitMarker('hit');
+          audio.play('hit');
+        }
+        break;
+      case 'caught': {
+        audio.play('caught', ev.pos);
+        const as = getProp(this.map, ev.prop);
+        const what = `${this.nameOf(ev.victim)}${as ? `, disguised as a ${as.name}` : ''}`;
+        ui.feed(ev.by ? `${this.nameOf(ev.by)} caught ${what}` : `${what}, was caught out`);
+        break;
+      }
+      case 'hunterDown':
+        audio.play('hunter_down', ev.pos);
+        ui.feed(`${this.nameOf(ev.victim)} stamped too much furniture and was sent home`);
+        break;
+      case 'taunt':
+        audio.taunt(ev.id, ev.pos);
+        break;
+      case 'disguise':
+        audio.play('disguise', ev.pos);
+        break;
+      case 'decoyBroken':
+        audio.play('decoy_break', ev.pos);
+        break;
+      case 'leaflets':
+        audio.play('leaflets', ev.pos);
+        break;
+      case 'megaphone':
+        audio.play('megaphone', ev.pos);
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------------ input
+
+  action(action: Action): void {
+    if (!this.loaded) return;
+    const { audio, clock, send } = this.deps;
+    const self = this.self;
+    if (action.a === 'fire' && !this.controlling()) {
+      this.spectateShift++;
+      return;
+    }
+    if (!self || !this.controlling() || (this.phase !== 'hiding' && this.phase !== 'hunting')) return;
+    const now = clock.now();
+    const refuse = () => audio.play('ui_error');
+
+    if (this.role === 'hunter') {
+      // Shooting is handled every frame while the button is held.
+      if (action.a === 'ability') {
+        if (this.phase === 'hunting' && now >= self.megaphoneReadyAt) send({ t: 'megaphone' });
+        else refuse();
+      }
+      return;
+    }
+    if (this.role !== 'prop') return;
+    switch (action.a) {
+      case 'fire':
+      case 'use': {
+        const target = this.findTarget();
+        if (target >= 0) send({ t: 'disguise', propIndex: target });
+        else if (action.a === 'use') refuse();
+        break;
+      }
+      case 'lock':
+        if (self.prop) send({ t: 'lock', locked: !self.locked });
+        else refuse();
+        break;
+      case 'ability':
+        if (self.decoys > 0 && self.prop) send({ t: 'decoy' });
+        else refuse();
+        break;
+      case 'leaflets':
+        if (self.leaflets > 0) send({ t: 'leaflets' });
+        else refuse();
+        break;
+      case 'taunt':
+        if (now >= self.tauntReadyAt) send({ t: 'taunt', id: action.id ?? Math.floor(Math.random() * TAUNT_COUNT) });
+        else refuse();
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------------ frame
+
+  /** Simulates, draws one frame and returns what the interface should show. */
+  frame(dt: number): Hud | null {
+    const map = this.map, world = this.world;
+    if (!this.loaded || !map || !world) return null;
+    const { input, renderer, audio, clock } = this.deps;
+    const settings = this.deps.settings();
+    const selfId = this.deps.selfId();
+    const room = this.deps.room();
+    const me = room?.players.find((p) => p.id === selfId);
+    const now = clock.now();
+    const self = this.controlling() ? this.self : null;
+    const firstPerson = self !== null && this.role === 'hunter';
+
+    // Look.
+    const mouse = input.takeLook();
+    this.look = applyLook(
+      this.look, mouse.dx, mouse.dy, settings.sensitivity, settings.invertY,
+      firstPerson ? FIRST_PERSON_LIMITS : ORBIT_PITCH,
+    );
+    this.orbit = clamp(this.orbit + input.takeWheel() * 0.4, ORBIT_DISTANCE[0], ORBIT_DISTANCE[1]);
+
+    // Local player: fixed steps, sent as they are made.
+    let selfPos: Vec3 | null = null;
+    if (self) {
+      const params = this.params(self);
+      this.acc = Math.min(this.acc + dt, MAX_CATCH_UP);
+      if (this.acc >= STEP) {
+        const move = { ...input.move(), yaw: trim(this.look.yaw), pitch: trim(this.look.pitch) };
+        const cmds = [];
+        while (this.acc >= STEP) {
+          this.acc -= STEP;
+          cmds.push(this.predictor.step(world, move, params));
+        }
+        this.deps.send({ t: 'input', cmds });
+      }
+      this.predictor.decay(dt);
+      selfPos = this.predictor.view(this.acc / STEP);
+      this.selfSounds(dt);
+      if (this.role === 'hunter' && input.firing && this.phase === 'hunting') this.shoot(now, self);
+    } else {
+      this.acc = 0;
+    }
+
+    // Everyone else, as they were a moment ago.
+    const streamNow = this.stream.now();
+    const others = streamNow === null ? [] : this.interp.sample(streamNow - INTERP_MS).filter((p) => p.id !== selfId);
+    const seeAll = this.role === 'spectator' || !self;
+    const players: RenderPlayer[] = others.map((p) => ({
+      id: p.id, name: this.nameOf(p.id), pos: p.p, yaw: p.yaw, pitch: p.pitch, role: p.role, prop: p.prop,
+      moving: p.moving, grounded: p.grounded, isSelf: false, showName: seeAll || p.role === this.role,
+    }));
+    this.footsteps(dt, others);
+
+    // Camera.
+    let camera: Vec3;
+    let highlight = -1;
+    let spectating: string | null = null;
+    if (self && selfPos) {
+      const prop = this.role === 'prop' ? getProp(map, self.prop) : null;
+      const eye = eyeHeight(prop);
+      if (firstPerson) {
+        camera = [selfPos[0], selfPos[1] + eye, selfPos[2]];
+      } else {
+        const target: Vec3 = [selfPos[0], selfPos[1] + eye + ORBIT_LIFT, selfPos[2]];
+        camera = orbitCamera(world, target, this.look, this.orbit);
+        if (this.role === 'prop' && (this.phase === 'hiding' || this.phase === 'hunting')) {
+          highlight = this.findTarget(camera, target, selfPos);
+        }
+      }
+      const st = this.predictor.state;
+      players.push({
+        id: selfId, name: me?.name ?? '', pos: selfPos,
+        yaw: self.locked ? self.lockedYaw : this.look.yaw, pitch: this.look.pitch,
+        role: this.role, prop: prop ? prop.id : null,
+        moving: st.grounded && Math.hypot(st.vel[0], st.vel[2]) > 0.5, grounded: st.grounded,
+        // Marked as self only in first person, when the body must not be drawn. In
+        // third person the player's own disguise is drawn like anyone else's.
+        isSelf: firstPerson, showName: false,
+      });
+    } else {
+      const subject = this.pickSpectated(others);
+      if (subject) {
+        spectating = this.nameOf(subject.id);
+        const eye = eyeHeight(getProp(map, subject.prop));
+        camera = orbitCamera(world, [subject.p[0], subject.p[1] + eye + ORBIT_LIFT, subject.p[2]], this.look, this.orbit);
+      } else {
+        camera = this.lastCamera ?? this.overview(map);
+      }
+    }
+    this.lastCamera = camera;
+
+    audio.setListener(camera, this.look.yaw);
+    renderer.render({
+      dt,
+      camera: { pos: camera, yaw: this.look.yaw, pitch: this.look.pitch, fov: settings.fov },
+      players,
+      decoys: this.decoys,
+      highlightProp: highlight,
+      viewModel: firstPerson,
+    });
+
+    // Interface.
+    const secondsLeft = this.phaseEndsAt > 0 ? Math.max(0, Math.ceil((this.phaseEndsAt - now) / 1000)) : 0;
+    this.countdown(secondsLeft);
+    const disguise = self && this.role === 'prop' ? getProp(map, self.prop) : null;
+    const target = highlight >= 0 ? getProp(map, map.def.props[highlight]?.prop ?? null) : null;
+    const blindMs = self ? self.blindedUntil - now : 0;
+    return {
+      role: this.role,
+      alive: me?.alive ?? self !== null,
+      phase: this.phase,
+      secondsLeft,
+      round: room?.round ?? 0,
+      rounds: room?.settings.rounds ?? 0,
+      hp: self?.hp ?? 0,
+      maxHp: self?.maxHp ?? 0,
+      propsLeft: room?.players.filter((p) => p.role === 'prop' && p.alive).length ?? 0,
+      huntersLeft: room?.players.filter((p) => p.role === 'hunter' && p.alive).length ?? 0,
+      prop: disguise ? { id: disguise.id, name: disguise.name } : null,
+      target: target?.name ?? null,
+      locked: self?.locked ?? false,
+      decoys: self?.decoys ?? 0,
+      leaflets: self?.leaflets ?? 0,
+      tauntIn: self ? secondsUntil(self.tauntReadyAt, now) : 0,
+      megaphoneIn: self ? secondsUntil(self.megaphoneReadyAt, now) : 0,
+      autoTauntIn: self && self.autoTauntAt > 0 ? secondsUntil(self.autoTauntAt, now) : 0,
+      blinded: clamp(blindMs / BLIND_FADE_MS, 0, 1),
+      waiting: this.role === 'hunter' && this.phase === 'hiding',
+      spectating,
+      pointerLocked: input.locked,
+      fps: renderer.stats().fps,
+      ping: Math.round(clock.rtt),
+    };
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  /** True while this client moves a body of its own. */
+  private controlling(): boolean {
+    return (
+      this.self !== null && this.predictor.ready &&
+      (this.phase === 'hiding' || this.phase === 'hunting' || this.phase === 'roundEnd')
+    );
+  }
+
+  /** Must match what the server passes to step(), or prediction is corrected every snapshot. */
+  private params(self: SelfSnap): MoveParams {
+    const frozen = this.role === 'hunter' && this.phase === 'hiding';
+    return moveParams(this.role, getProp(this.map, self.prop), frozen);
+  }
+
+  private nameOf(id: string): string {
+    return this.deps.room()?.players.find((p) => p.id === id)?.name ?? 'Someone';
+  }
+
+  private shoot(now: number, self: SelfSnap): void {
+    const local = this.deps.clock.localNow();
+    if (now < self.shootReadyAt || local < this.nextShotAt) return;
+    this.nextShotAt = local + SHOT_COOLDOWN_MS;
+    const seen = this.stream.now();
+    this.deps.send({
+      t: 'shoot',
+      yaw: trim(this.look.yaw),
+      pitch: trim(this.look.pitch),
+      // The server time this client is looking at, so the shot is judged against what was on screen.
+      at: Math.round(seen === null ? now : seen - INTERP_MS),
+    });
+    this.deps.audio.play('shot');
+  }
+
+  /**
+   * The real prop under the crosshair that is close enough to copy, or -1.
+   * With no arguments it works from the last drawn camera.
+   */
+  private findTarget(camera?: Vec3, target?: Vec3, selfPos?: Vec3): number {
+    const map = this.map, world = this.world, self = this.self;
+    if (!map || !world || !self) return -1;
+    const pos = selfPos ?? this.predictor.view(this.acc / STEP);
+    const eye = eyeHeight(getProp(map, self.prop));
+    const pivot = target ?? [pos[0], pos[1] + eye + ORBIT_LIFT, pos[2]];
+    const cam = camera ?? this.lastCamera ?? pivot;
+    const { origin, dir } = aimOrigin(cam, this.look, pivot);
+    const hit = world.raycast(origin, dir, DISGUISE_RANGE + 2);
+    if (!hit || hit.propIndex < 0) return -1;
+    const placed = map.def.props[hit.propIndex];
+    if (!placed || placed.prop === self.prop) return -1;
+    const d = Math.hypot(placed.pos[0] - pos[0], placed.pos[1] - pos[1], placed.pos[2] - pos[2]);
+    return d <= DISGUISE_RANGE ? hit.propIndex : -1;
+  }
+
+  private pickSpectated<T extends { id: string; role: Role }>(others: T[]): T | null {
+    // A hunter who is out watches the other hunters, so nothing is given away by voice.
+    const pool = (this.role === 'hunter' ? others.filter((p) => p.role === 'hunter') : others)
+      .slice()
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
+    if (!pool.length) {
+      this.spectateShift = 0;
+      return null;
+    }
+    let i = Math.max(0, pool.findIndex((p) => p.id === this.spectateId));
+    i = (i + this.spectateShift) % pool.length;
+    this.spectateShift = 0;
+    const subject = pool[i]!;
+    this.spectateId = subject.id;
+    return subject;
+  }
+
+  private overview(map: LoadedMap): Vec3 {
+    const { min, max } = map.def.bounds;
+    return [(min[0] + max[0]) / 2, max[1] + 6, (min[2] + max[2]) / 2];
+  }
+
+  private selfSounds(dt: number): void {
+    const { audio } = this.deps;
+    const st = this.predictor.state;
+    if (st.grounded) {
+      if (!this.wasGrounded && this.airSeconds > 0.25) audio.play('land');
+      this.airSeconds = 0;
+      const speed = Math.hypot(st.vel[0], st.vel[2]);
+      if (speed > 1) {
+        this.stride += dt * (speed / 4.6);
+        if (this.stride >= FOOTSTEP_SECONDS) {
+          this.stride = 0;
+          audio.play('footstep');
+        }
+      } else {
+        this.stride = FOOTSTEP_SECONDS * 0.6;
+      }
+    } else {
+      if (this.wasGrounded && st.vel[1] > 2) audio.play('jump');
+      this.airSeconds += dt;
+    }
+    this.wasGrounded = st.grounded;
+  }
+
+  private footsteps(dt: number, others: { id: string; p: Vec3; moving: boolean; grounded: boolean }[]): void {
+    for (const p of others) {
+      if (!p.moving || !p.grounded) {
+        this.strides.delete(p.id);
+        continue;
+      }
+      const t = (this.strides.get(p.id) ?? FOOTSTEP_SECONDS * 0.6) + dt;
+      if (t >= FOOTSTEP_SECONDS) {
+        this.strides.set(p.id, 0);
+        this.deps.audio.play('footstep', p.p);
+      } else {
+        this.strides.set(p.id, t);
+      }
+    }
+  }
+
+  /** Ticks down the last seconds of hiding and of the hunt. */
+  private countdown(secondsLeft: number): void {
+    if (secondsLeft === this.lastTick) return;
+    const first = this.lastTick === -1;
+    this.lastTick = secondsLeft;
+    if (first || secondsLeft <= 0) return;
+    if ((this.phase === 'hiding' && secondsLeft <= 5) || (this.phase === 'hunting' && secondsLeft <= 10)) {
+      this.deps.audio.play('countdown');
+    }
+  }
+}
