@@ -12,6 +12,7 @@
   <Category>GameServers:</Category>
   <WebUI>http://[IP]:[PORT:3000]/</WebUI>
   <TemplateURL/>
+  <Icon>https://raw.githubusercontent.com/CtrlAltSpoods/Propaganda/main/assets/branding/propaganda-icon.png</Icon>
   <Config Name="Web port" Target="3000" Default="3000" Mode="tcp" Description="Port players connect to." Type="Port" Display="always" Required="true" Mask="false">3000</Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/propaganda" Mode="rw" Description="Imported maps and the sign-in key." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/propaganda</Config>
   <Config Name="Public address" Target="PUBLIC_URL" Default="" Mode="" Description="The address players open, such as https://propaganda.example.com. Needed for Discord sign-in." Type="Variable" Display="always" Required="false" Mask="false"/>

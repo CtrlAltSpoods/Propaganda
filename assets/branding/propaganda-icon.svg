@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs><clipPath id="c"><rect width="1024" height="1024" rx="180"/></clipPath></defs><g clip-path="url(#c)"><rect width="1024" height="1024" fill="#e9b23c"/>
+<g transform="translate(512 92) scale(2.3) translate(-200 0)"><path fill="#2c2a2b" d="M60 100H340V330H60Z"/>
+    <path fill="#d6332a" d="M22 62Q200 -20 378 62L374 142Q200 78 26 142Z"/>
+    <path fill="#d6332a" d="M26 142V105H85L88 450H34ZM315 105H374V142L366 450H312Z"/>
+    <path fill="#d6332a" d="M60 292H340V372H60Z"/>
+    <path fill="#8f1f1d" d="M316 141Q346 144 374 142L366 450H312Z"/>
+    <path fill="#8f1f1d" d="M44 640H356V684H44Z"/>
+    <path fill="#d6332a" d="M-6 540H62L52 860H6Z"/><path fill="#8f1f1d" d="M338 540H406L394 860H348Z"/>
+    <path fill="#d6332a" d="M12 442H388L412 510H-12Z"/><path fill="#8f1f1d" d="M-12 510H412V552H-12Z"/>
+    <g fill="#f3e3c0"><path d="M98 196L188 214Q186 268 144 268Q100 266 98 196Z"/><path d="M302 196L212 214Q214 268 256 268Q300 266 302 196Z"/></g>
+    <g fill="#2c2a2b"><circle cx="160" cy="236" r="19"/><circle cx="274" cy="232" r="19"/></g></g></g></svg>
