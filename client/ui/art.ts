@@ -66,6 +66,12 @@ const SCENES: Record<string, string> = {
   metro: `<path fill="${INK.navy}" d="M0 0h320v180H0z"/><path fill="${INK.teal}" d="M30 180V70l60-50h140l60 50v110z"/><path fill="${INK.black}" d="M70 180V84l40-36h100l40 36v96z"/>
     <path fill="${INK.red}" d="M100 160V80l18-16h84l18 16v80z"/><path fill="${INK.cream}" d="M112 84h42v34h-42zM166 84h42v34h-42zM140 68h40v8h-40z"/><circle cx="122" cy="140" r="8" fill="${INK.mustard}"/><circle cx="198" cy="140" r="8" fill="${INK.mustard}"/>
     <path fill="${INK.mustard}" d="M0 164h70v5H0zM250 164h70v5h-70z"/>`,
+  museum: `<path fill="${INK.cream}" d="M0 0h320v180H0z"/><path fill="${INK.sky}" d="M104 0h112l-14 20h-84z"/><path fill="${INK.darkRed}" d="M0 34h320v8H0z"/>
+    <path fill="${INK.teal}" d="M0 136h320v44H0z"/><path fill="${INK.cream}" d="M40 136h40l-18 18H16zM120 136h40v18h-52zM200 136h40l20 18h-52zM280 136h40v18h-14zM62 154h46l-14 26H36zM160 154h48l12 26h-60zM260 154h46l14 9v17h-36z"/>
+    <path fill="${INK.red}" d="M22 42h26v94H22zM76 42h20v94H76zM224 42h20v94h-20zM272 42h26v94h-26z"/><path fill="${INK.darkRed}" d="M16 42h38v8H16zM16 130h38v8H16zM72 42h28v7H72zM72 130h28v7H72zM220 42h28v7h-28zM220 130h28v7h-28zM266 42h38v8h-38zM266 130h38v8h-38z"/>
+    <ellipse cx="160" cy="154" rx="58" ry="10" fill="${INK.charcoal}"/><path fill="${INK.paper}" d="M118 122h84v30h-84z"/><path fill="${INK.brown}" d="M112 118h96v7h-96z"/>
+    <path fill="none" stroke="${INK.mustard}" stroke-width="8" d="M126 74c-26-8-30 28-2 28"/><path fill="${INK.mustard}" d="M190 98c14-2 12-30 26-36l6 6c-10 8-8 36-28 42z"/>
+    <ellipse cx="160" cy="88" rx="38" ry="29" fill="${INK.mustard}"/><path fill="${INK.mustard}" d="M142 112h36v7h-36z"/><path fill="${INK.red}" d="M138 65c4-13 40-13 44 0z"/><circle cx="160" cy="52" r="5" fill="${INK.mustard}"/>`,
 };
 
 /**

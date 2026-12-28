@@ -6,7 +6,7 @@
  */
 import { EventEmitter } from 'node:events';
 import type { WebSocket } from 'ws';
-import { DISGUISE_RANGE, PERSON } from '../shared/constants.ts';
+import { DISGUISE_RANGE, PERSON, SETTING_LIMITS } from '../shared/constants.ts';
 import { activeProps, BUILTIN_MAPS } from '../shared/maps/index.ts';
 import { createCollisionWorld } from '../shared/physics/index.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
@@ -17,7 +17,8 @@ import { createHub } from '../server/game/hub.ts';
 import { createMapStore } from '../server/maps/store.ts';
 
 const [only, roundsArg, botsArg] = process.argv.slice(2);
-const ROUNDS = Number(roundsArg ?? 4);
+/** A match has at most SETTING_LIMITS.rounds; more would never be played. */
+const ROUNDS = Math.min(SETTING_LIMITS.rounds[1], Number(roundsArg ?? 4));
 const BOTS = Number(botsArg ?? 11);
 const problems: string[] = [];
 const log: Logger = {
