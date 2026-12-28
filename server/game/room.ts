@@ -10,9 +10,9 @@ import { choicesKey } from '../../shared/maps/glb-assets.ts';
 import { activeProps } from '../../shared/maps/index.ts';
 import type { CollisionWorld } from '../../shared/physics/index.ts';
 import { getProp } from '../../shared/props/catalog.ts';
-import type { ClientMsg, ErrorCode, GameEvent, PlayerSnap, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
+import type { ClientMsg, Cover, ErrorCode, GameEvent, PlayerSnap, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
 import type {
-  ActiveProp, Decoy, Identity, InputCmd, LoadedMap, MoveState, Phase, PropChoices, PropDef, Role, RoomPlayer,
+  ActiveProp, Ban, Decoy, Identity, InputCmd, LoadedMap, MoveState, Phase, PropChoices, PropDef, Role, RoomPlayer,
   RoomSettings, RoomState, RoomSummary, Spawn, Vec3,
 } from '../../shared/types.ts';
 import type { BotBrain, BotView, Logger, MapStore, NavGrid } from '../contracts.ts';
@@ -59,6 +59,10 @@ const HOST_HANDOVER_MS = 10_000;
 const DISGUISE_COOLDOWN_MS = 300;
 const COOLDOWN_SLACK_MS = 20;
 const MAX_DECOYS = 40;
+/** A report of a hidden cover may arrive this long after the cover was due to go. */
+const TAMPER_LATE_MS = 2000;
+/** Leaflets begin to clear before they run out; by then the hunter must have been sent the props again. */
+const LEAFLET_CLEAR_MS = 900;
 const BOT_NAMES = [
   'Comrade Lamp', 'Citizen Stool', 'Inspector Bucket', 'Deputy Teapot', 'Agent Turnip', 'Clerk Cabinet',
   'Officer Bollard', 'Minister Sofa', 'Auditor Crate', 'Warden Barrel', 'Delegate Gnome', 'Marshal Vase',
@@ -70,6 +74,8 @@ interface Member {
   avatarUrl: string | null;
   kind: Identity['kind'];
   link: Link | null;
+  /** Marks the browser they play in, where it is known. */
+  device: string | null;
   brain: BotBrain | null;
   role: Role;
   alive: boolean;
@@ -134,6 +140,9 @@ export class Room {
   closed = false;
 
   private readonly kicked = new Set<string>();
+  /** Everyone banned from this room, by player id, with the browser they played in. It lasts as long as the room. */
+  private readonly banned = new Map<string, Ban & { device: string | null }>();
+  private huntingSince = 0;
   /** The host set the length of the hunt, so changing the map leaves it alone. */
   private huntChosen: boolean;
   private mapName = '';
@@ -201,12 +210,50 @@ export class Room {
     };
   }
 
+  /** Why this person may never come back to this room, or null. */
+  shuns(id: string, device: string | null): 'banned' | 'kicked' | null {
+    if (this.banOn(id, device)) return 'banned';
+    return this.kicked.has(id) ? 'kicked' : null;
+  }
+
+  /** The ban that keeps this person out, whether by their id or by their browser. */
+  banOn(id: string, device: string | null): Ban | null {
+    for (const b of this.banned.values()) if (b.id === id || (device !== null && b.device === device)) return b;
+    return null;
+  }
+
+  /** Everyone banned, oldest first. Says nothing about their browsers. */
+  get bans(): Ban[] {
+    return [...this.banned.values()].map(({ id, name, reason }) => ({ id, name, reason }));
+  }
+
+  /**
+   * Removes a person and keeps them out. Only cheating is announced with the
+   * alarm. False when there is no such person here. Checking who may ask for
+   * this is up to the caller.
+   */
+  ban(id: string, reason: Ban['reason']): boolean {
+    const m = this.members.get(id);
+    if (!m || m.brain) return false;
+    this.banned.set(id, { id, name: m.name, reason, device: m.device });
+    if (reason === 'cheating') this.broadcast({ t: 'cheater', id, name: m.name });
+    this.remove(id, reason === 'cheating' ? 'cheating' : 'banned');
+    return true;
+  }
+
+  /** Lets them come back. False when they were not banned. */
+  unban(id: string): boolean {
+    return this.banned.delete(id);
+  }
+
   /** Adds a person. Returns an error code when they may not come in. */
-  addHuman(identity: Identity, link: Link): ErrorCode | null {
-    if (this.kicked.has(identity.id)) return 'kicked';
+  addHuman(identity: Identity, link: Link, device: string | null = null): ErrorCode | null {
+    const shunned = this.shuns(identity.id, device);
+    if (shunned) return shunned;
     if (!this.hasSpace) return 'room_full';
     const m = this.newMember(identity.id, identity.name, identity.avatarUrl, identity.kind, null);
     m.link = link;
+    m.device = device;
     this.members.set(m.id, m);
     if (!this.members.has(this.hostId) || this.members.get(this.hostId)!.brain) this.hostId = m.id;
     if (this.phase === 'lobby') this.syncBots();
@@ -248,7 +295,7 @@ export class Room {
     this.dirty = true;
   }
 
-  remove(id: string, reason: 'left' | 'kicked'): void {
+  remove(id: string, reason: 'left' | 'kicked' | 'banned' | 'cheating'): void {
     const m = this.members.get(id);
     if (!m) return;
     this.members.delete(id);
@@ -264,7 +311,13 @@ export class Room {
     }
     if (this.hostId === id) this.pickHost();
     if (this.phase === 'lobby') this.syncBots();
-    if (!m.brain) this.system(reason === 'kicked' ? `${m.name} was shown the door.` : `${m.name} has left.`);
+    if (!m.brain) {
+      const how = {
+        left: 'has left.', kicked: 'was shown the door.', banned: 'was banned from this room by the host.',
+        cheating: 'was caught cheating and is banned from this room.',
+      }[reason];
+      this.system(`${m.name} ${how}`);
+    }
     this.dirty = true;
   }
 
@@ -283,7 +336,7 @@ export class Room {
 
   private newMember(id: string, name: string, avatarUrl: string | null, kind: Identity['kind'], brain: BotBrain | null): Member {
     return {
-      id, name, avatarUrl, kind, link: null, brain,
+      id, name, avatarUrl, kind, link: null, device: null, brain,
       role: 'spectator', alive: true, ready: brain !== null, score: 0, catches: 0, hunterTurns: 0,
       disconnectedAt: 0, loadedRound: 0, chat: new Bucket(0.8, 4),
       inRound: false, move: { pos: [0, 0, 0], vel: [0, 0, 0], grounded: false }, yaw: 0, pitch: 0,
@@ -455,9 +508,27 @@ export class Room {
       case 'disguise': case 'lock': case 'taunt': case 'decoy': case 'leaflets': case 'shoot': case 'megaphone':
         this.act(m, msg);
         return;
+      case 'tampered':
+        this.tampered(m, msg.what);
+        return;
       default:
         return;
     }
+  }
+
+  /**
+   * A player's own page says that a cover over their view was hidden. Nobody can
+   * say it of anyone else, and it only counts while that player had a cover.
+   */
+  private tampered(m: Member, what: Cover): void {
+    const now = this.deps.now();
+    if (m.brain || !m.inRound || !m.alive || m.role !== 'hunter') return;
+    const covered = what === 'blindfold'
+      ? this.phase === 'hiding' || (this.phase === 'hunting' && now - this.huntingSince < TAMPER_LATE_MS)
+      : m.blindedUntil > 0 && now < m.blindedUntil + TAMPER_LATE_MS;
+    if (!covered) return;
+    this.deps.log.info('A player was caught cheating', { room: this.code, player: m.id, what });
+    this.ban(m.id, 'cheating');
   }
 
   // ------------------------------------------------------------ round flow
@@ -618,6 +689,7 @@ export class Room {
 
   private beginHunting(): void {
     const now = this.deps.now();
+    this.huntingSince = now;
     for (const m of this.members.values()) {
       if (m.inRound && m.role === 'prop') m.autoTauntAt = now + AUTO_TAUNT_MS;
       if (m.inRound && m.role === 'hunter') m.shootReadyAt = now;
@@ -1072,7 +1144,9 @@ export class Room {
     for (const m of this.members.values()) {
       if (!m.link || m.link.congested()) continue;
       // While props hide, only props may see them. This covers late joiners too.
-      const blind = hiding && !(m.inRound && m.role === 'prop');
+      // Under leaflets nothing is sent either, so that clearing them away in the page shows no one.
+      const blind = hiding ? !(m.inRound && m.role === 'prop')
+        : m.inRound && m.alive && m.role === 'hunter' && now < m.blindedUntil - LEAFLET_CLEAR_MS;
       const players: PlayerSnap[] = [];
       // The receiver is in the list too: the client reads its own facing and role from it.
       for (const e of all) if (!blind || e.m.role === 'hunter') players.push(e.snap);

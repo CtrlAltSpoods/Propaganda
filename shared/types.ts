@@ -321,3 +321,11 @@ export interface Decoy {
   pos: Vec3;
   yaw: number;
 }
+
+/** Someone who may not come back to a room for as long as it exists, unless they are unbanned. */
+export interface Ban {
+  id: string;
+  name: string;
+  /** cheating: the game caught them. host: the host's choice. */
+  reason: 'cheating' | 'host';
+}
