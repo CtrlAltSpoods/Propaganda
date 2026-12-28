@@ -98,6 +98,7 @@ export class Game {
   reset(): void {
     this.loadToken++;
     this.loaded = false;
+    this.deps.audio.setMap(null);
     this.world?.dispose();
     this.world = null;
     this.clearRound();
@@ -138,6 +139,7 @@ export class Game {
       if (token !== this.loadToken) return;
       const active = activeProps(map.def, msg.layoutSeed);
       const world = createCollisionWorld(map, active);
+      this.deps.audio.setMap(map, world);
       this.world?.dispose();
       this.world = world;
       this.map = map;
