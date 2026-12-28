@@ -108,6 +108,23 @@ describe('hotel furnishing', () => {
     expect(problems).toEqual([]);
   });
 
+  it('uses the worktops in the kitchen and the linen cupboard, below its shelves', () => {
+    const onTop = (id: string) => props.filter((p) => p.room === id && !p.on && rooms.find((r) => r.id === id)!.counters!.some((c) => Math.abs(p.pos[1] - c.max[1]) < 0.001));
+    expect(onTop('kitchen').length).toBeGreaterThanOrEqual(12);
+    expect(onTop('linen').length).toBeGreaterThanOrEqual(3);
+    for (const p of onTop('linen')) expect(HOTEL_ITEMS[p.item].size[1], label(p)).toBeLessThan(0.43);
+  });
+
+  it('gives neighbouring bedrooms different beds and pictures', () => {
+    const bedrooms = rooms.filter((r) => r.kind === 'bedroom').map((r) => placements.filter((p) => p.room === r.id));
+    const beds = bedrooms.map((r) => r.find((p) => /bed$/i.test(p.item))?.item);
+    expect(new Set(beds).size).toBe(4);
+    for (let i = 1; i < beds.length; i++) expect(beds[i]).not.toBe(beds[i - 1]);
+    const pictures = bedrooms.map((r) => r.filter((p) => /picture$|^landscape$/i.test(p.item)).map((p) => p.item).join());
+    expect(pictures.every(Boolean)).toBe(true);
+    expect(new Set(pictures).size).toBeGreaterThanOrEqual(5);
+  });
+
   it('gives the same plan every time, and lights where the chandeliers are', () => {
     expect(planFurniture(rooms)).toEqual({ placements, lights, rugs });
     expect(lights.length).toBe(placements.filter((p) => p.item === 'chandelier' || p.item === 'grandChandelier').length);
