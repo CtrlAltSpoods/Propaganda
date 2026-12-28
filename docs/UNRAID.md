@@ -24,9 +24,13 @@ HTTPS, and:
 
 - turn on **WebSocket support** for the proxy host, or nobody can join a room;
 - allow request bodies of at least 200 MB, or larger map imports fail (some proxy services set a lower limit of their own);
+- set the proxy's read timeout to at least 300 seconds, because a queued map import sends nothing until it finishes;
 - set **Public address** to the HTTPS address, and **Behind a reverse proxy** to `1`.
 
-Discord sign-in also needs an application; see `DISCORD.md` when it lands.
+Discord sign-in also needs an application; see [Discord sign-in](DISCORD.md).
+
+Once **Public address** is an HTTPS address, everyone must use it, including at home.
+Sign-in, even as a guest, no longer works at `http://<unraid address>:3000`.
 
 ## Settings
 
