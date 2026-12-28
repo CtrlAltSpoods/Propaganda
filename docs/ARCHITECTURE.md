@@ -43,7 +43,7 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
 | `GET /api/health` | `{ ok: true }` with status 200 once the server can take players |
 | `GET /api/rooms` | `RoomSummary[]` |
 | `GET /api/maps` | `MapSummary[]` |
-| `POST /api/maps?name=...` | Raw GLB body, returns `{ summary, warnings }` |
+| `POST /api/maps?name=...` | Raw GLB or Source BSP body, returns `{ summary, warnings }` |
 | `GET /api/maps/:id/file.glb` | Imported map file (`MapDef.glbUrl`) |
 | `GET /api/maps/:id/props` | The uploader's `PropChoices` for an imported map |
 | `PUT /api/maps/:id/props` `PropChoices` | Uploader only, returns `{ summary, warnings }` |
@@ -80,6 +80,8 @@ low-poly to photorealistic, so they default to `look.style = 'natural'`:
   props and players take the same lighting, so disguises do not stand out by
   shading. Outlines and the interface stay the game's own. Quality settings scale
   texture size, shadows and draw distance, because these maps can be heavy.
+- **Source BSP** uploads are converted to a GLB once, at import, and only the GLB
+  is kept, so nothing else knows about the format ([MAPS.md](MAPS.md#source-engine-maps)).
 - **Server** handles uploads of up to `MAX_GLB_BYTES` without holding several in
   memory at once: one import at a time, with others queued.
 - **Fairness**: custom `PROP_` objects from the map make the best disguises in a

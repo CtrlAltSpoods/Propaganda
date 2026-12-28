@@ -1,8 +1,8 @@
 // Plays a real round in Chrome with two guests and bots, against a running server.
 //
-//   npx tsx tools/playtest-browser.ts <map name | file.glb> [output folder]     (env URL, default http://localhost:3000)
+//   npx tsx tools/playtest-browser.ts <map name | file.glb | file.bsp> [output folder]     (env URL, default http://localhost:3000)
 //
-// A .glb is imported through the game's own import screen first. Prints what each
+// A .glb or .bsp is imported through the game's own import screen first. Prints what each
 // player saw and any browser errors, and saves screenshots. Exits 1 on problems.
 // With EDIT=1 the import's props are changed in the prop editor before the round.
 import { mkdirSync } from 'node:fs';
@@ -55,8 +55,8 @@ try {
 
   await ann.getByRole('button', { name: 'Change map' }).click();
   let mapName = map;
-  if (map.endsWith('.glb')) {
-    mapName = `Test ${basename(map, '.glb')} ${began % 10_000}`;
+  if (/\.(glb|bsp)$/i.test(map)) {
+    mapName = `Test ${basename(map).replace(/\.\w+$/, '')} ${began % 10_000}`;
     await ann.locator('dialog.picker input[type=file]').setInputFiles(resolve(map));
     await ann.locator('dialog.picker').getByLabel('Map name').fill(mapName);
     await ann.getByRole('button', { name: 'Import map' }).click();

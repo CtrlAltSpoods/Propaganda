@@ -30,10 +30,10 @@ export function nameFromFile(file: string): string {
 }
 
 export function fileProblem(name: string, size: number): string | null {
-  if (!/\.glb$/i.test(name)) {
+  if (!/\.(glb|bsp)$/i.test(name)) {
     return /\.gltf$/i.test(name)
       ? 'That is a .gltf file. Export it as a single .glb file instead.'
-      : 'Maps need to be .glb files. Most 3D programs can export one.';
+      : 'Maps need to be .glb files, which most 3D programs can export, or Source engine .bsp files.';
   }
   if (size > MAX_GLB_BYTES) return `That file is ${megabytes(size)}. The limit is ${megabytes(MAX_GLB_BYTES)}.`;
   if (size === 0) return 'That file is empty.';
