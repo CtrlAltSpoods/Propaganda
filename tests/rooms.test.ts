@@ -277,6 +277,30 @@ describe('rooms', () => {
     expect(c.room.code).toBe(b.room.code);
   });
 
+  it('takes the length of the hunt from the map until the host sets one', () => {
+    const maps = fakeMaps(), [one] = maps.list();
+    maps.list = () => [one!, { ...one!, id: 'big', suggestedHunt: 300 }];
+    maps.has = (id) => id === 'field' || id === 'big';
+    const usual = DEFAULT_SETTINGS.huntSeconds;
+    const h = new Harness(7, maps);
+    const a = h.join('ann');
+    const hunt = (settings: object) => {
+      a.say({ t: 'settings', settings });
+      h.hub.tick();
+      return a.room.settings.huntSeconds;
+    };
+    a.say({ t: 'create', settings: { mapId: 'field' } });
+    expect(a.room.settings.huntSeconds).toBe(usual);
+    expect([hunt({ mapId: 'big' }), hunt({ rounds: 3 }), hunt({ mapId: 'field' }), hunt({ mapId: 'big' })]).toEqual([300, 300, usual, 300]);
+    // Set by hand, even to the usual length, it stays.
+    expect([hunt({ huntSeconds: usual }), hunt({ mapId: 'field' }), hunt({ mapId: 'big' })]).toEqual([usual, usual, usual]);
+
+    a.say({ t: 'create', settings: { mapId: 'big' } });
+    expect(a.room.settings.huntSeconds).toBe(300);
+    a.say({ t: 'create', settings: { mapId: 'big', huntSeconds: 120 } });
+    expect([a.room.settings.huntSeconds, hunt({ mapId: 'field' })]).toEqual([120, 120]);
+  });
+
   it('lets only the host change settings, start and kick', () => {
     const h = new Harness();
     const a = h.join('ann'), b = h.join('bob');

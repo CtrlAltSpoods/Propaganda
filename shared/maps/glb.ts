@@ -1,4 +1,4 @@
-import { GLB_LIMITS } from '../constants.ts';
+import { GLB_LIMITS, SETTING_LIMITS } from '../constants.ts';
 import { getProp, PROPS } from '../props/catalog.ts';
 import { createRng } from '../rng.ts';
 import type { LoadedMap, MapDef, MapLook, PropChoices, PropDef, PropPlacement, Spawn, Vec3 } from '../types.ts';
@@ -183,6 +183,8 @@ async function parse(
   const players = extras.suggestedPlayers;
   const suggested: [number, number] = Array.isArray(players) && players.length === 2 && players.every((n) => Number.isInteger(n) && n >= 2 && n <= 16) && players[0] <= players[1]
     ? [players[0], players[1]] : width < 25 ? [2, 6] : width < 60 ? [4, 12] : [6, 16];
+  const hunt = extras.suggestedHunt;
+  const [shortest, longest] = SETTING_LIMITS.huntSeconds;
   const def: MapDef = {
     id: opts.id,
     name: cleanText(opts.name, 40) || 'Imported map',
@@ -202,6 +204,7 @@ async function parse(
     ...(opts.packed && { packed: true as const }),
     ...(applied && { propChoices: applied }),
     suggestedPlayers: suggested,
+    ...(Number.isInteger(hunt) && hunt >= shortest && hunt <= longest && { suggestedHunt: hunt as number }),
   };
   return { map: { def, triangles }, warnings };
 }

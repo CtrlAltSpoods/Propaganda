@@ -40,6 +40,7 @@ export function summarise(map: MapDef, ownerId?: string): MapSummary {
     style: map.look.style ?? 'poster',
     propCount: map.props.length,
     ...(map.suggestedPlayers && { suggestedPlayers: map.suggestedPlayers }),
+    ...(map.suggestedHunt && { suggestedHunt: map.suggestedHunt }),
     ...(ownerId && { ownerId }),
   };
 }
