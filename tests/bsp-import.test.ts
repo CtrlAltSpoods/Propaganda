@@ -256,10 +256,10 @@ describe('BSP files that cannot be used', () => {
       b.writeInt32LE(version, 4);
       refused(b, /version \d+\. Versions 19 to 21 work/);
     }
-    // A table marked as LZMA-compressed.
+    // A table marked as LZMA-compressed that is not.
     const packed = Buffer.from(good);
     packed.writeUInt32LE(123456, 8 + 7 * 16 + 12);
-    refused(packed, /compressed/);
+    refused(packed, /damaged or incomplete \(compressed data\)/);
     // A table whose size is not a whole number of records.
     const odd = Buffer.from(good);
     odd.writeInt32LE(odd.readInt32LE(8 + 3 * 16 + 4) - 4, 8 + 3 * 16 + 4);

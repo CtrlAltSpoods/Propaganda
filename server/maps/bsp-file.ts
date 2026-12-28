@@ -5,6 +5,7 @@
  */
 import { MAX_GLB_BYTES } from '../../shared/constants.ts';
 import { MapImportError } from '../../shared/maps/glb-file.ts';
+import { LZMA_LIMITS, lzmaSize, unpackLump } from './bsp-lzma.ts';
 
 export const isBsp = (b: Uint8Array): boolean => b.length >= 4 && b[0] === 0x56 && b[1] === 0x42 && b[2] === 0x53 && b[3] === 0x50;
 
@@ -102,13 +103,24 @@ export function readBsp(bytes: Uint8Array): Bsp {
   };
   const order = fits(0) ? 0 : version === 21 && fits(1) ? 1 : damaged('the end is missing');
 
+  // Tables may be LZMA-compressed. Only those the import uses are unpacked, each once, within one allowance.
+  let budget: number = LZMA_LIMITS.total;
+  const unpack = (data: Uint8Array, expected: number): Uint8Array => {
+    const out = unpackLump(data, expected, budget);
+    budget -= out.length;
+    return out;
+  };
+  const tables = new Map<number, Uint8Array>();
   const raw = (i: number): Uint8Array => {
+    let data = tables.get(i);
+    if (data) return data;
     const { offset, length } = entry(i, order);
-    // A four-character code here means the table is LZMA-compressed.
-    if (length > 0 && view.getUint32(8 + i * 16 + 12, true) !== 0) {
-      throw new MapImportError('This BSP is compressed. Unpack it first (bspzip -repack with no -compress), or use the map\'s original file.');
-    }
-    return bytes.subarray(offset, offset + length);
+    data = bytes.subarray(offset, offset + length);
+    // A number in the entry's last field is the table's size once unpacked.
+    const unpacked = view.getUint32(8 + i * 16 + 12, true);
+    if (length > 0 && unpacked !== 0) data = unpack(data, unpacked);
+    tables.set(i, data);
+    return data;
   };
   const table = (i: number, stride: number, max: number, what: string): Lump => {
     const data = raw(i);
@@ -155,7 +167,7 @@ export function readBsp(bytes: Uint8Array): Bsp {
     }
     bsp.textureNames.push(name);
   }
-  bsp.staticProps = readStaticProps(bytes, raw(35), entry(35, order).offset);
+  bsp.staticProps = readStaticProps(bytes, raw(35), entry(35, order).offset, unpack);
   return bsp;
 }
 
@@ -211,7 +223,7 @@ export function readEntities(bytes: Uint8Array): Entity[] {
 }
 
 /** The 'sprp' game table: which models stand where. The models themselves are not in the file. */
-function readStaticProps(file: Uint8Array, lump: Uint8Array, lumpOffset: number): StaticProp[] {
+function readStaticProps(file: Uint8Array, lump: Uint8Array, lumpOffset: number, unpack: (data: Uint8Array, expected: number) => Uint8Array): StaticProp[] {
   if (lump.length < 4) return [];
   const head = new DataView(lump.buffer, lump.byteOffset, lump.byteLength);
   const count = head.getInt32(0, true);
@@ -222,7 +234,17 @@ function readStaticProps(file: Uint8Array, lump: Uint8Array, lumpOffset: number)
     let offset = head.getInt32(at + 8, true);
     const length = head.getInt32(at + 12, true);
     // Absolute in most games; relative to the table in a few.
-    if (offset < lumpOffset || offset + length > lumpOffset + lump.length) offset += lumpOffset;
+    const packed = (head.getUint16(at + 4, true) & 1) !== 0;
+    // For a compressed entry the length is the unpacked one, and says nothing about where it lies.
+    if (offset < lumpOffset || (!packed && offset + length > lumpOffset + lump.length)) offset += lumpOffset;
+    if (packed) {
+      // Compressed on its own. It runs up to where the next entry starts.
+      let end = i + 1 < count ? head.getInt32(at + 16 + 8, true) : lumpOffset + lump.length;
+      if (end < lumpOffset) end += lumpOffset;
+      if (offset < 0 || end <= offset || end > file.length) return [];
+      const data = file.subarray(offset, end);
+      return parseStaticProps(unpack(data, lzmaSize(data)));
+    }
     if (length < 12 || offset < 0 || offset + length > file.length) return [];
     return parseStaticProps(file.subarray(offset, offset + length));
   }
