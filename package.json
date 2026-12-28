@@ -1,6 +1,6 @@
 {
   "name": "propergander",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "A 3D multiplayer prop hunt for the browser. Trust no chair.",

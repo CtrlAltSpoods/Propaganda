@@ -52,6 +52,25 @@ jobs:
           test "$(docker inspect -f '{{.State.ExitCode}}' game)" = "0"
           docker start game
           curl -fsS --retry 20 --retry-delay 1 --retry-all-errors -b jar http://localhost:3000/api/me | grep -q '"name":"Test"'
+      - name: Check that it serves the realistic maps
+        run: |
+          set -o pipefail
+          trap 'echo "::error::Failed at: $BASH_COMMAND"; docker logs game' ERR
+          if [ "$(jq -r .tag packs.lock.json)" = "null" ]; then
+            echo "packs.lock.json names no release, so there is nothing to check."
+            exit 0
+          fi
+          curl -fsS http://localhost:3000/api/maps -o maps.json
+          jq -e 'any(.[]; .id == "hotel" and .download.bytes > 0 and .download.liteBytes > 0)' maps.json
+          curl -fsS http://localhost:3000/packs/index.json -o index.json
+          jq -r '.files | to_entries[] | "\(.key) \(.value.hash)"' index.json > files.txt
+          test -s files.txt
+          while read -r file hash; do
+            sum=$(curl -fsS "http://localhost:3000/packs/$file?v=$hash" | sha256sum | cut -c1-16)
+            echo "$file $sum"
+            test "$sum" = "$hash"
+          done < files.txt
+          docker exec game grep -q 'Microsoft Rocketbox notice' packs/ASSETS.md
 
   publish:
     needs: test
