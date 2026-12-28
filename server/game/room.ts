@@ -12,8 +12,8 @@ import type { CollisionWorld } from '../../shared/physics/index.ts';
 import { getProp } from '../../shared/props/catalog.ts';
 import type { ClientMsg, ErrorCode, GameEvent, PlayerSnap, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
 import type {
-  ActiveProp, Decoy, Identity, InputCmd, LoadedMap, MoveState, Phase, PropChoices, PropDef, Role, RoomPlayer,
-  RoomSettings, RoomState, RoomSummary, Spawn, Vec3,
+  ActiveProp, Decoy, Identity, InputCmd, LoadedMap, MoveState, Phase, PropChoices, PropDef, Role, RolePreference,
+  RoomPlayer, RoomSettings, RoomState, RoomSummary, Spawn, Vec3,
 } from '../../shared/types.ts';
 import type { BotBrain, BotView, Logger, MapStore, NavGrid } from '../contracts.ts';
 import { History, resolveShot, type ShotTarget } from './combat.ts';
@@ -59,6 +59,8 @@ const HOST_HANDOVER_MS = 10_000;
 const DISGUISE_COOLDOWN_MS = 300;
 const COOLDOWN_SLACK_MS = 20;
 const MAX_DECOYS = 40;
+/** How often each preference hunts, next to a player without one. */
+const HUNTER_SHARE: Record<RolePreference, number> = { any: 1, hunter: 3, prop: 1 / 3 };
 const BOT_NAMES = [
   'Comrade Lamp', 'Citizen Stool', 'Inspector Bucket', 'Deputy Teapot', 'Agent Turnip', 'Clerk Cabinet',
   'Officer Bollard', 'Minister Sofa', 'Auditor Crate', 'Warden Barrel', 'Delegate Gnome', 'Marshal Vase',
@@ -74,6 +76,7 @@ interface Member {
   role: Role;
   alive: boolean;
   ready: boolean;
+  prefers: RolePreference;
   score: number;
   catches: number;
   hunterTurns: number;
@@ -284,7 +287,7 @@ export class Room {
   private newMember(id: string, name: string, avatarUrl: string | null, kind: Identity['kind'], brain: BotBrain | null): Member {
     return {
       id, name, avatarUrl, kind, link: null, brain,
-      role: 'spectator', alive: true, ready: brain !== null, score: 0, catches: 0, hunterTurns: 0,
+      role: 'spectator', alive: true, ready: brain !== null, prefers: 'any', score: 0, catches: 0, hunterTurns: 0,
       disconnectedAt: 0, loadedRound: 0, chat: new Bucket(0.8, 4),
       inRound: false, move: { pos: [0, 0, 0], vel: [0, 0, 0], grounded: false }, yaw: 0, pitch: 0,
       ack: 0, lastSeq: 0, queue: [], tokens: 0, lastCmdAt: 0,
@@ -341,8 +344,8 @@ export class Room {
     for (const m of this.members.values()) {
       players.push({
         id: m.id, name: m.name, avatarUrl: m.avatarUrl, kind: m.kind, role: m.role, alive: m.alive,
-        connected: m.brain !== null || m.link !== null, ready: m.ready, score: m.score, catches: m.catches,
-        ping: m.link ? Math.round(m.link.ping) : 0,
+        connected: m.brain !== null || m.link !== null, ready: m.ready, prefers: m.prefers, score: m.score,
+        catches: m.catches, ping: m.link ? Math.round(m.link.ping) : 0,
       });
     }
     return {
@@ -412,6 +415,12 @@ export class Room {
       case 'ready':
         if (lobby && m.ready !== msg.ready) {
           m.ready = msg.ready;
+          this.dirty = true;
+        }
+        return;
+      case 'prefer':
+        if (lobby && m.prefers !== msg.role) {
+          m.prefers = msg.role;
           this.dirty = true;
         }
         return;
@@ -533,14 +542,18 @@ export class Room {
     });
   }
 
-  /** Hunters are those who have hunted least, so everyone gets a turn. */
+  /**
+   * Hunters are those who have hunted least for their share, so everyone gets a
+   * turn. Among players who prefer the same, that is a plain rotation in random
+   * order; a preference makes its own side come round more often, not always.
+   */
   private assignRoles(): void {
     const all = [...this.members.values()];
     const n = all.length;
     const auto = Math.max(1, Math.round(n / 4));
     const hunters = Math.max(1, Math.min(this.settings.hunters > 0 ? this.settings.hunters : auto, n - 1));
-    const order = all.map((m) => ({ m, tie: this.deps.rng() }))
-      .sort((a, b) => a.m.hunterTurns - b.m.hunterTurns || a.tie - b.tie);
+    const order = all.map((m) => ({ m, due: (m.hunterTurns + this.deps.rng()) / HUNTER_SHARE[m.prefers] }))
+      .sort((a, b) => a.due - b.due);
     order.forEach(({ m }, i) => {
       m.role = i < hunters ? 'hunter' : 'prop';
       if (i < hunters) m.hunterTurns++;

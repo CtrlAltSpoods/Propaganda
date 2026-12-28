@@ -264,6 +264,9 @@ export interface RayHit {
 
 export type Role = 'prop' | 'hunter' | 'spectator';
 
+/** The side a player would rather be on. It makes that side likelier, never certain. */
+export type RolePreference = 'any' | 'prop' | 'hunter';
+
 export type Phase = 'lobby' | 'loading' | 'hiding' | 'hunting' | 'roundEnd' | 'matchEnd';
 
 export interface RoomSettings {
@@ -289,6 +292,7 @@ export interface RoomPlayer {
   alive: boolean;
   connected: boolean;
   ready: boolean;
+  prefers: RolePreference;
   score: number;
   catches: number;
   ping: number;

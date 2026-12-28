@@ -1,6 +1,7 @@
 /** Interfaces between client modules. CONTRACT FILE. */
 import type {
-  ActiveProp, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RoomSettings, RoomState, RoomSummary, Vec3,
+  ActiveProp, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState,
+  RoomSummary, Vec3,
 } from '../shared/types.ts';
 import type { CollisionWorld } from '../shared/physics/contract.ts';
 import type { GameEvent } from '../shared/protocol.ts';
@@ -176,6 +177,8 @@ export interface UiActions {
   leaveRoom(): void;
   updateRoom(settings: Partial<RoomSettings>): void;
   setReady(ready: boolean): void;
+  /** Asks for a side when roles are drawn. */
+  prefer(role: RolePreference): void;
   startMatch(): void;
   kick(id: string): void;
   chat(text: string): void;
