@@ -126,8 +126,12 @@ export interface Lamp {
  * natural: draw the map's own materials faithfully, whether realistic or
  *          stylised: textures, normal/roughness maps, transparency, no
  *          poster effects on the scene.
+ * realistic: natural, for maps made of photo-scanned assets: people are drawn
+ *          as realistic animated characters, rooms light themselves by
+ *          reflection, and corners are shaded. A realistic map brings all of
+ *          its own props, so none of the game's low-poly ones stand in it.
  */
-export type MapStyle = 'poster' | 'natural';
+export type MapStyle = 'poster' | 'natural' | 'realistic';
 
 export interface MapLook {
   /** Absent means 'poster'. Imported maps are 'natural' unless they say otherwise. */

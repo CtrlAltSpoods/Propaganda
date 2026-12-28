@@ -10,11 +10,16 @@ import * as THREE from 'three';
 import { INK } from '../../shared/palette.ts';
 import type { MapDef, MapLook, MapStyle } from '../../shared/types.ts';
 
-export type Style = MapStyle;
+/** How a map is shaded. A realistic map is shaded as a natural one, with extras on top. */
+export type Style = Exclude<MapStyle, 'realistic'>;
 
 /** Absent means poster; the importer marks imported maps natural. */
 export function styleFor(def: MapDef): Style {
-  return def.look.style === 'natural' ? 'natural' : 'poster';
+  return def.look.style === 'natural' || def.look.style === 'realistic' ? 'natural' : 'poster';
+}
+
+export function isRealistic(def: MapDef): boolean {
+  return def.look.style === 'realistic';
 }
 
 // ---------------------------------------------------------------- materials
@@ -190,7 +195,8 @@ export interface PostSettings {
 export interface Post {
   target: THREE.WebGLRenderTarget;
   setSize(w: number, h: number, samples: number): void;
-  setStyle(style: Style, s: PostSettings, exposure: number): void;
+  /** shade from 0 to 1 darkens corners and contact lines; only realistic maps ask for it. */
+  setStyle(style: Style, s: PostSettings, exposure: number, shade?: number): void;
   /** Draws the target to the screen. */
   draw(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, fog: THREE.Fog | null): void;
   dispose(): void;
@@ -238,6 +244,9 @@ export function createPost(): Post {
       uStep: { value: 1 },
       uThin: { value: 0 },
       uExposure: { value: 1 },
+      uShade: { value: 0 },
+      /** Half the view's width and height at one metre away. */
+      uTan: { value: new THREE.Vector2(1, 1) },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -245,7 +254,8 @@ export function createPost(): Post {
     fragmentShader: /* glsl */ `
       uniform sampler2D tColor, tDepth;
       uniform vec2 uTexel, uFog;
-      uniform float uNear, uFar, uPix, uInk, uHalftone, uGrain, uNatural, uScale, uStep, uThin, uExposure;
+      uniform float uNear, uFar, uPix, uInk, uHalftone, uGrain, uNatural, uScale, uStep, uThin, uExposure, uShade;
+      uniform vec2 uTan;
       uniform vec3 uInkColor;
       varying vec2 vUv;
 
@@ -263,6 +273,35 @@ export function createPost(): Post {
         return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
       }
 
+      // Where a pixel is, in metres, seen from the camera.
+      vec3 place(vec2 uv) {
+        float z = 1.0 / inv(uv);
+        return vec3((uv * 2.0 - 1.0) * uTan * z, -z);
+      }
+      // How open to the room a point is: 1 in the open, less in corners and
+      // where things touch. Compares the point with others around it on
+      // screen, out to about half a metre.
+      float openness(vec2 uv) {
+        vec3 p = place(uv);
+        if (-p.z > uFar * 0.95) return 1.0;
+        // The surface direction comes from the nearer neighbour each way, so an edge does not bend it.
+        vec3 r = place(uv + vec2(uTexel.x, 0.0)) - p, l = p - place(uv - vec2(uTexel.x, 0.0));
+        vec3 u = place(uv + vec2(0.0, uTexel.y)) - p, d = p - place(uv - vec2(0.0, uTexel.y));
+        vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+        float reach = 0.55;
+        vec2 span = reach / (-p.z * uTan * 2.0);
+        float turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        float sum = 0.0;
+        for (int i = 0; i < 14; i++) {
+          float t = (float(i) + 0.5) / 14.0;
+          float a = turn + float(i) * 2.3999632;
+          vec3 v = place(uv + vec2(cos(a), sin(a)) * span * sqrt(t)) - p;
+          float d2 = dot(v, v);
+          sum += max(0.0, dot(n, v) - 0.012 * -p.z - 0.01) / (d2 + 0.004) * step(d2, reach * reach * 2.5);
+        }
+        return clamp(1.0 - sum * (0.5 / 14.0), 0.0, 1.0);
+      }
+
       void main() {
         // Texel centres come from the pixel itself. The screen's viewport can
         // be a pixel larger than the target when the window size times the
@@ -271,6 +310,7 @@ export function createPost(): Post {
         vec2 uv = gl_FragCoord.xy * uTexel;
         vec3 col = texture2D(tColor, uv).rgb;
         if (uNatural > 0.5) {
+          if (uShade > 0.0) col *= mix(1.0, openness(uv), uShade);
           col = aces(col * uExposure);
           float v = length(vUv - 0.5);
           col *= 1.0 - 0.18 * smoothstep(0.45, 0.85, v);
@@ -337,8 +377,9 @@ export function createPost(): Post {
       u.uStep!.value = inkStep(h);
       u.uThin!.value = inkThin(h);
     },
-    setStyle(style, s, exposure) {
+    setStyle(style, s, exposure, shade = 0) {
       u.uExposure!.value = exposure;
+      u.uShade!.value = shade;
       u.uNatural!.value = style === 'natural' ? 1 : 0;
       u.uInk!.value = s.ink;
       u.uHalftone!.value = s.halftone;
@@ -349,7 +390,9 @@ export function createPost(): Post {
       u.tDepth!.value = target.depthTexture;
       u.uNear!.value = camera.near;
       u.uFar!.value = camera.far;
-      u.uPix!.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / target.height;
+      const tan = Math.tan((camera.fov * Math.PI) / 360);
+      u.uPix!.value = (2 * tan) / target.height;
+      (u.uTan!.value as THREE.Vector2).set(tan * camera.aspect, tan);
       if (fog) (u.uFog!.value as THREE.Vector2).set(fog.near, fog.far);
       renderer.setRenderTarget(null);
       renderer.render(scene, cam);

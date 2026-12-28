@@ -75,6 +75,12 @@ export async function loadGlbAssets(url: string, renderer?: THREE.WebGLRenderer)
   };
 }
 
+/** Loads any GLB as it is, animations included, with the decoders the game bundles. */
+export async function loadModel(url: string, renderer?: THREE.WebGLRenderer): Promise<GLTF> {
+  const { json, bin } = await download(url);
+  return decode(json, bin, renderer);
+}
+
 async function download(url: string): Promise<{ json: Json; bin: Uint8Array }> {
   const response = await fetch(url, { credentials: 'same-origin' });
   if (!response.ok) throw new Error(`The map could not be downloaded (${response.status}).`);

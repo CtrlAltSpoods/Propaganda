@@ -427,7 +427,7 @@ function readLook(json: Json, lights: number[], worlds: Map<number, Mat4>, custo
     const v: unknown = wanted[key];
     const range = ranges[key];
     let ok = false;
-    if (key === 'style') ok = v === 'poster' || v === 'natural';
+    if (key === 'style') ok = v === 'poster' || v === 'natural' || v === 'realistic';
     else if (key === 'sunDir') ok = Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n) && Math.abs(n) <= 1e6) && v.some((n) => n !== 0);
     else if (range) ok = Number.isFinite(v) && (v as number) >= range[0] && (v as number) <= range[1];
     else ok = typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);

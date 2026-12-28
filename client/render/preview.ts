@@ -8,11 +8,15 @@
  *   ?fp=1                first person with the stamp gun
  *   ?idle=1              the showcase flight
  *   ?t=<seconds>         freeze the clock, for repeatable pictures
+ *   ?glb=<url>           a map file instead of a built-in map
+ *   ?cam=x,y,z,yaw,pitch,fov   a fixed camera
+ *   ?people=0            leave the test players out
  */
 import { EYE_HEIGHT } from '../../shared/constants.ts';
 import { activeProps, BUILTIN_MAPS, builtinMap } from '../../shared/maps/index.ts';
 import type { GameEvent } from '../../shared/protocol.ts';
-import type { MapDef, Vec3 } from '../../shared/types.ts';
+import { parseGlbMap } from '../../shared/maps/glb.ts';
+import type { LoadedMap, MapDef, MapStyle, Vec3 } from '../../shared/types.ts';
 import type { Quality, RenderPlayer } from '../contracts.ts';
 import { createRenderer, posterDataUrl } from './index.ts';
 
@@ -22,20 +26,49 @@ const panel = document.querySelector<HTMLElement>('#panel')!;
 const renderer = createRenderer(canvas);
 renderer.setQuality((q.get('q') as Quality | null) ?? 'medium');
 
-let def: MapDef = builtinMap(q.get('map') ?? '') ?? BUILTIN_MAPS[0]!;
-if (q.get('style') === 'natural') def = { ...def, look: { ...def.look, style: 'natural' } };
-const map = { def };
+let map: LoadedMap = { def: builtinMap(q.get('map') ?? '') ?? BUILTIN_MAPS[0]! };
+if (q.get('glb')) {
+  // A map file served by the dev server, read the way an import is.
+  const url = q.get('glb')!;
+  const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
+  const parsed = await parseGlbMap(bytes, { id: 'preview', name: 'Preview', glbUrl: url });
+  for (const w of parsed.warnings) console.warn(w);
+  map = parsed.map;
+}
+let def: MapDef = map.def;
+if (q.get('style')) def = map.def = { ...def, look: { ...def.look, style: q.get('style') as MapStyle } };
 const active = activeProps(def, 42);
 const idle = q.get('idle') === '1';
 const firstPerson = q.get('fp') === '1';
 const frozen = q.has('t') ? Number(q.get('t')) : null;
+/** ?cam=x,y,z,yaw,pitch,fov fixes the camera. */
+const fixed = q.get('cam')?.split(',').map(Number) ?? null;
 
 const hunterSpawn = def.spawns.hunters[0]!;
 const propSpawn = def.spawns.props[0]!;
 const mid: Vec3 = [(hunterSpawn.pos[0] + propSpawn.pos[0]) / 2, propSpawn.pos[1], (hunterSpawn.pos[2] + propSpawn.pos[2]) / 2];
 const sample = active[0];
 
+/** ?cast=hunter,x,z,yaw,walk;prop,x,z,yaw;chair:PROP_Chair,x,z,yaw places chosen players instead of the usual troupe. */
+const chosen = q.get('cast')?.split(';').map((entry, i) => {
+  const [who = 'prop', x = '0', z = '0', yaw = '0', gait = ''] = entry.split(',');
+  const [role, prop] = who.split(':');
+  return { i, role: role === 'hunter' ? 'hunter' as const : 'prop' as const, prop: prop ? def.customProps?.find((d) => d.name.toLowerCase() === prop.toLowerCase())?.id ?? prop : null, x: Number(x), z: Number(z), yaw: Number(yaw), walk: gait === 'walk' || gait === 'run', pace: gait === 'run' ? 5 : 1.5 };
+}) ?? null;
+
 function players(t: number): RenderPlayer[] {
+  if (chosen) {
+    return chosen.map((c) => {
+      // Walkers pace a small circle, so their stride can be judged.
+      const r = 0.7, a = c.yaw + (t * c.pace) / r;
+      return {
+        id: `cast${c.i}`, name: c.role === 'hunter' ? 'Inspector' : 'Guest', role: c.role, prop: c.prop, pitch: 0, grounded: true, isSelf: false, showName: false,
+        moving: c.walk,
+        pos: (c.walk ? [c.x + Math.sin(a) * r, mid[1], c.z + Math.cos(a) * r] : [c.x, mid[1], c.z]) as Vec3,
+        yaw: c.walk ? a - Math.PI / 2 : c.yaw,
+      };
+    });
+  }
   const walk = (i: number, r: number): Vec3 => [mid[0] + Math.sin(t * 0.8 + i * 2) * r, mid[1], mid[2] + Math.cos(t * 0.8 + i * 2) * r];
   const yawOf = (i: number) => t * 0.8 + i * 2 + Math.PI / 2 + Math.PI;
   const base = { pitch: Math.sin(t) * 0.3, moving: true, grounded: true, isSelf: false, showName: false };
@@ -73,7 +106,7 @@ async function start(): Promise<void> {
   else await renderer.loadMap(map, active);
 
   const kinds = [...new Set(active.map((p) => p.prop))].slice(0, 14);
-  panel.innerHTML = kinds.map((id) => `<img src="${renderer.propIcon(map, id)}" title="${id}">`).join('')
+  if (q.get('panel') !== '0') panel.innerHTML = kinds.map((id) => `<img src="${renderer.propIcon(map, id)}" title="${id}">`).join('')
     + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `<img class="poster" src="${posterDataUrl(i, 160, 240)}">`).join('');
 
   let last = performance.now();
@@ -97,12 +130,14 @@ async function start(): Promise<void> {
       const orbit = frozen ?? t * 0.15;
       renderer.render({
         dt: frozen === null ? dt : 1 / 60,
-        camera: firstPerson
+        camera: fixed
+          ? { pos: [fixed[0]!, fixed[1]!, fixed[2]!], yaw: fixed[3] ?? 0, pitch: fixed[4] ?? 0, fov: fixed[5] ?? 70 }
+          : firstPerson
           ? { pos: [mid[0], mid[1] + EYE_HEIGHT, mid[2] + 6], yaw: Math.sin(t * 0.4) * 0.3, pitch: -0.1, fov: 80 }
           : { pos: [mid[0] + Math.sin(orbit) * 9, mid[1] + 3.2, mid[2] + Math.cos(orbit) * 9], yaw: orbit, pitch: -0.25, fov: 70 },
-        players: players(t),
-        decoys: [{ id: 1, prop: sample?.prop ?? 'crate', pos: [mid[0] + 1, mid[1], mid[2] + 2], yaw: 0.5 }],
-        highlightProp: sample?.index ?? -1,
+        players: q.get('people') === '0' ? [] : players(t),
+        decoys: q.get('people') === '0' || chosen ? [] : [{ id: 1, prop: sample?.prop ?? 'crate', pos: [mid[0] + 1, mid[1], mid[2] + 2], yaw: 0.5 }],
+        highlightProp: q.get('people') === '0' || q.get('mark') === '0' ? -1 : sample?.index ?? -1,
         viewModel: firstPerson,
       });
     }
