@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fitLines, posterArt } from '../client/render/posters.ts';
-import { styleFor, SURF } from '../client/render/look.ts';
+import { inkStep, styleFor, SURF } from '../client/render/look.ts';
 import { mergeParts } from '../client/render/world.ts';
 import { personParts } from '../client/render/characters.ts';
 import { POSTERS } from '../shared/posters.ts';
@@ -73,5 +73,19 @@ describe('map styles', () => {
     const map = starterMap({ id: 't', name: 'T', tagline: '', description: '' });
     expect(styleFor(map)).toBe('poster');
     expect(styleFor({ ...map, look: { ...map.look, style: 'natural' } })).toBe('natural');
+  });
+});
+
+describe('key lines', () => {
+  it('samples whole texels apart at every window height', () => {
+    for (let h = 1; h <= 4400; h++) {
+      const step = inkStep(h);
+      expect(Number.isInteger(step)).toBe(true);
+      expect(step).toBeGreaterThanOrEqual(1);
+    }
+    expect(inkStep(720)).toBe(1);
+    expect(inkStep(1271)).toBe(1);
+    expect(inkStep(1906)).toBe(2);
+    expect(inkStep(2880)).toBe(3);
   });
 });
