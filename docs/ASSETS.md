@@ -48,6 +48,8 @@ the bake tools fetch them from their source.
 | [dark_wood](https://polyhaven.com/a/dark_wood) | texture | Poly Haven | Dario Barresi, Dimitrios Savva, Rico Cilliers | CC0-1.0 | 6.8 MB |
 | [floral_jacquard](https://polyhaven.com/a/floral_jacquard) | texture | Poly Haven | colormass, Rico Cilliers | CC0-1.0 | 18.6 MB |
 | [herringbone_parquet](https://polyhaven.com/a/herringbone_parquet) | texture | Poly Haven | Jenelle van Heerden, Sergej Majboroda | CC0-1.0 | 7.5 MB |
+| [large_sandstone_blocks](https://polyhaven.com/a/large_sandstone_blocks) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 7.4 MB |
+| [marble_tiles](https://polyhaven.com/a/marble_tiles) | texture | Poly Haven | Charlotte Baglioni | CC0-1.0 | 8.5 MB |
 | [painted_plaster_wall](https://polyhaven.com/a/painted_plaster_wall) | texture | Poly Haven | Amal Kumar | CC0-1.0 | 8.9 MB |
 
 ## Microsoft Rocketbox notice
