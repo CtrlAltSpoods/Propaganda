@@ -159,6 +159,12 @@ export class World {
         // Nothing in the building moves, so its placing is worked out once.
         glb.scenery.updateMatrixWorld(true);
         glb.scenery.traverse((o) => { o.matrixAutoUpdate = false; });
+        // Walls shade from the face the sun strikes, not their inner one: otherwise light
+        // creeps round a thin wall onto whatever is fixed to its inside, such as a ceiling moulding.
+        glb.scenery.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (mesh.isMesh) for (const mat of [mesh.material].flat()) mat.shadowSide = THREE.DoubleSide;
+        });
       }
     } else if (map.triangles && !map.def.pieces.length) this.addTriangles(map.triangles);
     for (const def of map.def.customProps ?? []) {

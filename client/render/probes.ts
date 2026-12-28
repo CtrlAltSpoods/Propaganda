@@ -219,7 +219,14 @@ const OCT = /* glsl */ `
   }`;
 
 /** The shader text that reads the atlas, for a layout and a number of probes. */
-export function probeChunk(layout: AtlasLayout, probes: number): string {
+export function probeChunk(layout: AtlasLayout, probes: number, specs?: readonly ProbeSpec[]): string {
+  // Written into the shader where known: as uniforms they would be sent again for every material in every frame.
+  const list = (pick: (s: ProbeSpec) => readonly number[]) => `vec3[PROBE_COUNT](${specs!.map((s) => `vec3(${pick(s).map((v) => v.toFixed(4)).join(', ')})`).join(', ')})`;
+  const boxes = specs
+    ? `const vec3 uProbeCentre[PROBE_COUNT] = ${list((s) => s.pos)};
+  const vec3 uProbeHalf[PROBE_COUNT] = ${list((s) => s.half ?? [0, 0, 0])};`
+    : `uniform vec3 uProbeCentre[PROBE_COUNT];
+  uniform vec3 uProbeHalf[PROBE_COUNT];`;
   const n = layout.levels.length;
   const rects = layout.levels.map((l) => `vec3(${l.x.toFixed(1)}, ${l.y.toFixed(1)}, ${l.size.toFixed(1)})`).join(', ');
   return /* glsl */ `
@@ -227,8 +234,7 @@ export function probeChunk(layout: AtlasLayout, probes: number): string {
   #define PROBE_LEVELS ${n}
   uniform sampler2D uProbeAtlas;
   uniform lowp sampler3D uProbeZones;
-  uniform vec3 uProbeCentre[PROBE_COUNT];
-  uniform vec3 uProbeHalf[PROBE_COUNT];
+  ${boxes}
   uniform vec3 uZoneMin, uZoneInv;
   uniform vec2 uAtlasTexel;
   uniform float uProbeIntensity;
@@ -348,7 +354,7 @@ export class Probes {
   constructor(specs: readonly ProbeSpec[], bounds: Bounds, readonly side: number) {
     this.specs = specs.slice(0, MAX_PROBES);
     this.layout = atlasLayout(side, this.specs.length);
-    this.chunk = probeChunk(this.layout, this.specs.length);
+    this.chunk = probeChunk(this.layout, this.specs.length, this.specs);
     this.key = `probes${serial++}:${this.specs.length}:${side}`;
     this.front = makeAtlas(this.layout);
     this.back = makeAtlas(this.layout);
@@ -362,8 +368,6 @@ export class Probes {
     this.uniforms = {
       uProbeAtlas: { value: this.front.texture },
       uProbeZones: { value: this.zones },
-      uProbeCentre: { value: this.specs.map((s) => new THREE.Vector3(...s.pos)) },
-      uProbeHalf: { value: this.specs.map((s) => new THREE.Vector3(...(s.half ?? [0, 0, 0]))) },
       uZoneMin: { value: new THREE.Vector3(...grid.min) },
       uZoneInv: { value: new THREE.Vector3(1 / (grid.cell[0] * grid.size[0]), 1 / (grid.cell[1] * grid.size[1]), 1 / (grid.cell[2] * grid.size[2])) },
       uAtlasTexel: { value: new THREE.Vector2(1 / this.front.width, 1 / this.front.height) },

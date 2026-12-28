@@ -14,8 +14,8 @@ import { existsSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
-const [seconds = '10', slowdown = '4', ...asked] = process.argv.slice(2);
-const queries = asked.length ? asked : ['hotel', 'realistic-room']
+const [seconds = '30', slowdown = '4', ...asked] = process.argv.slice(2);
+const queries = asked.length ? asked : ['hotel']
   .filter((id) => existsSync(`client/public/packs/${id}/map.glb`))
   .flatMap((id) => ['low', 'medium', 'high'].map((q) => `glb=/packs/${id}/map${q === 'low' ? '.lite' : ''}.glb&q=${q}&tour=1&fp=1&panel=0`));
 
@@ -39,7 +39,7 @@ for (const query of queries) {
   const load = (Date.now() - started) / 1000;
   await page.waitForFunction(() => 'bench' in window, null, { timeout: 180_000 });
   const r = await page.evaluate(() => (window as unknown as { bench: Record<string, number> }).bench);
-  console.log(`${query}\n  loaded in ${load.toFixed(1)} s; ${r.fps!.toFixed(0)} frames a second; middle ${r.median!.toFixed(1)} ms, slowest 5% ${r.slow5!.toFixed(1)} ms, slowest 1% ${r.slow1!.toFixed(1)} ms, worst ${r.worst!.toFixed(1)} ms; ${r.calls} calls, ${r.triangles} triangles`);
+  console.log(`${query}\n  loaded in ${load.toFixed(1)} s; ${r.fps!.toFixed(0)} frames a second; middle ${r.median!.toFixed(1)} ms, slowest 5% ${r.slow5!.toFixed(1)} ms, slowest 1% ${r.slow1!.toFixed(1)} ms, worst ${r.worst!.toFixed(1)} ms; at most ${r.calls} calls and ${r.triangles} triangles in a frame`);
   await context.close();
 }
 await browser.close();

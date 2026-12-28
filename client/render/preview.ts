@@ -60,7 +60,8 @@ const bench = Number(q.get('bench')) || 0;
 
 /** Where the camera stands at time t on the tour: a few seconds at each spawn, turning all the way round. */
 function tourCamera(t: number): { pos: Vec3; yaw: number; pitch: number; fov: number } {
-  const stay = 3;
+  // A timed run visits every spawn once, however long it lasts.
+  const stay = bench ? Math.max(0.5, bench / spawns.length) : 3;
   const i = Math.floor(t / stay) % spawns.length;
   const s = spawns[spot ? spot[0]! % spawns.length : i]!;
   const yaw = spot ? spot[1] ?? s.yaw : s.yaw + ((t % stay) / stay) * Math.PI * 2;
@@ -148,6 +149,7 @@ async function start(): Promise<void> {
     // Run the clock up to the chosen moment, so effects are mid-flight.
     for (let i = 0; i < 6; i++) fire(i);
   }
+  const most = { calls: 0, triangles: 0 };
   const loop = (now: number) => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
@@ -163,7 +165,7 @@ async function start(): Promise<void> {
       renderer.render({
         dt: frozen === null ? dt : 1 / 60,
         camera: tour || spot
-          ? tourCamera(t)
+          ? tourCamera(bench ? Math.max(0, (now - began) / 1000 - 2) : t)
           : fixed
           ? { pos: [fixed[0]!, fixed[1]!, fixed[2]!], yaw: fixed[3] ?? 0, pitch: fixed[4] ?? 0, fov: fixed[5] ?? 70 }
           : firstPerson
@@ -178,17 +180,21 @@ async function start(): Promise<void> {
     const s = renderer.stats();
     if (bench) {
       // The first two seconds are left out: shaders are still being built then.
-      if (now - began > 2000 && now - began <= 2000 + bench * 1000) times.push(now - prev);
+      if (now - began > 2000 && now - began <= 2000 + bench * 1000) {
+        times.push(now - prev);
+        most.calls = Math.max(most.calls, s.drawCalls);
+        most.triangles = Math.max(most.triangles, s.triangles);
+      }
       else if (now - began > 2000 + bench * 1000 && !reported) {
         reported = true;
         times.sort((a, b) => a - b);
         const mean = times.reduce((a, b) => a + b, 0) / times.length;
         const at = (f: number) => times[Math.min(times.length - 1, Math.floor(times.length * f))]!;
-        const result = { frames: times.length, fps: 1000 / mean, mean, median: at(0.5), slow5: at(0.95), slow1: at(0.99), worst: at(1), calls: s.drawCalls, triangles: s.triangles };
+        const result = { frames: times.length, fps: 1000 / mean, mean, median: at(0.5), slow5: at(0.95), slow1: at(0.99), worst: at(1), calls: most.calls, triangles: most.triangles };
         (window as unknown as { bench: typeof result }).bench = result;
         const note = document.createElement('div');
         note.style.cssText = 'position:fixed;left:0;right:0;top:0;padding:10px;background:#000c;color:#fff;font:16px monospace;z-index:9;white-space:pre-wrap';
-        note.textContent = `${result.fps.toFixed(1)} frames a second over ${bench} s (${times.length} frames)\nmiddle frame ${result.median.toFixed(1)} ms, slowest 5% ${result.slow5.toFixed(1)} ms, slowest 1% ${result.slow1.toFixed(1)} ms, worst ${result.worst.toFixed(1)} ms\n${s.drawCalls} draw calls, ${s.triangles} triangles, ${canvas.width} x ${canvas.height} pixels, quality ${q.get('q') ?? 'medium'}`;
+        note.textContent = `${result.fps.toFixed(1)} frames a second over ${bench} s (${times.length} frames)\nmiddle frame ${result.median.toFixed(1)} ms, slowest 5% ${result.slow5.toFixed(1)} ms, slowest 1% ${result.slow1.toFixed(1)} ms, worst ${result.worst.toFixed(1)} ms\nat most ${most.calls} draw calls and ${most.triangles} triangles in a frame, ${canvas.width} x ${canvas.height} pixels, quality ${q.get('q') ?? 'medium'}`;
         document.body.append(note);
       }
       prev = now;
