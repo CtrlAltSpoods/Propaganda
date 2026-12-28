@@ -29,6 +29,7 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Start it the way Unraid does
         run: |
+          trap 'echo "::error::Failed at: $BASH_COMMAND"; docker logs game' ERR
           mkdir appdata && sudo chown root:root appdata
           docker run -d --name game -p 3000:3000 -v "$PWD/appdata:/data" propaganda:test
           # Any HTTP answer will do; the health route has its own tests.
@@ -41,8 +42,8 @@ jobs:
           test "$code" != "000"
           test "$(stat -c %u:%g appdata)" = "99:100"
           docker exec -u 99:100 game sh -c 'touch /data/ok && rm /data/ok'
-          docker top game -eo uid,args | tee top.txt
-          grep -Eq '^ *99 +node ' top.txt
+          docker top game -eo pid,uid,args | tee top.txt
+          grep -Eq '^ *[0-9]+ +99 +node ' top.txt
           docker stop -t 10 game
 
   publish:
