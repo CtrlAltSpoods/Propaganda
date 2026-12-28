@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { HOTEL_ITEMS } from '../tools/realistic/hotel_props.ts';
-import { type HotelRoom, type Placement, placementFoot, planHotel } from '../tools/realistic/hotel_sets.ts';
-import { STUB_ROOMS } from './hotel-props-rooms.ts';
+import { type HotelRoom, type Placement, placementFoot, planFurniture } from '../tools/realistic/hotel_sets.ts';
+import { planHotel } from '../tools/realistic/hotel_shell.ts';
 
-const { placements, lights, rugs } = planHotel(STUB_ROOMS);
+const rooms: HotelRoom[] = planHotel().rooms;
+const { placements, lights, rugs } = planFurniture(rooms);
 const props = placements.filter((p) => !HOTEL_ITEMS[p.item].scenery);
-const roomOf = (p: Placement) => STUB_ROOMS.find((r) => r.id === p.room)!;
+const roomOf = (p: Placement) => rooms.find((r) => r.id === p.room)!;
 const label = (p: Placement) => `${p.item} in ${p.room} at ${p.pos}`;
 /** Corners of a thing on the floor plan. */
 const corners = (p: Placement) => {
@@ -49,8 +50,8 @@ describe('hotel furnishing', () => {
     expect(volume.filter((v) => v >= 0.6).length).toBeGreaterThanOrEqual(15);
   });
 
-  it('furnishes every room', () => {
-    for (const r of STUB_ROOMS) expect(props.filter((p) => p.room === r.id).length, r.id).toBeGreaterThanOrEqual(3);
+  it('furnishes every room but the stairwells', () => {
+    for (const r of rooms) if (!r.id.endsWith('_stairs')) expect(props.filter((p) => p.room === r.id).length, r.id).toBeGreaterThanOrEqual(r.kind === 'corridor' ? 2 : 3);
   });
 
   it('keeps everything inside its room, apart, and out of doorways', () => {
@@ -72,6 +73,25 @@ describe('hotel furnishing', () => {
     expect(problems).toEqual([]);
   });
 
+  it('keeps clear of stairs, pillars, counters and starting places', () => {
+    const problems: string[] = [];
+    for (const p of placements) {
+      const r = roomOf(p), y = placementFoot(p);
+      for (const b of [...(r.blocked ?? []), ...(r.counters ?? [])]) {
+        if (y.y0 >= b.max[1] - 0.001 || y.y1 <= b.min[1]) continue;
+        // A chandelier may hang over a starting place.
+        if (HOTEL_ITEMS[p.item].scenery && y.y0 > r.min[1] + 2.1) continue;
+        if (corners(p).some(([x, z]) => x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2])) problems.push(` is in the way`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('puts nothing against the open side of a gallery', () => {
+    for (const p of placements.filter((q) => q.room === 'gallery_w' && !q.on)) expect(p.pos[0], label(p)).toBeLessThan(-6);
+    for (const p of placements.filter((q) => q.room === 'gallery_e' && !q.on)) expect(p.pos[0], label(p)).toBeGreaterThan(6);
+  });
+
   it('stands everything on the floor, a counter, or something that is always there', () => {
     const problems: string[] = [];
     for (const p of props) {
@@ -89,12 +109,12 @@ describe('hotel furnishing', () => {
   });
 
   it('gives the same plan every time, and lights where the chandeliers are', () => {
-    expect(planHotel(STUB_ROOMS)).toEqual({ placements, lights, rugs });
+    expect(planFurniture(rooms)).toEqual({ placements, lights, rugs });
     expect(lights.length).toBe(placements.filter((p) => p.item === 'chandelier' || p.item === 'grandChandelier').length);
   });
 
   it('copes with a room too small for its furniture', () => {
     const cupboard: HotelRoom = { id: 'x', kind: 'bedroom', min: [0, 0, 0], max: [2, 2.6, 2], openings: [{ wall: 's', from: 0.3, to: 1.7, kind: 'door' }] };
-    expect(planHotel([cupboard]).placements.every((p) => p.pos[0] > 0 && p.pos[0] < 2)).toBe(true);
+    expect(planFurniture([cupboard]).placements.every((p) => p.pos[0] > 0 && p.pos[0] < 2)).toBe(true);
   });
 });

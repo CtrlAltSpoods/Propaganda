@@ -2982,6 +2982,60 @@
       }
     }
   },
+  "texture/large_sandstone_blocks@2k": {
+    "id": "large_sandstone_blocks",
+    "kind": "texture",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/large_sandstone_blocks",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "files": {
+      "color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/large_sandstone_blocks/large_sandstone_blocks_diff_2k.jpg",
+        "sha256": "0555a72f01754bb90d6ee8f5dffb92557cdf2dc13c4271e813e86114ce95cd87",
+        "bytes": 2700600
+      },
+      "normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/large_sandstone_blocks/large_sandstone_blocks_nor_gl_2k.jpg",
+        "sha256": "4e07f92c151c202914c33f329a8c1c6123a6158c5c3a23db4df03c2ab309d340",
+        "bytes": 2517711
+      },
+      "arm.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/large_sandstone_blocks/large_sandstone_blocks_arm_2k.jpg",
+        "sha256": "a66a309322f96558f58f9eb3162d8c025c4cc950ab643b11253a5c81017ed921",
+        "bytes": 2581346
+      }
+    }
+  },
+  "texture/marble_tiles@2k": {
+    "id": "marble_tiles",
+    "kind": "texture",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/marble_tiles",
+    "authors": [
+      "Charlotte Baglioni"
+    ],
+    "files": {
+      "color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_tiles/marble_tiles_diff_2k.jpg",
+        "sha256": "9a73fe867cf0c4a14b903542106dee4e33a1de8abf942b1725ff679c00492668",
+        "bytes": 3246069
+      },
+      "normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_tiles/marble_tiles_nor_gl_2k.jpg",
+        "sha256": "632eda29b682fb3757fc5d646e53577f80d1546985bf2adae04ec6c4c4c84df0",
+        "bytes": 2439351
+      },
+      "arm.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_tiles/marble_tiles_arm_2k.jpg",
+        "sha256": "5da7e0cceb3f822bff1735b43c6a67082aa94fadd5b8dd7641353f521ce88e8a",
+        "bytes": 3244419
+      }
+    }
+  },
   "texture/painted_plaster_wall@2k": {
     "id": "painted_plaster_wall",
     "kind": "texture",

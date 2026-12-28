@@ -14,8 +14,9 @@ import { getBounds, Logger, type NodeIO } from '@gltf-transform/core';
 import { dedup, flatten, join as joinPrimitives, prune, simplify, unpartition, weld } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
-import { CACHE, model } from './fetch.ts';
-import type { V3 } from './kit.ts';
+import { CACHE, model, texture } from './fetch.ts';
+import type { HotelLight, HotelRoom } from './hotel_sets.ts';
+import { type Builder, createIo, type V3 } from './kit.ts';
 
 export interface HotelItem {
   /** Poly Haven asset. */
@@ -108,7 +109,7 @@ const items = {
   basket: { asset: 'wicker_basket_01', name: 'Wicker_Basket', size: [0.38, 0.12, 0.29], triangles: 5000, error: 0.02, texture: 512 },
   ukulele: { asset: 'Ukulele_01', name: 'Ukulele', size: [0.18, 0.53, 0.05], triangles: 4000, texture: 512 },
   // ---- scenery
-  grandChandelier: { asset: 'Chandelier_03', name: 'Grand_Chandelier', scenery: true, scale: 1.6, size: [1.25, 1.66, 1.26], triangles: 5000, texture: 512 },
+  grandChandelier: { asset: 'Chandelier_03', name: 'Grand_Chandelier', scenery: true, scale: 2.1, size: [1.64, 2.19, 1.65], triangles: 5000, texture: 512 },
   chandelier: { asset: 'Chandelier_01', name: 'Chandelier', scenery: true, size: [0.75, 0.8, 0.82], triangles: 5000, texture: 512 },
   mirror: { asset: 'ornate_mirror_01', name: 'Mirror', scenery: true, scale: 1.3, size: [0.63, 0.97, 0.03], triangles: 5000, texture: 512 },
   landscape: { asset: 'fancy_picture_frame_01', name: 'Landscape', scenery: true, scale: 1.5, size: [0.9, 0.7, 0.03], texture: 512 },
@@ -121,7 +122,7 @@ export type ItemKey = keyof typeof items;
 export const HOTEL_ITEMS: Record<ItemKey, HotelItem> = items;
 
 /** Bump when `prepare` itself changes, so cached models are made again. */
-const RECIPE = 2;
+const RECIPE = 3;
 const ERROR = 0.004;
 
 export interface Prepared { path: string; size: V3; triangles: number }
@@ -151,7 +152,8 @@ export async function prepare(io: NodeIO, key: ItemKey, check = true): Promise<P
       const red = orm?.getImage() && (await sharp(orm.getImage()!).stats()).channels[0]!.mean;
       if (orm && red && red > 30 && !mat.getOcclusionTexture() && /_arm_/i.test(orm.getURI() || orm.getName())) mat.setOcclusionTexture(orm);
       if (item.bottle && /_glass_/.test(mat.getName())) {
-        mat.setBaseColorTexture(null).setBaseColorFactor([...item.bottle, 1]).setMetallicRoughnessTexture(null).setOcclusionTexture(null)
+        // The renderer draws anything called glass as a window pane.
+        mat.setName(mat.getName().replace('_glass_', '_bottle_')).setBaseColorTexture(null).setBaseColorFactor([...item.bottle, 1]).setMetallicRoughnessTexture(null).setOcclusionTexture(null)
           .setMetallicFactor(0).setRoughnessFactor(0.08);
       }
     }
@@ -203,4 +205,26 @@ export async function prepare(io: NodeIO, key: ItemKey, check = true): Promise<P
 
 function trianglesOf(prims: { getIndices(): { getCount(): number } | null; getAttribute(name: string): { getCount(): number } | null }[]): number {
   return prims.reduce((n, p) => n + (p.getIndices() ?? p.getAttribute('POSITION')!).getCount() / 3, 0);
+}
+
+/** Furnishes the rooms with the kit. Returns where the chandeliers hang, for the building's lamps. */
+export async function furnish(b: Builder, rooms: HotelRoom[]): Promise<{ lights: HotelLight[]; props: number; kinds: number }> {
+  // Loaded here because the sets read this file's list while they load.
+  const { isProp, planFurniture } = await import('./hotel_sets.ts');
+  const { placements, lights, rugs } = planFurniture(rooms);
+  const io = await createIo();
+  const paths = new Map<ItemKey, string>();
+  // One after another: every fetch updates the same record of sources.
+  for (const item of new Set(placements.map((p) => p.item))) paths.set(item, (await prepare(io, item)).path);
+  if (rugs.length > 0) {
+    // The same cloth as the corridors, so it costs no download.
+    const cloth = b.surface('carpet', await texture('floral_jacquard'), { tint: [0.8, 0.42, 0.38] });
+    for (const r of rugs) b.slab('NOCOL_Rug', r.min, r.max, cloth, 1.5);
+  }
+  for (const p of placements) {
+    const item = HOTEL_ITEMS[p.item];
+    await b.place(paths.get(p.item)!, item.scenery ? `NOCOL_${item.name}` : `PROP_${item.name}${p.optional ? '_OPT' : ''}`, p.pos, p.yaw);
+  }
+  const props = placements.filter(isProp);
+  return { lights, props: props.length, kinds: new Set(props.map((p) => p.item)).size };
 }

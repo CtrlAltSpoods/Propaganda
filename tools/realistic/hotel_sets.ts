@@ -1,7 +1,6 @@
 /**
- * Furnishes the hotel. `planHotel` decides where everything stands from the
- * list of rooms alone, so it can be tested without a model; `furnish` places
- * the result with the baking kit.
+ * Decides where everything in the hotel stands, from the list of rooms alone, so
+ * it can be tested without a model. `furnish` in hotel_props.ts places the result.
  *
  * Each kind of room has a set below: a list of wishes in order of importance.
  * A wish is granted where the thing fits: clear of doorways, windows, counters
@@ -9,10 +8,8 @@
  * another. So the sets follow the building when its rooms change. The layout
  * is the same on every bake, because chance is seeded by the room's id.
  */
-import type { NodeIO } from '@gltf-transform/core';
-import { texture } from './fetch.ts';
-import { HOTEL_ITEMS, type ItemKey, prepare } from './hotel_props.ts';
-import type { Builder, V3 } from './kit.ts';
+import { HOTEL_ITEMS, type ItemKey } from './hotel_props.ts';
+import type { V3 } from './kit.ts';
 
 export type RoomKind = 'lobby' | 'lounge' | 'dining' | 'bar' | 'kitchen' | 'corridor' | 'landing' | 'bedroom' | 'store';
 /** North is -Z, east is +X. */
@@ -29,7 +26,7 @@ export interface HotelRoom {
   openings: { wall: WallSide; from: number; to: number; kind: 'door' | 'window'; sill?: number }[];
   /** Front desk, bar, worktops: built by the shell, kept clear of, and set with things. */
   counters?: Box[];
-  /** Stairs, pillars, voids: nothing goes here. */
+  /** Stairs, pillars, voids and starting places: nothing goes here. */
   blocked?: Box[];
 }
 
@@ -52,8 +49,8 @@ export interface Rug { room: string; min: V3; max: V3 }
 
 export interface HotelLight { room: string; kind: RoomKind; pos: V3; grand: boolean }
 
-/** The rules in docs/PARTS.md allow 160; a few fewer leaves room to add by hand. */
-const MOST_PROPS = 152;
+/** The rules in docs/PARTS.md allow 160. */
+const MOST_PROPS = 158;
 const PI = Math.PI;
 const FACING: Record<WallSide, number> = { n: 0, s: PI, w: PI / 2, e: -PI / 2 };
 const WALLS: WallSide[] = ['n', 's', 'e', 'w'];
@@ -79,6 +76,9 @@ const footOfBox = (b: Box): Foot => ({
   x: (b.min[0] + b.max[0]) / 2, z: (b.min[2] + b.max[2]) / 2, hx: (b.max[0] - b.min[0]) / 2, hz: (b.max[2] - b.min[2]) / 2,
   yaw: 0, y0: b.min[1], y1: b.max[1],
 });
+
+/** The hotel marks each starting place with a square of 1.2 m. */
+const isStart = (b: Box) => [0, 2].every((i) => Math.abs(b.max[i]! - b.min[i]! - 1.2) < 0.001);
 
 function footOf(item: ItemKey, pos: V3, yaw: number): Foot {
   const [w, h, d] = HOTEL_ITEMS[item].size;
@@ -106,19 +106,31 @@ class Room {
   readonly depth: number;
   readonly area: number;
   readonly height: number;
+  /** Sides with a wall. A gallery is open towards the hall it hangs in. */
+  private readonly sides: WallSide[];
   private readonly solid: Foot[];
+  /** Starting places: kept clear, but walked across. */
+  private readonly starts: Foot[];
   private readonly doorways: Foot[];
   private readonly doorCells: number[];
   private readonly nx: number;
   private readonly nz: number;
+  private empty: ReturnType<Room['walk']> | null = null;
   private seed = 2166136261;
 
-  constructor(readonly def: HotelRoom, readonly nth = 0, private readonly turns = new Map<string, number>()) {
+  constructor(readonly def: HotelRoom, readonly nth = 0, private readonly turns = new Map<string, number>(), others: HotelRoom[] = []) {
     for (const c of def.id) this.seed = Math.imul(this.seed ^ c.charCodeAt(0), 16777619);
     this.width = def.max[0] - def.min[0];
     this.depth = def.max[2] - def.min[2];
     this.height = def.max[1] - def.min[1];
-    this.solid = [...(def.counters ?? []), ...(def.blocked ?? [])].map(footOfBox);
+    const blocked = def.blocked ?? [];
+    this.solid = [...(def.counters ?? []), ...blocked.filter((b) => !isStart(b))].map(footOfBox);
+    this.starts = blocked.filter(isStart).map(footOfBox);
+    this.sides = WALLS.filter((side) => {
+      const y = def.min[1] + 1, m = this.middle;
+      const [x, z] = { n: [m.x, def.min[2] - 0.1], s: [m.x, def.max[2] + 0.1], w: [def.min[0] - 0.1, m.z], e: [def.max[0] + 0.1, m.z] }[side] as [number, number];
+      return !others.some((o) => o !== def && x > o.min[0] && x < o.max[0] && y > o.min[1] && y < o.max[1] && z > o.min[2] && z < o.max[2]);
+    });
     const free = this.solid.reduce((n, s) => n - s.hx * s.hz * 4, this.width * this.depth);
     this.area = Math.max(1, free);
     this.nx = Math.ceil(this.width / CELL);
@@ -169,17 +181,16 @@ class Room {
       const [at, half] = flat ? [f.x, ex] : [f.z, ez];
       if (near && at + half > o.from && at - half < o.to) return false;
     }
-    if ([...this.solid, ...this.doorways].some((s) => overlap(f, s, gap))) return false;
+    if ([...this.solid, ...this.starts, ...this.doorways].some((s) => overlap(f, s, gap))) return false;
     return !this.placed.some((p) => overlap(f, placementFoot(p), gap));
   }
 
-  /** Whether a person can still get from every doorway to every other, and nearly everywhere else. */
-  private open(extra: Foot[]): boolean {
+  /** Marks the floor a person can stand on, walks it from the first open doorway, and counts. */
+  private walk(things: Foot[]): { free: number; reached: number; doors: boolean[] } {
     const { min } = this.def;
-    const walls = this.placed.filter((p) => !p.on && !HOTEL_ITEMS[p.item].scenery).map(placementFoot);
-    const things = [...this.solid, ...walls, ...extra].filter((f) => f.y0 < min[1] + 1.7);
     const shut = new Uint8Array(this.nx * this.nz);
     for (const f of things) {
+      if (f.y0 > min[1] + 1.7) continue;
       const r = Math.hypot(f.hx, f.hz) + BODY, c = Math.cos(f.yaw), s = Math.sin(f.yaw);
       for (let j = Math.max(0, Math.floor((f.z - r - min[2]) / CELL)); j < Math.min(this.nz, (f.z + r - min[2]) / CELL); j++) {
         for (let i = Math.max(0, Math.floor((f.x - r - min[0]) / CELL)); i < Math.min(this.nx, (f.x + r - min[0]) / CELL); i++) {
@@ -189,12 +200,11 @@ class Room {
         }
       }
     }
-    const start = this.doorCells[0] ?? this.cell(this.middle.x, this.middle.z);
-    if (shut[start]) return false;
     let free = 0;
     for (const v of shut) if (!v) free++;
-    const queue = [start];
-    shut[start] = 2;
+    const start = this.doorCells.find((d) => !shut[d]) ?? shut.indexOf(0);
+    const queue = start >= 0 ? [start] : [];
+    if (start >= 0) shut[start] = 2;
     for (let q = 0; q < queue.length; q++) {
       const at = queue[q]!, i = at % this.nx;
       for (const [ok, to] of [[i > 0, at - 1], [i < this.nx - 1, at + 1], [at >= this.nx, at - this.nx], [at + this.nx < shut.length, at + this.nx]] as const) {
@@ -204,9 +214,20 @@ class Room {
         }
       }
     }
-    return this.doorCells.every((d) => shut[d] === 2) && queue.length > free * 0.9;
+    return { free, reached: queue.length, doors: this.doorCells.map((d) => shut[d] === 2) };
   }
 
+  /**
+   * Whether a person can still get from every doorway to every other, and
+   * nearly everywhere else, as they could in the empty room. Doorways under a
+   * staircase do not count: the plan marks their floor as taken.
+   */
+  private open(extra: Foot[]): boolean {
+    this.empty ??= this.walk(this.solid);
+    const walls = this.placed.filter((p) => !p.on && !HOTEL_ITEMS[p.item].scenery).map(placementFoot);
+    const now = this.walk([...this.solid, ...walls, ...extra]);
+    return this.empty.doors.every((was, i) => !was || now.doors[i]) && now.reached * this.empty.free > now.free * this.empty.reached * 0.92;
+  }
   private add(item: ItemKey, pos: V3, yaw: number, wish: Wish = {}, on?: Placement): Placement {
     const p: Placement = {
       item, room: this.def.id, pos: pos.map((v) => Math.round(v * 1000) / 1000) as V3, yaw, rank: wish.rank ?? 2,
@@ -220,7 +241,7 @@ class Room {
   wall(item: ItemKey, wish: WallWish = {}): Placement | null {
     const { min, max } = this.def, [w, , d] = HOTEL_ITEMS[item].size, gap = wish.gap ?? 0.06;
     const spots: { x: number; z: number; yaw: number; score: number }[] = [];
-    for (const side of wish.walls ?? WALLS) {
+    for (const side of (wish.walls ?? WALLS).filter((w) => this.sides.includes(w))) {
       const flat = side === 'n' || side === 's';
       const lo = (flat ? min[0] : min[2]) + w / 2 + 0.05, hi = (flat ? max[0] : max[2]) - w / 2 - 0.05;
       const back = { n: min[2] + d / 2, s: max[2] - d / 2, w: min[0] + d / 2, e: max[0] - d / 2 }[side];
@@ -277,6 +298,12 @@ class Room {
     return this.fits(footOf(item, pos, host.yaw + yaw), 0) ? this.add(item, pos, host.yaw + yaw, wish, host) : null;
   }
 
+  /** The longest counter: the front of the desk or the bar. */
+  get counter(): Box | undefined {
+    const long = (c: Box) => Math.max(c.max[0] - c.min[0], c.max[2] - c.min[2]);
+    return [...(this.def.counters ?? [])].sort((a, b) => long(b) - long(a))[0];
+  }
+
   /** Puts something on a counter, `t` of the way along it, facing the room. */
   onCounter(counter: Box, item: ItemKey, t: number, wish: Wish = {}): Placement | null {
     const f = footOfBox(counter), long = f.hx >= f.hz, [w, , d] = HOTEL_ITEMS[item].size;
@@ -299,7 +326,7 @@ class Room {
       const pos: V3 = long ? [f.x + t, this.def.min[1], f.z + side * out] : [f.x + side * out, this.def.min[1], f.z + t];
       const yaw = (long ? (side > 0 ? PI : 0) : (side > 0 ? -PI / 2 : PI / 2)) + (this.random() - 0.5) * 0.5;
       const foot = footOf(item, pos, yaw);
-      if (this.fits(foot) && this.open([foot])) this.add(item, pos, yaw, { ...wish, optional: i % 3 === 2 });
+      if (this.fits(foot) && this.open([foot])) this.add(item, pos, yaw, { ...wish, rank: i < 4 ? 1 : 3, optional: i % 3 === 2 });
     }
   }
 
@@ -319,7 +346,7 @@ class Room {
     if (opts.above === null) return;
     const { min, max } = this.def, [w, h, d] = HOTEL_ITEMS[item].size;
     const spots: { x: number; z: number; yaw: number; score: number }[] = [];
-    for (const side of opts.walls ?? WALLS) {
+    for (const side of (opts.walls ?? WALLS).filter((w) => this.sides.includes(w))) {
       const flat = side === 'n' || side === 's', lo = (flat ? min[0] : min[2]) + w / 2 + 0.2, hi = (flat ? max[0] : max[2]) - w / 2 - 0.2;
       const line = { n: min[2] + d / 2 + 0.004, s: max[2] - d / 2 - 0.004, w: min[0] + d / 2 + 0.004, e: max[0] - d / 2 - 0.004 }[side];
       for (let t = lo; t <= hi; t += 0.1) {
@@ -347,7 +374,8 @@ class Room {
   /** Hangs chandeliers from the ceiling, spread along the room, if a person can walk under them. */
   chandeliers(item: 'chandelier' | 'grandChandelier', every: number): void {
     const { min, max } = this.def, h = HOTEL_ITEMS[item].size[1];
-    if (this.height - h < 2.2) return;
+    // A gallery is lit by the hall.
+    if (this.height - h < 2.2 || this.sides.length < 4) return;
     const nx = Math.max(1, Math.round(this.width / every)), nz = Math.max(1, Math.round(this.depth / every));
     for (let i = 0; i < nx; i++) {
       for (let j = 0; j < nz; j++) {
@@ -401,7 +429,7 @@ function luggage(r: Room): Part[] {
 
 const SETS: Record<RoomKind, (r: Room) => void> = {
   lobby(r) {
-    for (const c of r.def.counters ?? []) {
+    for (const c of r.counter ? [r.counter] : []) {
       r.onCounter(c, 'register', 0.25, { rank: 1 });
       r.onCounter(c, 'succulent', 0.55, { rank: 2 });
       r.onCounter(c, 'blueVase', 0.9, { rank: 2 });
@@ -430,7 +458,7 @@ const SETS: Record<RoomKind, (r: Room) => void> = {
     r.wall('labelledSuitcase', { rank: 2, optional: true });
     r.group([['floorSign', 0, 0, 0.6, { rank: 3, optional: true }]], { near: { x: r.middle.x + 2, z: r.def.min[2] + 2 }, gap: 0.4 });
     for (let i = 0; i < 4; i++) r.hang(i % 2 ? 'cityPicture' : 'landscape');
-    r.chandeliers('grandChandelier', 9);
+    r.chandeliers('grandChandelier', 16);
     if (r.lights.length === 0) r.chandeliers('chandelier', 7);
   },
 
@@ -461,7 +489,7 @@ const SETS: Record<RoomKind, (r: Room) => void> = {
   },
 
   dining(r) {
-    const tables = Math.max(1, Math.min(5, Math.floor(r.area / 14)));
+    const tables = Math.max(1, Math.min(4, Math.floor(r.area / 14)));
     const cols = Math.max(1, Math.round(Math.sqrt((tables * r.width) / r.depth))), rows = Math.ceil(tables / cols);
     for (let i = 0; i < tables; i++) {
       const near = { x: r.def.min[0] + (((i % cols) + 0.5) * r.width) / cols, z: r.def.min[2] + ((Math.floor(i / cols) + 0.5) * r.depth) / rows };
@@ -490,8 +518,8 @@ const SETS: Record<RoomKind, (r: Room) => void> = {
   },
 
   bar(r) {
-    for (const c of r.def.counters ?? []) {
-      r.alongCounter(c, 'barStool', 0.95, 5, { rank: 1 });
+    for (const c of r.counter ? [r.counter] : []) {
+      r.alongCounter(c, 'barStool', 0.95, 5, { rank: 2 });
       r.onCounter(c, 'register', 0.08, { rank: 1 });
       r.onCounter(c, 'wine', 0.3);
       r.onCounter(c, 'champagne', 0.4);
@@ -552,7 +580,6 @@ const SETS: Record<RoomKind, (r: Room) => void> = {
   corridor(r) {
     const long = Math.max(r.width, r.depth), bays = Math.max(1, Math.round(long / 7));
     const across = r.width > r.depth;
-    r.rug(r.middle, across ? long - 1 : 1.4, across ? 1.4 : long - 1);
     for (let i = 0; i < bays; i++) {
       const t = (i + 0.5) / bays;
       const at = { x: across ? r.def.min[0] + t * r.width : r.pick(r.def.min[0], r.def.max[0]), z: across ? r.pick(r.def.min[2], r.def.max[2]) : r.def.min[2] + t * r.depth };
@@ -578,103 +605,104 @@ const SETS: Record<RoomKind, (r: Room) => void> = {
   },
 
   landing(r) {
-    r.wall('grandfatherClock', { at: 'middle', rank: 1 });
-    const hall = r.wall('console', { at: 'middle' });
-    r.on(hall, 'candelabra');
-    r.hang('mirror', { above: hall });
-    r.wall('armchair', { at: 'corner' });
-    r.wall('plant', { at: 'corner' });
-    r.on(r.wall('plantStand', {}), 'lion');
-    r.wall('suitcase', { optional: true, rank: 3 });
+    if (/stairs/.test(r.def.id)) {
+      // Hardly more than a strip of floor in front of the steps.
+      r.wall(r.nth % 2 ? 'bucket' : 'floorSign', { at: 'corner', rank: 2 });
+      r.wall('plant', { at: 'corner', rank: 2 });
+    } else {
+      const turn = r.nth % 3;
+      const hall = turn === 1 ? null : r.wall('console', { at: 'middle', rank: 1 });
+      r.on(hall, turn ? 'candelabra' : 'ewer', 0.3, 0, 0, { rank: 1 });
+      r.hang('mirror', { above: hall });
+      if (turn === 1) r.wall('grandfatherClock', { at: 'middle', rank: 1 });
+      r.on(r.wall('plantStand', { rank: 1 }), r.pick<ItemKey>('lion', 'bust', 'lion'), 0, 0, 0, { rank: 1 });
+      r.wall(r.pick<ItemKey>('armchair', 'carvedChair', 'greenChair'), { at: 'any', rank: 2 });
+      r.wall('broadPlant', { at: 'corner', rank: 2, optional: turn === 2 });
+    }
     for (let i = 0; i < 2; i++) r.hang(i % 2 ? 'cityPicture' : 'landscape');
-    r.rug(r.middle, 2.6, 2);
     r.chandeliers('chandelier', 8);
   },
-
   bedroom(r) {
     const bed = r.wall('bed', { at: 'middle', rank: 1, gap: 0.1 });
     if (bed) {
       const c = Math.cos(bed.yaw), n = Math.sin(bed.yaw), wall = WALLS.filter((w) => FACING[w] === bed.yaw);
       for (const side of [-1, 1]) {
         const off = side * ((HOTEL_ITEMS.bed.size[0] + HOTEL_ITEMS.nightstand.size[0]) / 2 + 0.1);
-        const stand = r.wall('nightstand', { walls: wall, at: { x: bed.pos[0] + off * c, z: bed.pos[2] - off * n }, rank: side < 0 ? 1 : 2 });
-        r.on(stand, side < 0 ? 'bedsideLamp' : r.pick<ItemKey>('mantelClock', 'succulent', 'books', 'bedsideLamp'), 0, 0, 0, { rank: side < 0 ? 1 : 2 });
+        const stand = r.wall('nightstand', { walls: wall, at: { x: bed.pos[0] + off * c, z: bed.pos[2] - off * n }, rank: side < 0 ? 1 : 3 });
+        r.on(stand, side < 0 ? 'bedsideLamp' : r.pick<ItemKey>('mantelClock', 'succulent', 'books', 'bedsideLamp'), 0, 0, 0, { rank: side < 0 ? 2 : 3 });
       }
       r.hang(r.pick<ItemKey>('landscape', 'cityPicture'), { above: bed });
       r.rug({ x: bed.pos[0] + n * 0.5, z: bed.pos[2] + c * 0.5 }, 2.9, 2.3, bed.yaw);
     }
-    const style = r.nth % 3;
-    if (style !== 1) r.wall('wardrobe', { at: 'corner', rank: 1 });
-    if (style !== 0) {
+    if (r.nth % 2 === 0) r.wall('wardrobe', { at: 'corner', rank: 1 });
+    else {
       const chest = r.wall('commode', { at: 'middle', rank: 1 });
-      r.on(chest, r.pick<ItemKey>('television', 'mantelClock', 'blueVase'), 0.1, 0);
+      r.on(chest, r.pick<ItemKey>('television', 'blueVase', 'mantelClock', 'bust', 'television'), 0.1, 0, 0, { rank: 2 });
       r.hang('mirror', { above: chest });
-    } else {
-      r.on(r.wall('oakChest', { at: 'middle' }), 'television');
     }
-    r.wall(r.pick<ItemKey>('armchair', 'greenChair', 'rockingChair'), { at: 'corner', rank: 1 });
-    r.wall(r.pick<ItemKey>('suitcase', 'labelledSuitcase', 'trunk'), { at: 'any', rank: 2 });
-    r.wall(r.pick<ItemKey>('ottoman', 'plant', 'broadPlant', 'screen'), { at: 'corner', rank: 2 });
-    r.wall(r.pick<ItemKey>('suitcase', 'labelledSuitcase', 'greenChair', 'ukulele'), { at: 'any', rank: 3, optional: true });
+    r.wall(r.pick<ItemKey>('armchair', 'greenChair', 'rockingChair'), { at: 'corner', rank: 2 });
+    r.wall(r.pick<ItemKey>('suitcase', 'ottoman', 'labelledSuitcase', 'screen', 'plant', 'trunk'), { at: 'corner', rank: 2, optional: r.nth % 3 === 0 });
+    r.wall(r.pick<ItemKey>('ukulele', 'broadPlant', 'ottoman'), { at: 'any', rank: 3, optional: true });
     r.hang('landscape');
     r.chandeliers('chandelier', 9);
   },
 
   store(r) {
-    for (let i = 0; i < Math.min(3, Math.ceil(r.area / 8)); i++) r.on(r.wall('crate', { at: 'corner' }), i % 2 ? 'basket' : 'milkCrate', 0, 0, PI / 2);
-    r.wall('barrel', { at: 'corner', rank: 1 });
-    r.wall('barrel', { at: 'corner', optional: true });
-    r.wall('trunk', { rank: 1 });
-    r.wall('suitcase', {});
-    r.wall('labelledSuitcase', {});
-    r.wall('bucket', {});
-    r.wall('floorSign', { rank: 3 });
-    r.wall('bin', { at: 'corner', rank: 3 });
+    if (/office/.test(r.def.id)) {
+      const desk = r.wall('console', { at: 'middle', rank: 1 });
+      r.on(desk, 'books', 0.45, 0, 0, { rank: 1 });
+      r.on(desk, 'bedsideLamp', -0.5, 0);
+      r.wall('carvedChair', { at: 'any', rank: 1 });
+      const chest = r.wall('commode', { at: 'middle', rank: 1 });
+      r.on(chest, 'books', 0.3, 0);
+      r.on(chest, 'mantelClock', -0.2, 0);
+      r.wall('oakChest', { at: 'corner' });
+      r.wall('greenChair', { at: 'corner' });
+      r.wall('succulent', { at: 'corner', rank: 3, optional: true });
+      r.hang('landscape');
+    } else if (/luggage/.test(r.def.id)) {
+      for (const bag of ['suitcase', 'labelledSuitcase', 'suitcase', 'labelledSuitcase'] as const) r.wall(bag, { at: 'any', rank: 1 });
+      r.group(luggage(r), { gap: 0.15 });
+      r.wall('trunk', { at: 'corner', rank: 1 });
+      r.wall('crate', { at: 'corner' });
+      r.wall('ukulele', { rank: 3, optional: true });
+      r.wall('suitcase', { at: 'corner', optional: true });
+    } else {
+      for (let i = 0; i < 3; i++) r.on(r.wall('crate', { at: 'corner' }), i % 2 ? 'milkCrate' : 'basket', 0, 0, i % 2 ? PI / 2 : 0);
+      r.wall('basket', { rank: 2 });
+      r.wall('ottoman', {});
+      r.wall('bucket', { rank: 1 });
+      r.wall('floorSign', { rank: 2 });
+      r.wall('bin', { at: 'corner', rank: 3 });
+    }
+    r.chandeliers('chandelier', 9);
   },
 };
-
 export interface HotelPlan { placements: Placement[]; lights: HotelLight[]; rugs: Rug[] }
 
-const isProp = (p: Placement) => !HOTEL_ITEMS[p.item].scenery;
+export const isProp = (p: Placement) => !HOTEL_ITEMS[p.item].scenery;
 
 /** Decides what stands where. The same rooms always give the same plan. */
-export function planHotel(rooms: HotelRoom[]): HotelPlan {
+export function planFurniture(rooms: HotelRoom[]): HotelPlan {
   const seen = new Map<RoomKind, number>(), turns = new Map<string, number>();
   const done = rooms.map((def) => {
     const nth = seen.get(def.kind) ?? 0;
     seen.set(def.kind, nth + 1);
-    const room = new Room(def, nth, turns);
+    const room = new Room(def, nth, turns, rooms);
     SETS[def.kind](room);
     return room;
   });
-  // Too many: take away whatever there is most of, and leave three of everything to hide among.
+  // Too many: take away extras of what there is most of, and keep the last few of everything.
   const all = () => done.flatMap((r) => r.placed.filter(isProp).map((p) => ({ r, p })));
   for (let list = all(); list.length > MOST_PROPS; list = all()) {
     const count = new Map<ItemKey, number>();
     for (const { p } of list) count.set(p.item, (count.get(p.item) ?? 0) + 1);
     const hosts = new Set(list.map(({ p }) => p.on));
-    const worth = ({ r, p }: typeof list[number]) => count.get(p.item)! + p.rank + (p.optional ? -2 : 0) - (r.placed.filter(isProp).length <= 6 ? 4 : 0);
-    const spare = list.filter(({ p }) => p.rank > 1 && count.get(p.item)! > 3 && !hosts.has(p)).sort((a, b) => worth(b) - worth(a))[0]
-      ?? list.filter(({ p }) => p.rank > 1 && !hosts.has(p)).sort((a, b) => worth(b) - worth(a))[0];
+    const spareness = ({ r, p }: typeof list[number]) => count.get(p.item)! + (p.rank === 3 ? 6 : 0) - (p.optional ? 2 : 0)
+      - (count.get(p.item)! <= 2 ? 8 : 0) - (list.filter((q) => q.r === r).length <= 4 ? 8 : 0);
+    const spare = list.filter(({ p }) => p.rank > 1 && !hosts.has(p)).sort((a, b) => spareness(b) - spareness(a))[0];
     if (!spare) break;
     spare.r.placed.splice(spare.r.placed.indexOf(spare.p), 1);
   }
   return { placements: done.flatMap((r) => r.placed), lights: done.flatMap((r) => r.lights), rugs: done.flatMap((r) => r.rugs) };
-}
-
-/** Furnishes the rooms with the kit. Returns where the chandeliers hang, for the building's lamps. */
-export async function furnish(io: NodeIO, b: Builder, rooms: HotelRoom[]): Promise<{ lights: HotelLight[]; props: number; kinds: number }> {
-  const { placements, lights, rugs } = planHotel(rooms);
-  if (rugs.length > 0) {
-    const carpet = b.surface('carpet', await texture('floral_jacquard'), { tint: [0.9, 0.55, 0.5] });
-    for (const r of rugs) b.box('NOCOL_Rug', r.min, r.max, carpet, 1.5);
-  }
-  const paths = new Map<ItemKey, string>();
-  for (const item of new Set(placements.map((p) => p.item))) paths.set(item, (await prepare(io, item)).path);
-  for (const p of placements) {
-    const item = HOTEL_ITEMS[p.item];
-    await b.place(paths.get(p.item)!, item.scenery ? `NOCOL_${item.name}` : `PROP_${item.name}${p.optional ? '_OPT' : ''}`, p.pos, p.yaw);
-  }
-  const props = placements.filter(isProp);
-  return { lights, props: props.length, kinds: new Set(props.map((p) => p.item)).size };
 }
