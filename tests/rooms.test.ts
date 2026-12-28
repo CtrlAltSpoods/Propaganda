@@ -9,7 +9,7 @@ import { rayBox } from '../shared/geometry.ts';
 import type { CollisionWorld } from '../shared/physics/index.ts';
 import { getProp } from '../shared/props/catalog.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
-import type { ActiveProp, Identity, InputCmd, LoadedMap, MapDef, PropChoices, RoomState, Vec3 } from '../shared/types.ts';
+import type { ActiveProp, Identity, InputCmd, LoadedMap, MapDef, PropChoices, RolePreference, RoomState, Vec3 } from '../shared/types.ts';
 import type { Logger, MapStore } from '../server/contracts.ts';
 import { buildNav } from '../server/game/bots.ts';
 import { History } from '../server/game/combat.ts';
@@ -188,7 +188,7 @@ describe('validation', () => {
       '{"t":"input","cmds":[]}', '{"t":"input","cmds":[{"seq":1,"mx":"1","mz":0,"yaw":0,"pitch":0,"buttons":0}]}',
       '{"t":"input","cmds":[{"seq":1,"mx":0,"mz":0,"yaw":1e999,"pitch":0,"buttons":0}]}',
       '{"t":"input","cmds":[{"seq":-1,"mx":0,"mz":0,"yaw":0,"pitch":0,"buttons":0}]}',
-      '{"t":"taunt","id":99}', '{"t":"shoot","yaw":null,"pitch":0,"at":0}', '{"t":"disguise","propIndex":1.5}',
+      '{"t":"taunt","id":99}', '{"t":"prefer"}', '{"t":"prefer","role":"spectator"}', '{"t":"shoot","yaw":null,"pitch":0,"at":0}', '{"t":"disguise","propIndex":1.5}',
       `{"t":"chat","text":"${'x'.repeat(20_000)}"}`,
     ]) expect(parseClientMsg(raw), raw).toBeNull();
     expect(parseClientMsg(JSON.stringify({ t: 'input', cmds: new Array(33).fill({ seq: 1, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0 }) }))).toBeNull();
@@ -292,7 +292,7 @@ describe('cheating', () => {
     expect(room.bans).toEqual([{ id: 'g_bob', name: 'bob', reason: 'host' }, { id: 'g_cat', name: 'cat', reason: 'cheating' }]);
 
     expect(room.addHuman(who('bobby'), link, 'bob-pc')).toBe('banned');
-    expect([room.unban('g_bob'), room.unban('g_bob')]).toEqual([true, false]);
+    expect([room.unban('g_bob'), room.unban('g_bob'), room.unban('g_cat')]).toEqual([true, false, false]);
     expect(room.addHuman(who('bobby'), link, 'bob-pc')).toBeNull();
     expect(room.addHuman(who('cat'), link, null)).toBe('banned');
   });
@@ -466,6 +466,66 @@ describe('rooms', () => {
     expect(a.last('error')!.code).toBe('rate_limited');
     for (let i = 0; i < 700; i++) a.sayRaw('junk');
     expect(a.ws.closedWith).toBe(4008);
+  });
+});
+
+describe('role preference', () => {
+  /** Starts many one-round matches and counts who hunts first. */
+  function firstHunters(prefers: RolePreference[], matches = 600) {
+    const count = prefers.map(() => 0);
+    const h = new Harness();
+    let a = 7;
+    const rng = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    h.hub = createHub({ maps: fakeMaps(), log: quiet, now: () => h.t, rng, manualTick: true, createWorld: fakeWorld, buildNav });
+    for (let n = 0; n < matches; n++) {
+      const people = prefers.map((_, i) => h.join(`p${i}`));
+      people[0]!.say({ t: 'create', settings: { mapId: 'field' } });
+      people.slice(1).forEach((p) => p.say({ t: 'join', code: people[0]!.room.code }));
+      people.forEach((p, i) => p.say({ t: 'prefer', role: prefers[i]! }));
+      people[0]!.say({ t: 'start' });
+      const roles = people.map((p) => p.last('round')!.role);
+      expect(roles.filter((r) => r === 'hunter')).toHaveLength(1);
+      count[roles.indexOf('hunter')]!++;
+      people.forEach((p) => p.say({ t: 'leave' }));
+      people.forEach((p) => p.ws.close());
+    }
+    return count.map((c) => c / matches);
+  }
+
+  it('makes the wanted side likelier without promising it', () => {
+    const even = firstHunters(['any', 'any', 'any', 'any']);
+    for (const share of even) expect(share).toBeGreaterThan(0.18), expect(share).toBeLessThan(0.32);
+    const hunter = firstHunters(['hunter', 'any', 'any', 'any'])[0]!;
+    expect(hunter).toBeGreaterThan(0.5);
+    expect(hunter).toBeLessThan(0.7);
+    const prop = firstHunters(['prop', 'any', 'any', 'any'])[0]!;
+    expect(prop).toBeGreaterThan(0.02);
+    expect(prop).toBeLessThan(0.15);
+  });
+
+  it('treats everyone alike when all want the same', () => {
+    for (const all of ['hunter', 'prop'] as const) {
+      for (const share of firstHunters([all, all, all, all])) expect(share).toBeGreaterThan(0.18), expect(share).toBeLessThan(0.32);
+    }
+  });
+
+  it('is off until asked for, seen by the room, and kept through a match and a dropped connection', async () => {
+    const { h, a, b } = await startedPair({ rounds: 1 });
+    expect(a.room.players.map((p) => p.prefers)).toEqual(['any', 'any']);
+    b.say({ t: 'prefer', role: 'hunter' }); // too late: the match is on
+    h.run(10_000 + 60_000 + ROUND_END_MS + MATCH_END_MS + 400);
+    expect(a.room).toMatchObject({ phase: 'lobby' });
+    expect(a.room.players[1]!.prefers).toBe('any');
+    b.say({ t: 'prefer', role: 'hunter' });
+    h.hub.tick();
+    expect(a.room.players.map((p) => p.prefers)).toEqual(['any', 'hunter']);
+    b.ws.close();
+    expect(h.join('bob').me.prefers).toBe('hunter');
+    a.say({ t: 'start' });
+    await h.settle();
+    h.run(LOADING_TIMEOUT_MS + 10_000 + 60_000 + ROUND_END_MS + MATCH_END_MS + 400);
+    expect(a.room).toMatchObject({ phase: 'lobby' });
+    expect(a.room.players[1]!.prefers).toBe('hunter');
   });
 });
 

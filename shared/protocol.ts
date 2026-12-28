@@ -5,7 +5,7 @@
  * the Discord callback. The server owns all state: clients send intent only.
  */
 import type {
-  Decoy, InputCmd, MoveState, Phase, PropChoices, Role, RoomSettings, RoomState, Vec3,
+  Decoy, InputCmd, MoveState, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState, Vec3,
 } from './types.ts';
 
 export const PROTOCOL_VERSION = 5;
@@ -25,6 +25,7 @@ export type ClientMsg =
   | { t: 'leave' }
   | { t: 'settings'; settings: Partial<RoomSettings> } // host, lobby only
   | { t: 'ready'; ready: boolean } // lobby
+  | { t: 'prefer'; role: RolePreference } // lobby
   | { t: 'start' } // host, lobby only
   | { t: 'kick'; id: string } // host
   | { t: 'chat'; text: string }

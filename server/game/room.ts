@@ -12,9 +12,10 @@ import type { CollisionWorld } from '../../shared/physics/index.ts';
 import { getProp } from '../../shared/props/catalog.ts';
 import type { ClientMsg, Cover, ErrorCode, GameEvent, PlayerSnap, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
 import type {
-  ActiveProp, Ban, Decoy, Identity, InputCmd, LoadedMap, MoveState, Phase, PropChoices, PropDef, Role, RoomPlayer,
-  RoomSettings, RoomState, RoomSummary, Spawn, Vec3,
+  ActiveProp, Ban, Decoy, Identity, InputCmd, LoadedMap, MoveState, Phase, PropChoices, PropDef, Role, RolePreference,
+  RoomPlayer, RoomSettings, RoomState, RoomSummary, Spawn, Vec3,
 } from '../../shared/types.ts';
+import { packVoiceDown, voiceRoute, type VoiceParty } from '../../shared/voice.ts';
 import type { BotBrain, BotView, Logger, MapStore, NavGrid } from '../contracts.ts';
 import { History, resolveShot, type ShotTarget } from './combat.ts';
 import { Bucket, cleanChat, mergeSettings, parseClientMsg, parseCmd, setsHunt } from './validate.ts';
@@ -24,6 +25,8 @@ export interface Link {
   send(msg: ServerMsg): void;
   /** Sends text that is already JSON. */
   raw(text: string): void;
+  /** Sends a binary frame: voice. */
+  binary(data: Uint8Array): void;
   /** True when the socket is backed up and snapshots should be skipped. */
   congested(): boolean;
   /** Round trip in ms, measured by the hub. */
@@ -63,6 +66,8 @@ const MAX_DECOYS = 40;
 const TAMPER_LATE_MS = 2000;
 /** Leaflets begin to clear before they run out; by then the hunter must have been sent the props again. */
 const LEAFLET_CLEAR_MS = 900;
+/** How often each preference hunts, next to a player without one. */
+const HUNTER_SHARE: Record<RolePreference, number> = { any: 1, hunter: 3, prop: 1 / 3 };
 const BOT_NAMES = [
   'Comrade Lamp', 'Citizen Stool', 'Inspector Bucket', 'Deputy Teapot', 'Agent Turnip', 'Clerk Cabinet',
   'Officer Bollard', 'Minister Sofa', 'Auditor Crate', 'Warden Barrel', 'Delegate Gnome', 'Marshal Vase',
@@ -80,6 +85,7 @@ interface Member {
   role: Role;
   alive: boolean;
   ready: boolean;
+  prefers: RolePreference;
   score: number;
   catches: number;
   hunterTurns: number;
@@ -241,9 +247,9 @@ export class Room {
     return true;
   }
 
-  /** Lets them come back. False when they were not banned. */
+  /** Lifts a ban the host made. Whoever was caught cheating stays out until there is a new room. False when nothing was lifted. */
   unban(id: string): boolean {
-    return this.banned.delete(id);
+    return this.banned.get(id)?.reason === 'host' && this.banned.delete(id);
   }
 
   /** Adds a person. Returns an error code when they may not come in. */
@@ -337,7 +343,7 @@ export class Room {
   private newMember(id: string, name: string, avatarUrl: string | null, kind: Identity['kind'], brain: BotBrain | null): Member {
     return {
       id, name, avatarUrl, kind, link: null, device: null, brain,
-      role: 'spectator', alive: true, ready: brain !== null, score: 0, catches: 0, hunterTurns: 0,
+      role: 'spectator', alive: true, ready: brain !== null, prefers: 'any', score: 0, catches: 0, hunterTurns: 0,
       disconnectedAt: 0, loadedRound: 0, chat: new Bucket(0.8, 4),
       inRound: false, move: { pos: [0, 0, 0], vel: [0, 0, 0], grounded: false }, yaw: 0, pitch: 0,
       ack: 0, lastSeq: 0, queue: [], tokens: 0, lastCmdAt: 0,
@@ -394,8 +400,8 @@ export class Room {
     for (const m of this.members.values()) {
       players.push({
         id: m.id, name: m.name, avatarUrl: m.avatarUrl, kind: m.kind, role: m.role, alive: m.alive,
-        connected: m.brain !== null || m.link !== null, ready: m.ready, score: m.score, catches: m.catches,
-        ping: m.link ? Math.round(m.link.ping) : 0,
+        connected: m.brain !== null || m.link !== null, ready: m.ready, prefers: m.prefers, score: m.score,
+        catches: m.catches, ping: m.link ? Math.round(m.link.ping) : 0,
       });
     }
     return {
@@ -468,6 +474,12 @@ export class Room {
           this.dirty = true;
         }
         return;
+      case 'prefer':
+        if (lobby && m.prefers !== msg.role) {
+          m.prefers = msg.role;
+          this.dirty = true;
+        }
+        return;
       case 'start':
         if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can start the match.');
         if (!lobby) return this.fail(m, 'wrong_phase', 'A match is already under way.');
@@ -529,6 +541,25 @@ export class Room {
     if (!covered) return;
     this.deps.log.info('A player was caught cheating', { room: this.code, player: m.id, what });
     this.ban(m.id, 'cheating');
+  }
+
+  /**
+   * Passes a member's voice on to those who may hear it. `frame` is a checked client frame.
+   * Nobody is sent a voice whose place in the map they have not been shown.
+   */
+  voice(id: string, frame: Uint8Array): void {
+    const speaker = this.members.get(id);
+    if (!speaker?.link) return;
+    const party = (m: Member): VoiceParty => ({ live: m.inRound && m.alive, role: m.role, pos: m.move.pos });
+    const from = party(speaker);
+    let flat: Uint8Array | null = null;
+    let near: Uint8Array | null = null;
+    for (const m of this.members.values()) {
+      if (m === speaker || !m.link || m.link.congested()) continue;
+      const route = voiceRoute(this.phase, from, party(m));
+      if (route === 'flat') m.link.binary(flat ??= packVoiceDown(true, id, frame));
+      else if (route === 'near') m.link.binary(near ??= packVoiceDown(false, id, frame));
+    }
   }
 
   // ------------------------------------------------------------ round flow
@@ -604,14 +635,18 @@ export class Room {
     });
   }
 
-  /** Hunters are those who have hunted least, so everyone gets a turn. */
+  /**
+   * Hunters are those who have hunted least for their share, so everyone gets a
+   * turn. Among players who prefer the same, that is a plain rotation in random
+   * order; a preference makes its own side come round more often, not always.
+   */
   private assignRoles(): void {
     const all = [...this.members.values()];
     const n = all.length;
     const auto = Math.max(1, Math.round(n / 4));
     const hunters = Math.max(1, Math.min(this.settings.hunters > 0 ? this.settings.hunters : auto, n - 1));
-    const order = all.map((m) => ({ m, tie: this.deps.rng() }))
-      .sort((a, b) => a.m.hunterTurns - b.m.hunterTurns || a.tie - b.tie);
+    const order = all.map((m) => ({ m, due: (m.hunterTurns + this.deps.rng()) / HUNTER_SHARE[m.prefers] }))
+      .sort((a, b) => a.due - b.due);
     order.forEach(({ m }, i) => {
       m.role = i < hunters ? 'hunter' : 'prop';
       if (i < hunters) m.hunterTurns++;

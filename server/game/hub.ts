@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS } from '../../shared/constants.ts';
 import { createCollisionWorld } from '../../shared/physics/index.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ErrorCode, type ServerMsg } from '../../shared/protocol.ts';
 import type { Identity, RoomSummary } from '../../shared/types.ts';
+import { isVoiceUp, VOICE_MAX_UP } from '../../shared/voice.ts';
 import type { Hub, Logger, MapStore } from '../contracts.ts';
 import { buildNavSliced, createBot } from './bots.ts';
 import { Room, type Link, type RoomDeps } from './room.ts';
@@ -54,6 +55,8 @@ class Conn implements Link {
   readonly messages = new Bucket(120, 240);
   /** Creating and joining rooms, which also slows guessing of room codes. */
   readonly joins = new Bucket(0.5, 6);
+  /** Voice frames, which arrive about 25 times a second while someone talks. */
+  readonly voice = new Bucket(60, 120);
 
   constructor(readonly ws: WebSocket, readonly identity: Identity, readonly device: string | null, now: number) {
     this.openedAt = now;
@@ -68,6 +71,15 @@ class Conn implements Link {
     if (this.closed || this.ws.readyState !== OPEN) return;
     try {
       this.ws.send(text);
+    } catch {
+      // The close handler tidies up.
+    }
+  }
+
+  binary(data: Uint8Array): void {
+    if (this.closed || this.ws.readyState !== OPEN) return;
+    try {
+      this.ws.send(data);
     } catch {
       // The close handler tidies up.
     }
@@ -219,8 +231,21 @@ export function createHub(opts: HubOptions): GameHub {
     }
   }
 
+  /** Binary frames are voice. Anything wrong with one is dropped without a word: it is only sound. */
+  function onVoice(conn: Conn, data: unknown): void {
+    if (!conn.helloed) return;
+    const frame = Buffer.isBuffer(data) ? data : data instanceof ArrayBuffer ? new Uint8Array(data) : null;
+    if (!frame || frame.length > VOICE_MAX_UP || !conn.voice.take(now()) || !isVoiceUp(frame)) return;
+    try {
+      memberRoom.get(conn.identity.id)?.voice(conn.identity.id, frame);
+    } catch (err) {
+      log.error('A voice frame could not be passed on', { err: String(err) });
+    }
+  }
+
   function onData(conn: Conn, data: unknown, isBinary: boolean): void {
     if (conn.closed) return;
+    if (isBinary) return onVoice(conn, data);
     const t = now();
     if (!conn.messages.take(t)) {
       // Honest clients never get here. Keep ignoring, and hang up on a flood.

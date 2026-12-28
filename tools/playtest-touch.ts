@@ -165,6 +165,11 @@ async function play(p: Player) {
 
   // Jump and crouch.
   from = p.sent.length;
+  const covered = await p.page.evaluate(() => {
+    const boxes = [...document.querySelectorAll('.tp-bar button')].filter((b) => b.checkVisibility()).map((b) => ({ name: b.textContent, r: b.getBoundingClientRect() }));
+    return boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom && b.r.top < a.r.bottom).map((b) => a.name + ' and ' + b.name));
+  });
+  check(name, 'the buttons along the top do not cover each other' + (covered.length ? ': ' + covered.join(', ') : ''), covered.length === 0);
   check(name, 'Jump button shows', await press(p, 'jump', 250));
   check(name, 'Jump reaches the server', inputs(p, from).some((c) => c.buttons & 1));
   from = p.sent.length;
