@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { HOTEL_ITEMS } from '../tools/realistic/hotel_props.ts';
+import { type HotelRoom, type Placement, placementFoot, planHotel } from '../tools/realistic/hotel_sets.ts';
+import { STUB_ROOMS } from './hotel-props-rooms.ts';
+
+const { placements, lights, rugs } = planHotel(STUB_ROOMS);
+const props = placements.filter((p) => !HOTEL_ITEMS[p.item].scenery);
+const roomOf = (p: Placement) => STUB_ROOMS.find((r) => r.id === p.room)!;
+const label = (p: Placement) => `${p.item} in ${p.room} at ${p.pos}`;
+/** Corners of a thing on the floor plan. */
+const corners = (p: Placement) => {
+  const f = placementFoot(p), c = Math.cos(f.yaw), s = Math.sin(f.yaw);
+  return [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => [f.x + a! * f.hx * c + b! * f.hz * s, f.z - a! * f.hx * s + b! * f.hz * c] as const);
+};
+/** Whether two things touch, by trying points all over each. Independent of the planner's own sum. */
+function touch(a: Placement, b: Placement): boolean {
+  const one = (p: Placement, q: Placement) => {
+    const f = placementFoot(p), g = placementFoot(q);
+    if (f.y1 <= g.y0 + 0.01 || g.y1 <= f.y0 + 0.01 || Math.hypot(f.x - g.x, f.z - g.z) > 4) return false;
+    for (let i = 0; i <= 20; i++) {
+      for (let j = 0; j <= 20; j++) {
+        const u = (i / 10 - 1) * f.hx, v = (j / 10 - 1) * f.hz;
+        const dx = f.x + u * Math.cos(f.yaw) + v * Math.sin(f.yaw) - g.x, dz = f.z - u * Math.sin(f.yaw) + v * Math.cos(f.yaw) - g.z;
+        if (Math.abs(dx * Math.cos(g.yaw) - dz * Math.sin(g.yaw)) < g.hx - 0.005 && Math.abs(dx * Math.sin(g.yaw) + dz * Math.cos(g.yaw)) < g.hz - 0.005) return true;
+      }
+    }
+    return false;
+  };
+  return one(a, b) || one(b, a);
+}
+
+describe('hotel furnishing', () => {
+  it('has enough props, kinds and copies to hide among', () => {
+    expect(props.length).toBeGreaterThanOrEqual(90);
+    expect(props.length).toBeLessThanOrEqual(160);
+    const count = new Map<string, number>();
+    for (const p of props) count.set(p.item, (count.get(p.item) ?? 0) + 1);
+    expect(count.size).toBeGreaterThanOrEqual(30);
+    expect([...count.values()].filter((n) => n >= 3).length).toBeGreaterThanOrEqual(12);
+    const optional = props.filter((p) => p.optional).length;
+    expect(optional).toBeGreaterThan(props.length * 0.08);
+    expect(optional).toBeLessThan(props.length * 0.35);
+  });
+
+  it('offers small, middling and big things to be', () => {
+    const volume = props.map((p) => HOTEL_ITEMS[p.item].size.reduce((n, v) => n * v, 1));
+    expect(volume.filter((v) => v < 0.05).length).toBeGreaterThanOrEqual(20);
+    expect(volume.filter((v) => v >= 0.05 && v < 0.6).length).toBeGreaterThanOrEqual(30);
+    expect(volume.filter((v) => v >= 0.6).length).toBeGreaterThanOrEqual(15);
+  });
+
+  it('furnishes every room', () => {
+    for (const r of STUB_ROOMS) expect(props.filter((p) => p.room === r.id).length, r.id).toBeGreaterThanOrEqual(3);
+  });
+
+  it('keeps everything inside its room, apart, and out of doorways', () => {
+    const problems: string[] = [];
+    for (const [i, p] of placements.entries()) {
+      const r = roomOf(p), f = placementFoot(p);
+      if (corners(p).some(([x, z]) => x < r.min[0] || x > r.max[0] || z < r.min[2] || z > r.max[2]) || f.y0 < r.min[1] || f.y1 > r.max[1] + 0.001) problems.push(`${label(p)} leaves the room`);
+      for (const q of placements.slice(0, i)) if (q.room === p.room && touch(p, q)) problems.push(`${label(p)} touches ${label(q)}`);
+      if (HOTEL_ITEMS[p.item].scenery) continue;
+      for (const o of r.openings) {
+        if (o.kind !== 'door') continue;
+        const flat = o.wall === 'n' || o.wall === 's';
+        for (const [x, z] of corners(p)) {
+          const along = flat ? x : z, off = Math.abs((flat ? z : x) - { n: r.min[2], s: r.max[2], w: r.min[0], e: r.max[0] }[o.wall]);
+          if (along > o.from && along < o.to && off < 1) problems.push(`${label(p)} stands in a doorway`);
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('stands everything on the floor, a counter, or something that is always there', () => {
+    const problems: string[] = [];
+    for (const p of props) {
+      const r = roomOf(p);
+      if (p.on) {
+        const h = placementFoot(p.on);
+        if (!placements.includes(p.on) || p.on.optional) problems.push(`${label(p)} may lose its table`);
+        if (Math.abs(p.pos[1] - h.y1) > 0.01) problems.push(`${label(p)} floats`);
+      } else if (Math.abs(p.pos[1] - r.min[1]) > 0.001) {
+        const c = r.counters?.find((b) => Math.abs(b.max[1] - p.pos[1]) < 0.001 && p.pos[0] > b.min[0] && p.pos[0] < b.max[0] && p.pos[2] > b.min[2] && p.pos[2] < b.max[2]);
+        if (!c) problems.push(`${label(p)} floats`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('gives the same plan every time, and lights where the chandeliers are', () => {
+    expect(planHotel(STUB_ROOMS)).toEqual({ placements, lights, rugs });
+    expect(lights.length).toBe(placements.filter((p) => p.item === 'chandelier' || p.item === 'grandChandelier').length);
+  });
+
+  it('copes with a room too small for its furniture', () => {
+    const cupboard: HotelRoom = { id: 'x', kind: 'bedroom', min: [0, 0, 0], max: [2, 2.6, 2], openings: [{ wall: 's', from: 0.3, to: 1.7, kind: 'door' }] };
+    expect(planHotel([cupboard]).placements.every((p) => p.pos[0] > 0 && p.pos[0] < 2)).toBe(true);
+  });
+});
