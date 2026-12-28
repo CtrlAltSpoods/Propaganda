@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Renderer test stage</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #191617; overflow: hidden; }
+      #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+      #panel { position: fixed; left: 8px; bottom: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
+      #panel img { width: 56px; height: 56px; background: #f3e3c0; border-radius: 4px; }
+      #panel img.poster { height: 84px; background: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="panel"></div>
+    <script type="module" src="./preview.ts"></script>
+  </body>
+</html>
