@@ -1,4 +1,4 @@
-# Propaganda
+# Propergander
 
 A 3D multiplayer prop hunt for the browser, printed by the Ministry of Furniture. **Trust no chair.**
 

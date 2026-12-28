@@ -2,6 +2,7 @@
 import type {
   ActiveProp, Decoy, Identity, LoadedMap, MapSummary, Phase, Role, RoomSettings, RoomState, RoomSummary, Vec3,
 } from '../shared/types.ts';
+import type { CollisionWorld } from '../shared/physics/contract.ts';
 import type { GameEvent } from '../shared/protocol.ts';
 
 // ------------------------------------------------------------------ render
@@ -76,6 +77,8 @@ export interface AudioEngine {
   unlock(): void;
   setVolumes(v: { master: number; sfx: number; music: number }): void;
   setListener(pos: Vec3, yaw: number): void;
+  /** Suits sounds to the map; the world lets walls muffle and rooms echo. Pass null before the world is disposed. */
+  setMap(map: LoadedMap | null, world?: Pick<CollisionWorld, 'raycast'>): void;
   play(name: Sfx, pos?: Vec3): void;
   /** One of TAUNT_COUNT comic taunts, 0-based. */
   taunt(id: number, pos: Vec3): void;

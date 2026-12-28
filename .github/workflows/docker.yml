@@ -24,27 +24,33 @@ jobs:
         with:
           context: .
           load: true
-          tags: propaganda:test
+          tags: propergander:test
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Start it the way Unraid does
         run: |
           trap 'echo "::error::Failed at: $BASH_COMMAND"; docker logs game' ERR
           mkdir appdata && sudo chown root:root appdata
-          docker run -d --name game -p 3000:3000 -v "$PWD/appdata:/data" propaganda:test
-          # Any HTTP answer will do; the health route has its own tests.
+          docker run -d --name game -p 3000:3000 -v "$PWD/appdata:/data" propergander:test
           for i in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/ || true)
-            [ "$code" != "000" ] && break
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/health || true)
+            [ "$code" = "200" ] && break
             sleep 1
           done
           docker logs game
-          test "$code" != "000"
+          test "$code" = "200"
+          curl -fsS http://localhost:3000/ | grep -q '<title>Propergander'
+          curl -fsS -c jar -H 'content-type: application/json' -d '{"name":"Test"}' http://localhost:3000/api/guest
+          test "$(sudo stat -c %u:%g appdata/session-secret)" = "99:100"
           test "$(stat -c %u:%g appdata)" = "99:100"
           docker exec -u 99:100 game sh -c 'touch /data/ok && rm /data/ok'
           docker top game -eo pid,uid,args | tee top.txt
           grep -Eq '^ *[0-9]+ +99 +node ' top.txt
+          # It must stop by itself when asked, and keep players signed in after a restart.
           docker stop -t 10 game
+          test "$(docker inspect -f '{{.State.ExitCode}}' game)" = "0"
+          docker start game
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors -b jar http://localhost:3000/api/me | grep -q '"name":"Test"'
 
   publish:
     needs: test
@@ -66,6 +72,6 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/ctrlaltspoods/propaganda:latest
-            ghcr.io/ctrlaltspoods/propaganda:${{ github.sha }}
+            ghcr.io/ctrlaltspoods/propergander:latest
+            ghcr.io/ctrlaltspoods/propergander:${{ github.sha }}
           cache-from: type=gha

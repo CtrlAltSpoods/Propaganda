@@ -1,0 +1,264 @@
+/** The web server: client files, the HTTP API and the /ws upgrade. Routes are listed in docs/ARCHITECTURE.md. */
+import { randomBytes } from 'node:crypto';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { MAX_NAME } from '../../shared/constants.ts';
+import type { ServerMsg } from '../../shared/protocol.ts';
+import type { Identity } from '../../shared/types.ts';
+import { createDiscordAuth } from '../auth/discord.ts';
+import { cleanName } from '../auth/name.ts';
+import { createSessions, createSigner } from '../auth/session.ts';
+import type { Hub, Logger, MapStore } from '../contracts.ts';
+import type { Config } from './config.ts';
+import { clientAddress, createLimiter, HttpError, isSameOrigin, readJson, redirect, sendJson } from './http.ts';
+import { createStatic, sendFile } from './static.ts';
+import { createUploads } from './uploads.ts';
+
+const MAX_MAP_NAME = 40;
+const MAX_WS_MESSAGE = 64 * 1024;
+const PING_MS = 25_000;
+/** How long a refused upload may keep sending, so that the player still receives the reason. */
+const DRAIN_MS = 30_000;
+const CLOSE_GRACE_MS = 1000;
+const CLOSE_LIMIT_MS = 3000;
+
+export interface AppOptions {
+  config: Config;
+  sessionSecret: string;
+  maps: MapStore;
+  hub: Hub;
+  log: Logger;
+  /** Folder of the built client. */
+  clientDir: string;
+  /** For tests. */
+  fetch?: typeof fetch;
+  maxUploadBytes?: number;
+}
+
+export interface App {
+  listen(port: number): Promise<number>;
+  /** Closes rooms and connections; takes about three seconds at most. */
+  close(): Promise<void>;
+}
+
+export async function createApp(opts: AppOptions): Promise<App> {
+  const { config, maps, hub, log } = opts;
+  const signer = createSigner(opts.sessionSecret);
+  const sessions = createSessions(signer, config.secureCookies);
+  const discord = config.discord ? createDiscordAuth({ ...config, discord: config.discord }, signer, opts.fetch) : null;
+  const uploads = await createUploads({ dir: path.join(config.dataDir, 'uploads'), maps, maxBytes: opts.maxUploadBytes });
+  const serveClient = createStatic(opts.clientDir);
+
+  // Generous, because a household or a proxy can share one address.
+  const signInLimit = createLimiter(60, 60_000);
+  const uploadLimit = createLimiter(30, 600_000);
+  const socketLimit = createLimiter(240, 60_000);
+
+  const sockets = new Map<WebSocket, { sid: string; alive: boolean }>();
+  let closing = false;
+
+  const limit = (allowed: (key: string) => boolean, req: IncomingMessage) => {
+    if (!allowed(clientAddress(req, config.trustProxy))) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
+  };
+  const mapId = (text: string) => {
+    try {
+      return decodeURIComponent(text);
+    } catch {
+      throw new HttpError(404, 'That map does not exist.');
+    }
+  };
+
+  async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+    const method = req.method === 'HEAD' ? 'GET' : req.method ?? '';
+    if (method !== 'GET' && !isSameOrigin(req, config.publicUrl)) {
+      throw new HttpError(403, 'That request came from another website.');
+    }
+
+    const mapFile = /^\/api\/maps\/([^/]+)\/file\.glb$/.exec(url.pathname);
+    if (mapFile && method === 'GET') {
+      const file = maps.glbPath(mapId(mapFile[1]!));
+      if (file && await sendFile(req, res, file, 'no-cache')) return;
+      throw new HttpError(404, 'That map does not exist.');
+    }
+
+    const mapItem = /^\/api\/maps\/([^/]+)$/.exec(url.pathname);
+    if (mapItem && method === 'DELETE') {
+      const session = sessions.read(req);
+      if (!session) throw new HttpError(401, 'Sign in first.');
+      const id = mapId(mapItem[1]!);
+      if (!maps.has(id)) throw new HttpError(404, 'That map does not exist.');
+      if (!await maps.remove(id, session.identity.id)) throw new HttpError(403, 'Only the player who imported a map can delete it.');
+      return sendJson(res, 200, { ok: true });
+    }
+
+    switch (`${method} ${url.pathname}`) {
+      case 'GET /api/health':
+        if (closing) throw new HttpError(503, 'The server is shutting down.');
+        return sendJson(res, 200, { ok: true });
+
+      case 'GET /api/me': {
+        const session = sessions.read(req);
+        if (session) sessions.renew(res, session);
+        return sendJson(res, 200, { identity: session?.identity ?? null, discordEnabled: discord !== null });
+      }
+
+      case 'POST /api/guest': {
+        limit(signInLimit, req);
+        const body = await readJson(req);
+        const name = cleanName((body as { name?: unknown } | null)?.name, MAX_NAME);
+        if (!name) throw new HttpError(400, 'Enter a name first.');
+        // A guest who changes name stays the same player, and keeps their maps.
+        const current = sessions.read(req)?.identity;
+        const id = current?.kind === 'guest' ? current.id : `g_${randomBytes(12).toString('base64url')}`;
+        const identity: Identity = { id, name, avatarUrl: null, kind: 'guest' };
+        sessions.start(res, identity);
+        return sendJson(res, 200, { identity });
+      }
+
+      case 'GET /api/auth/discord':
+        limit(signInLimit, req);
+        if (!discord) return redirect(res, '/?error=discord');
+        return discord.start(req, res, url.searchParams);
+
+      case 'GET /api/auth/discord/callback': {
+        limit(signInLimit, req);
+        if (!discord) return redirect(res, '/?error=discord');
+        try {
+          const { identity, room } = await discord.finish(req, res, url.searchParams);
+          sessions.start(res, identity);
+          return redirect(res, room ? `/?room=${room}` : '/');
+        } catch (err) {
+          log.warn('Discord sign-in failed', { reason: (err as Error).message });
+          return redirect(res, '/?error=discord');
+        }
+      }
+
+      case 'POST /api/logout': {
+        const session = sessions.read(req);
+        sessions.end(res, session);
+        for (const [ws, info] of sockets) if (info.sid === session?.sid) ws.close(1000, 'Signed out');
+        return sendJson(res, 200, { ok: true });
+      }
+
+      case 'GET /api/rooms':
+        return sendJson(res, 200, hub.publicRooms());
+
+      case 'GET /api/maps':
+        return sendJson(res, 200, maps.list());
+
+      case 'POST /api/maps': {
+        const session = sessions.read(req);
+        if (!session) throw new HttpError(401, 'Sign in before importing a map.');
+        limit(uploadLimit, req);
+        const name = cleanName(url.searchParams.get('name'), MAX_MAP_NAME) || 'Untitled map';
+        const result = await uploads.receive(req, res, name, session.identity.id);
+        if (result) sendJson(res, 200, result);
+        else res.destroy();
+        return;
+      }
+    }
+    throw new HttpError(404, 'There is nothing at that address.');
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.setHeader('referrer-policy', 'same-origin');
+    res.setHeader('content-security-policy', "frame-ancestors 'self'; object-src 'none'; base-uri 'self'");
+    if (!URL.canParse(req.url ?? '', 'http://game')) throw new HttpError(400, 'That address is not valid.');
+    const url = new URL(req.url!, 'http://game');
+    if (url.pathname.startsWith('/api/')) return api(req, res, url);
+
+    if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'That is not possible here.');
+    if (await serveClient(req, res, url.pathname)) return;
+    if (url.pathname === '/') throw new HttpError(503, 'The game has not been built yet. Run "npm start".');
+    throw new HttpError(404, 'There is nothing at that address.');
+  }
+
+  const server = createServer((req, res) => {
+    handle(req, res).catch((err: unknown) => {
+      // The player left, for example during an upload.
+      if (res.destroyed || req.destroyed && !req.complete) return void res.destroy();
+      if (!(err instanceof HttpError)) {
+        log.error('Request failed', { method: req.method, path: req.url?.split('?')[0], error: String((err as Error)?.stack ?? err) });
+      }
+      if (res.headersSent) return void res.destroy();
+      if (!req.complete) {
+        req.resume();
+        setTimeout(() => { if (!req.complete) req.destroy(); }, DRAIN_MS).unref();
+      }
+      if (err instanceof HttpError) sendJson(res, err.status, { error: err.message });
+      else sendJson(res, 500, { error: 'Something went wrong on the server. Try again.' });
+    });
+  });
+  // Large maps on slow connections need longer than Node's five minutes. Stalled uploads end sooner.
+  server.requestTimeout = 60 * 60_000;
+
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_MESSAGE });
+  server.on('upgrade', (req, socket, head) => {
+    socket.on('error', () => socket.destroy());
+    const refuse = (status: string) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    if (closing) return refuse('503 Service Unavailable');
+    if (req.url?.split('?')[0] !== '/ws') return refuse('404 Not Found');
+    if (!isSameOrigin(req, config.publicUrl)) return refuse('403 Forbidden');
+    if (!socketLimit(clientAddress(req, config.trustProxy))) return refuse('429 Too Many Requests');
+
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      ws.on('error', () => ws.terminate());
+      const session = sessions.read(req);
+      if (!session) {
+        // Browsers hide the status of a refused upgrade, so say it over the socket.
+        ws.send(JSON.stringify({ t: 'error', code: 'not_signed_in', message: 'Sign in first.' } satisfies ServerMsg));
+        ws.close(4401, 'Not signed in');
+        return;
+      }
+      const info = { sid: session.sid, alive: true };
+      sockets.set(ws, info);
+      ws.on('pong', () => { info.alive = true; });
+      ws.on('close', () => sockets.delete(ws));
+      hub.attach(ws, session.identity);
+    });
+  });
+
+  // Finds dead connections, and stops proxies from closing quiet ones.
+  const pinger = setInterval(() => {
+    for (const [ws, info] of sockets) {
+      if (!info.alive) ws.terminate();
+      else {
+        info.alive = false;
+        ws.ping();
+      }
+    }
+  }, PING_MS);
+  pinger.unref();
+
+  return {
+    listen: (port) => new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, () => {
+        server.off('error', reject);
+        resolve((server.address() as AddressInfo).port);
+      });
+    }),
+    async close() {
+      if (closing) return;
+      closing = true;
+      clearInterval(pinger);
+      hub.close();
+      for (const ws of wss.clients) ws.close(1001, 'Server closing');
+      const stopped = new Promise<void>((resolve) => { server.close(() => resolve()); });
+      const drop = setTimeout(() => {
+        for (const ws of wss.clients) ws.terminate();
+        server.closeAllConnections();
+      }, CLOSE_GRACE_MS);
+      let giveUp: NodeJS.Timeout | undefined;
+      await Promise.race([
+        Promise.all([stopped, uploads.close()]),
+        new Promise((resolve) => { giveUp = setTimeout(resolve, CLOSE_LIMIT_MS); }),
+      ]);
+      clearTimeout(drop);
+      clearTimeout(giveUp);
+    },
+  };
+}

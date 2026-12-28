@@ -1,0 +1,1053 @@
+/** One room: lobby, round flow, authoritative movement, actions and scoring. */
+import {
+  AUTO_TAUNT_MS, CATCH_HEAL, DECOYS_PER_ROUND, DISGUISE_RANGE, EYE_HEIGHT, HUNTER_HP, LEAFLET_BLIND_MS,
+  LEAFLET_RADIUS, LEAFLETS_PER_ROUND, LOADING_TIMEOUT_MS, MATCH_END_MS, MAX_REWIND_MS, MEGAPHONE_COOLDOWN_MS,
+  MEGAPHONE_RADIUS, ROUND_END_MS, SCORE_CATCH, SCORE_SURVIVE, SCORE_TAUNT, SHOT_COOLDOWN_MS, SHOT_DAMAGE,
+  SHOT_RANGE, SNAPSHOT_HZ, TAUNT_COOLDOWN_MS, TAUNT_COUNT, WRONG_HIT_COST, colliderFor, moveParams, propMaxHp,
+} from '../../shared/constants.ts';
+import { forward } from '../../shared/geometry.ts';
+import { activeProps } from '../../shared/maps/index.ts';
+import type { CollisionWorld } from '../../shared/physics/index.ts';
+import { getProp } from '../../shared/props/catalog.ts';
+import type { ClientMsg, ErrorCode, GameEvent, PlayerSnap, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
+import type {
+  ActiveProp, Decoy, Identity, InputCmd, LoadedMap, MoveState, Phase, PropDef, Role, RoomPlayer, RoomSettings,
+  RoomState, RoomSummary, Spawn, Vec3,
+} from '../../shared/types.ts';
+import type { BotBrain, BotView, Logger, MapStore, NavGrid } from '../contracts.ts';
+import { History, resolveShot, type ShotTarget } from './combat.ts';
+import { Bucket, cleanChat, mergeSettings, parseClientMsg, parseCmd } from './validate.ts';
+
+/** How the room talks to one connected player. */
+export interface Link {
+  send(msg: ServerMsg): void;
+  /** Sends text that is already JSON. */
+  raw(text: string): void;
+  /** True when the socket is backed up and snapshots should be skipped. */
+  congested(): boolean;
+  /** Round trip in ms, measured by the hub. */
+  ping: number;
+}
+
+export interface RoomDeps {
+  maps: MapStore;
+  log: Logger;
+  now: () => number;
+  rng: () => number;
+  createWorld: (map: LoadedMap, active: readonly ActiveProp[]) => CollisionWorld;
+  createBot: (seed: number) => BotBrain;
+  buildNav: (world: CollisionWorld, map: LoadedMap) => NavGrid;
+  /** The member no longer belongs to this room. */
+  onMemberGone(id: string): void;
+  onClosed(room: Room): void;
+}
+
+/** Commands a player may bank, to cover a short stall. Sending faster does not move faster. */
+const MAX_BURST = 16;
+/** Commands that may wait for the next tick. More would leave the player behind for good, as they arrive as fast as they run. */
+const MAX_BACKLOG = 4;
+/** Commands waiting to run; older ones are discarded past this. */
+const MAX_QUEUE = 60;
+/** A player who sends nothing for this long is stepped with no input, so they still fall. */
+const IDLE_MS = 250;
+const SNAP_MS = 1000 / SNAPSHOT_HZ;
+const GRACE_MATCH_MS = 60_000;
+const GRACE_LOBBY_MS = 20_000;
+const HOST_HANDOVER_MS = 10_000;
+const DISGUISE_COOLDOWN_MS = 300;
+const COOLDOWN_SLACK_MS = 20;
+const MAX_DECOYS = 40;
+const BOT_NAMES = [
+  'Comrade Lamp', 'Citizen Stool', 'Inspector Bucket', 'Deputy Teapot', 'Agent Turnip', 'Clerk Cabinet',
+  'Officer Bollard', 'Minister Sofa', 'Auditor Crate', 'Warden Barrel', 'Delegate Gnome', 'Marshal Vase',
+];
+
+interface Member {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  kind: Identity['kind'];
+  link: Link | null;
+  brain: BotBrain | null;
+  role: Role;
+  alive: boolean;
+  ready: boolean;
+  score: number;
+  catches: number;
+  hunterTurns: number;
+  /** 0 while connected. */
+  disconnectedAt: number;
+  loadedRound: number;
+  chat: Bucket;
+  // ---- this round
+  inRound: boolean;
+  move: MoveState;
+  yaw: number;
+  pitch: number;
+  ack: number;
+  lastSeq: number;
+  queue: InputCmd[];
+  tokens: number;
+  lastCmdAt: number;
+  hp: number;
+  maxHp: number;
+  prop: PropDef | null;
+  locked: boolean;
+  lockedYaw: number;
+  decoys: number;
+  leaflets: number;
+  tauntReadyAt: number;
+  megaphoneReadyAt: number;
+  shootReadyAt: number;
+  disguiseReadyAt: number;
+  autoTauntAt: number;
+  blindedUntil: number;
+  history: History;
+  heard: { pos: Vec3; at: number }[];
+  botSeq: number;
+}
+
+interface Queued {
+  ev: GameEvent;
+  /** Recipients; everyone when absent. */
+  only?: string[];
+  /** Made by a prop while hunters are blindfolded. */
+  hidden: boolean;
+}
+
+type BotObject = BotView['objects'][number];
+
+const v3 = (p: readonly number[]): Vec3 => [p[0]!, p[1]!, p[2]!];
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const finite3 = (p: Vec3) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2]);
+
+export class Room {
+  readonly members = new Map<string, Member>();
+  settings: RoomSettings;
+  hostId = '';
+  phase: Phase = 'lobby';
+  phaseEndsAt = 0;
+  round = 0;
+  closed = false;
+
+  private readonly kicked = new Set<string>();
+  private mapName = '';
+  private world: CollisionWorld | null = null;
+  private map: LoadedMap | null = null;
+  private nav: NavGrid | null = null;
+  private active: ActiveProp[] = [];
+  private activeByIndex = new Map<number, ActiveProp>();
+  private layoutSeed = 0;
+  private roundMapId = '';
+  private loadToken = 0;
+  private loadFailed = false;
+  private decoys: Decoy[] = [];
+  private decoySeq = 0;
+  private events: Queued[] = [];
+  private snapAcc = 0;
+  private lastTick: number;
+  private lastHousekeeping = 0;
+  private emptySince = 0;
+  private dirty = false;
+  private botSeq = 0;
+  private propsLeft = false;
+  private huntersLeft = false;
+  private staticObjects: BotObject[] = [];
+  private objectKeys = new Map<string, string>();
+
+  constructor(readonly code: string, settings: RoomSettings, private readonly deps: RoomDeps) {
+    this.settings = settings;
+    this.lastTick = deps.now();
+    this.refreshMapName();
+  }
+
+  // ------------------------------------------------------------ membership
+
+  get humans(): number {
+    let n = 0;
+    for (const m of this.members.values()) if (!m.brain) n++;
+    return n;
+  }
+
+  get connected(): number {
+    let n = 0;
+    for (const m of this.members.values()) if (m.link) n++;
+    return n;
+  }
+
+  /** Room for one more person? Bots give up their place to people. */
+  get hasSpace(): boolean {
+    return this.humans < this.settings.maxPlayers;
+  }
+
+  summary(): RoomSummary {
+    return {
+      code: this.code,
+      hostName: this.members.get(this.hostId)?.name ?? '',
+      mapName: this.mapName,
+      players: this.members.size,
+      maxPlayers: this.settings.maxPlayers,
+      phase: this.phase,
+    };
+  }
+
+  /** Adds a person. Returns an error code when they may not come in. */
+  addHuman(identity: Identity, link: Link): ErrorCode | null {
+    if (this.kicked.has(identity.id)) return 'kicked';
+    if (!this.hasSpace) return 'room_full';
+    const m = this.newMember(identity.id, identity.name, identity.avatarUrl, identity.kind, null);
+    m.link = link;
+    this.members.set(m.id, m);
+    if (!this.members.has(this.hostId) || this.members.get(this.hostId)!.brain) this.hostId = m.id;
+    if (this.phase === 'lobby') this.syncBots();
+    this.flushRoom();
+    if (this.phase !== 'lobby' && this.phase !== 'matchEnd') this.sendRoundTo(m);
+    this.system(`${m.name} has reported for duty.`);
+    return null;
+  }
+
+  /** A player who dropped is back on a new socket. */
+  reattach(id: string, link: Link): boolean {
+    const m = this.members.get(id);
+    if (!m) return false;
+    m.link = link;
+    m.disconnectedAt = 0;
+    m.lastSeq = 0;
+    m.ack = 0;
+    m.queue.length = 0;
+    m.loadedRound = 0;
+    link.send({ t: 'room', room: this.state() });
+    if (this.phase !== 'lobby' && this.phase !== 'matchEnd') this.sendRoundTo(m);
+    this.dirty = true;
+    return true;
+  }
+
+  /** Sends the room again to someone already connected to it. */
+  resend(id: string): void {
+    this.members.get(id)?.link?.send({ t: 'room', room: this.state() });
+  }
+
+  /** The socket is gone; the place is kept for a while. */
+  detach(id: string): void {
+    const m = this.members.get(id);
+    if (!m) return;
+    m.link = null;
+    m.disconnectedAt = this.deps.now();
+    m.ready = false;
+    m.queue.length = 0;
+    this.dirty = true;
+  }
+
+  remove(id: string, reason: 'left' | 'kicked'): void {
+    const m = this.members.get(id);
+    if (!m) return;
+    this.members.delete(id);
+    m.link?.send({ t: 'left', reason });
+    if (!m.brain) this.deps.onMemberGone(id);
+    if (m.inRound && m.alive) {
+      if (m.role === 'prop') this.propsLeft = true;
+      else if (m.role === 'hunter') this.huntersLeft = true;
+    }
+    if (this.humans === 0) {
+      this.close();
+      return;
+    }
+    if (this.hostId === id) this.pickHost();
+    if (this.phase === 'lobby') this.syncBots();
+    if (!m.brain) this.system(reason === 'kicked' ? `${m.name} was shown the door.` : `${m.name} has left.`);
+    this.dirty = true;
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.loadToken++;
+    for (const m of this.members.values()) {
+      m.link?.send({ t: 'left', reason: 'closed' });
+      if (!m.brain) this.deps.onMemberGone(m.id);
+    }
+    this.members.clear();
+    this.disposeWorld();
+    this.deps.onClosed(this);
+  }
+
+  private newMember(id: string, name: string, avatarUrl: string | null, kind: Identity['kind'], brain: BotBrain | null): Member {
+    return {
+      id, name, avatarUrl, kind, link: null, brain,
+      role: 'spectator', alive: true, ready: brain !== null, score: 0, catches: 0, hunterTurns: 0,
+      disconnectedAt: 0, loadedRound: 0, chat: new Bucket(0.8, 4),
+      inRound: false, move: { pos: [0, 0, 0], vel: [0, 0, 0], grounded: false }, yaw: 0, pitch: 0,
+      ack: 0, lastSeq: 0, queue: [], tokens: 0, lastCmdAt: 0,
+      hp: 0, maxHp: 0, prop: null, locked: false, lockedYaw: 0, decoys: 0, leaflets: 0,
+      tauntReadyAt: 0, megaphoneReadyAt: 0, shootReadyAt: 0, disguiseReadyAt: 0, autoTauntAt: 0, blindedUntil: 0,
+      history: new History(), heard: [], botSeq: 0,
+    };
+  }
+
+  private pickHost(): void {
+    let next: Member | null = null;
+    for (const m of this.members.values()) {
+      if (m.brain) continue;
+      if (m.link) {
+        next = m;
+        break;
+      }
+      next ??= m;
+    }
+    this.hostId = next?.id ?? '';
+  }
+
+  /** Makes the bots match the setting, never pushing the room past its limit. */
+  private syncBots(): void {
+    const want = Math.max(0, Math.min(this.settings.bots, this.settings.maxPlayers - this.humans));
+    const bots = [...this.members.values()].filter((m) => m.brain);
+    for (let i = bots.length - 1; i >= want; i--) this.members.delete(bots[i]!.id);
+    for (let i = bots.length; i < want; i++) {
+      const n = ++this.botSeq;
+      const taken = new Set([...this.members.values()].map((m) => m.name));
+      const name = BOT_NAMES.find((b) => !taken.has(b)) ?? `Comrade ${n}`;
+      const seed = (this.deps.rng() * 0x100000000) >>> 0;
+      const bot = this.newMember(`b_${this.code}_${n}`, name, null, 'bot', this.deps.createBot(seed));
+      this.members.set(bot.id, bot);
+    }
+    if (bots.length !== want) this.dirty = true;
+  }
+
+  private refreshMapName(): void {
+    this.mapName = this.deps.maps.list().find((s) => s.id === this.settings.mapId)?.name ?? this.settings.mapId;
+  }
+
+  // -------------------------------------------------------------- messages
+
+  state(): RoomState {
+    const players: RoomPlayer[] = [];
+    for (const m of this.members.values()) {
+      players.push({
+        id: m.id, name: m.name, avatarUrl: m.avatarUrl, kind: m.kind, role: m.role, alive: m.alive,
+        connected: m.brain !== null || m.link !== null, ready: m.ready, score: m.score, catches: m.catches,
+        ping: m.link ? Math.round(m.link.ping) : 0,
+      });
+    }
+    return {
+      code: this.code, hostId: this.hostId, settings: this.settings, mapName: this.mapName, phase: this.phase,
+      phaseEndsAt: this.phaseEndsAt, round: this.round, players,
+    };
+  }
+
+  private broadcast(msg: ServerMsg): void {
+    const text = JSON.stringify(msg);
+    for (const m of this.members.values()) m.link?.raw(text);
+  }
+
+  private flushRoom(): void {
+    this.dirty = false;
+    this.broadcast({ t: 'room', room: this.state() });
+  }
+
+  private system(text: string): void {
+    this.broadcast({ t: 'chat', from: null, name: 'Ministry', text });
+  }
+
+  private fail(m: Member, code: ErrorCode, message: string): void {
+    m.link?.send({ t: 'error', code, message });
+  }
+
+  private sendRoundTo(m: Member): void {
+    if (!m.link) return;
+    m.link.send({ t: 'round', round: this.round, mapId: this.roundMapId, layoutSeed: this.layoutSeed, role: m.role });
+    m.link.send({ t: 'phase', phase: this.phase, endsAt: this.phaseEndsAt });
+  }
+
+  private setPhase(phase: Phase, endsAt: number): void {
+    this.phase = phase;
+    this.phaseEndsAt = endsAt;
+    this.broadcast({ t: 'phase', phase, endsAt });
+    this.dirty = true;
+  }
+
+  private emit(ev: GameEvent, only?: string[], fromProp = false): void {
+    this.events.push({ ev, ...(only && { only }), hidden: fromProp && this.phase === 'hiding' });
+  }
+
+  /** A message from a member's socket, already parsed and validated. */
+  handle(id: string, msg: ClientMsg): void {
+    const m = this.members.get(id);
+    if (!m) return;
+    const lobby = this.phase === 'lobby';
+    switch (msg.t) {
+      case 'settings': {
+        if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can change the settings.');
+        if (!lobby) return this.fail(m, 'wrong_phase', 'Settings can only change between matches.');
+        const { settings, badMap } = mergeSettings(this.settings, msg.settings, (mapId) => this.deps.maps.has(mapId));
+        settings.maxPlayers = Math.max(settings.maxPlayers, this.humans);
+        this.settings = settings;
+        this.refreshMapName();
+        this.syncBots();
+        if (badMap) this.fail(m, 'bad_map', 'That map is not on file.');
+        this.dirty = true;
+        return;
+      }
+      case 'ready':
+        if (lobby && m.ready !== msg.ready) {
+          m.ready = msg.ready;
+          this.dirty = true;
+        }
+        return;
+      case 'start':
+        if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can start the match.');
+        if (!lobby) return this.fail(m, 'wrong_phase', 'A match is already under way.');
+        this.syncBots();
+        if (this.members.size < 2) return this.fail(m, 'need_players', 'It takes at least two to play. Invite someone or add a bot.');
+        if (!this.deps.maps.has(this.settings.mapId)) return this.fail(m, 'bad_map', 'That map is no longer on file. Pick another.');
+        this.startMatch();
+        return;
+      case 'kick': {
+        if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can remove players.');
+        const target = this.members.get(msg.id);
+        if (!target || target === m) return;
+        if (target.brain) {
+          if (!lobby) return this.fail(m, 'wrong_phase', 'Bots can only be dismissed between matches.');
+          this.settings = { ...this.settings, bots: Math.max(0, this.settings.bots - 1) };
+          this.members.delete(target.id);
+          this.dirty = true;
+          return;
+        }
+        this.kicked.add(target.id);
+        target.link?.send({ t: 'error', code: 'kicked', message: 'The host removed you from the room.' });
+        this.remove(target.id, 'kicked');
+        return;
+      }
+      case 'chat': {
+        const text = cleanChat(msg.text);
+        if (!text) return;
+        if (!m.chat.take(this.deps.now())) return this.fail(m, 'rate_limited', 'Slow down a little.');
+        this.broadcast({ t: 'chat', from: m.id, name: m.name, text });
+        return;
+      }
+      case 'loaded':
+        if (msg.round === this.round) m.loadedRound = msg.round;
+        return;
+      case 'input':
+        this.queueInput(m, msg.cmds);
+        return;
+      case 'disguise': case 'lock': case 'taunt': case 'decoy': case 'leaflets': case 'shoot': case 'megaphone':
+        this.act(m, msg);
+        return;
+      default:
+        return;
+    }
+  }
+
+  // ------------------------------------------------------------ round flow
+
+  private startMatch(): void {
+    for (const m of this.members.values()) {
+      m.score = 0;
+      m.catches = 0;
+      m.hunterTurns = 0;
+    }
+    this.round = 0;
+    this.nextRound();
+  }
+
+  private nextRound(): void {
+    const now = this.deps.now();
+    this.round++;
+    this.disposeWorld();
+    this.syncBots();
+    this.assignRoles();
+    this.layoutSeed = (this.deps.rng() * 0x100000000) >>> 0;
+    this.roundMapId = this.settings.mapId;
+    this.loadFailed = false;
+    this.phase = 'loading';
+    this.phaseEndsAt = now + LOADING_TIMEOUT_MS;
+    this.flushRoom();
+    for (const m of this.members.values()) this.sendRoundTo(m);
+
+    const token = ++this.loadToken;
+    const seed = this.layoutSeed;
+    const wantNav = [...this.members.values()].some((m) => m.brain);
+    this.deps.maps.get(this.roundMapId).then((map) => {
+      if (token !== this.loadToken || this.closed) return;
+      if (!map) {
+        this.loadFailed = true;
+        return;
+      }
+      try {
+        const active = activeProps(map.def, seed);
+        const world = this.deps.createWorld(map, active);
+        this.nav = wantNav ? this.deps.buildNav(world, map) : null;
+        this.active = active;
+        this.activeByIndex = new Map(active.map((a) => [a.index, a]));
+        this.map = map;
+        this.world = world;
+      } catch (err) {
+        this.deps.log.error('Could not build the round', { room: this.code, map: this.roundMapId, err: String(err) });
+        this.loadFailed = true;
+      }
+    }, (err) => {
+      if (token !== this.loadToken || this.closed) return;
+      this.deps.log.error('Could not load the map', { room: this.code, map: this.roundMapId, err: String(err) });
+      this.loadFailed = true;
+    });
+  }
+
+  /** Hunters are those who have hunted least, so everyone gets a turn. */
+  private assignRoles(): void {
+    const all = [...this.members.values()];
+    const n = all.length;
+    const auto = Math.max(1, Math.round(n / 4));
+    const hunters = Math.max(1, Math.min(this.settings.hunters > 0 ? this.settings.hunters : auto, n - 1));
+    const order = all.map((m) => ({ m, tie: this.deps.rng() }))
+      .sort((a, b) => a.m.hunterTurns - b.m.hunterTurns || a.tie - b.tie);
+    order.forEach(({ m }, i) => {
+      m.role = i < hunters ? 'hunter' : 'prop';
+      if (i < hunters) m.hunterTurns++;
+      m.alive = true;
+      m.inRound = false;
+      m.loadedRound = 0;
+    });
+  }
+
+  private shuffled<T>(list: readonly T[]): T[] {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(this.deps.rng() * (i + 1));
+      [out[i], out[j]] = [out[j]!, out[i]!];
+    }
+    return out;
+  }
+
+  private place(m: Member, spawn: Spawn | undefined): void {
+    const world = this.world!;
+    const collider = colliderFor(m.role === 'prop' ? m.prop : null);
+    let pos: Vec3 = spawn ? v3(spawn.pos) : [0, 0, 0];
+    if (!world.fits(pos, collider)) pos = world.unstick(pos, collider) ?? pos;
+    m.move = { pos, vel: [0, 0, 0], grounded: false };
+    m.yaw = spawn?.yaw ?? 0;
+    m.pitch = 0;
+    m.history.clear();
+  }
+
+  private respawn(m: Member): void {
+    const spawns = m.role === 'hunter' ? this.map!.def.spawns.hunters : this.map!.def.spawns.props;
+    this.place(m, spawns[Math.floor(this.deps.rng() * spawns.length)]);
+  }
+
+  private beginHiding(): void {
+    const now = this.deps.now();
+    const def = this.map!.def;
+    const spawns = { prop: this.shuffled(def.spawns.props), hunter: this.shuffled(def.spawns.hunters) };
+    const used = { prop: 0, hunter: 0 };
+    this.decoys = [];
+    this.decoySeq = 0;
+    this.events = [];
+    this.propsLeft = false;
+    this.huntersLeft = false;
+    this.snapAcc = SNAP_MS;
+    for (const m of this.members.values()) {
+      m.inRound = m.role !== 'spectator';
+      if (!m.inRound) continue;
+      const side = m.role === 'hunter' ? 'hunter' : 'prop';
+      m.alive = true;
+      m.prop = null;
+      m.locked = false;
+      m.lockedYaw = 0;
+      m.maxHp = side === 'hunter' ? HUNTER_HP : propMaxHp(null);
+      m.hp = m.maxHp;
+      m.decoys = side === 'prop' ? DECOYS_PER_ROUND : 0;
+      m.leaflets = side === 'prop' ? LEAFLETS_PER_ROUND : 0;
+      m.tauntReadyAt = m.megaphoneReadyAt = m.shootReadyAt = m.disguiseReadyAt = 0;
+      m.autoTauntAt = 0;
+      m.blindedUntil = 0;
+      m.queue.length = 0;
+      m.tokens = 0;
+      m.lastCmdAt = now;
+      m.heard = [];
+      const list = spawns[side];
+      this.place(m, list.length ? list[used[side]++ % list.length] : undefined);
+    }
+    this.objectKeys.clear();
+    this.staticObjects = this.active.map((a) => ({
+      key: this.objectKey(`p${a.index}`), prop: a.prop, pos: v3(a.pos), yaw: a.yaw, moving: false,
+    }));
+    this.setPhase('hiding', now + this.settings.hideSeconds * 1000);
+    this.flushRoom();
+  }
+
+  private beginHunting(): void {
+    const now = this.deps.now();
+    for (const m of this.members.values()) {
+      if (m.inRound && m.role === 'prop') m.autoTauntAt = now + AUTO_TAUNT_MS;
+      if (m.inRound && m.role === 'hunter') m.shootReadyAt = now;
+    }
+    this.setPhase('hunting', now + this.settings.huntSeconds * 1000);
+  }
+
+  private checkRoundEnd(now: number): void {
+    let props = 0, hunters = 0;
+    for (const m of this.members.values()) {
+      if (!m.inRound || !m.alive) continue;
+      if (m.role === 'prop') props++;
+      else if (m.role === 'hunter') hunters++;
+    }
+    if (props === 0) this.endRound('hunters', this.propsLeft ? 'left' : 'allCaught');
+    else if (hunters === 0) this.endRound('props', this.huntersLeft ? 'left' : 'huntersOut');
+    else if (this.phase === 'hunting' && now >= this.phaseEndsAt) this.endRound('props', 'time');
+    this.propsLeft = false;
+    this.huntersLeft = false;
+  }
+
+  private endRound(winner: 'props' | 'hunters', reason: 'time' | 'allCaught' | 'huntersOut' | 'left'): void {
+    const survivors: string[] = [];
+    for (const m of this.members.values()) {
+      if (m.inRound && m.alive && m.role === 'prop') {
+        survivors.push(m.id);
+        if (winner === 'props') m.score += SCORE_SURVIVE;
+      }
+    }
+    this.setPhase('roundEnd', this.deps.now() + ROUND_END_MS);
+    this.broadcast({ t: 'roundEnd', winner, survivors, reason });
+    this.flushRoom();
+  }
+
+  private afterRound(): void {
+    if (this.round < this.settings.rounds && this.members.size >= 2 && this.deps.maps.has(this.settings.mapId)) {
+      this.nextRound();
+      return;
+    }
+    this.disposeWorld();
+    for (const m of this.members.values()) m.inRound = false;
+    this.setPhase('matchEnd', this.deps.now() + MATCH_END_MS);
+    this.flushRoom();
+  }
+
+  private toLobby(): void {
+    this.loadToken++;
+    this.disposeWorld();
+    for (const m of this.members.values()) {
+      m.role = 'spectator';
+      m.alive = true;
+      m.inRound = false;
+      m.ready = m.brain !== null;
+    }
+    this.round = 0;
+    this.syncBots();
+    this.setPhase('lobby', 0);
+    this.flushRoom();
+  }
+
+  private disposeWorld(): void {
+    try {
+      this.world?.dispose();
+    } catch (err) {
+      this.deps.log.warn('Collision world did not dispose cleanly', { err: String(err) });
+    }
+    this.world = null;
+    this.map = null;
+    this.nav = null;
+    this.active = [];
+    this.activeByIndex = new Map();
+    this.decoys = [];
+    this.events = [];
+    this.staticObjects = [];
+  }
+
+  // ------------------------------------------------------------------ tick
+
+  tick(now: number): void {
+    if (this.closed) return;
+    const dt = Math.min(0.25, Math.max(0, (now - this.lastTick) / 1000));
+    this.lastTick = now;
+    if (now - this.lastHousekeeping >= 1000) {
+      this.lastHousekeeping = now;
+      this.housekeeping(now);
+      if (this.closed) return;
+    }
+    switch (this.phase) {
+      case 'lobby':
+        break;
+      case 'loading': {
+        if (this.loadFailed || now >= this.phaseEndsAt + 20_000) {
+          this.toLobby();
+          this.broadcast({ t: 'error', code: 'bad_map', message: 'That map could not be loaded. Back to the lobby.' });
+          break;
+        }
+        if (!this.world) break;
+        let waiting = false;
+        for (const m of this.members.values()) if (m.link && m.loadedRound !== this.round) waiting = true;
+        if (!waiting || now >= this.phaseEndsAt) this.beginHiding();
+        break;
+      }
+      case 'hiding': case 'hunting': case 'roundEnd': {
+        this.simulate(dt, now);
+        if (this.phase === 'hiding' && now >= this.phaseEndsAt) this.beginHunting();
+        if (this.phase === 'hunting') this.autoTaunts(now);
+        if (this.phase !== 'roundEnd') this.checkRoundEnd(now);
+        this.snapAcc += dt * 1000;
+        if (this.snapAcc >= SNAP_MS) {
+          this.snapAcc = Math.min(this.snapAcc - SNAP_MS, SNAP_MS);
+          this.sendSnaps(now);
+        }
+        if (this.phase === 'roundEnd' && now >= this.phaseEndsAt) this.afterRound();
+        break;
+      }
+      case 'matchEnd':
+        if (now >= this.phaseEndsAt) this.toLobby();
+        break;
+    }
+    if (this.dirty && !this.closed) this.flushRoom();
+  }
+
+  private housekeeping(now: number): void {
+    const grace = this.phase === 'lobby' ? GRACE_LOBBY_MS : GRACE_MATCH_MS;
+    for (const m of [...this.members.values()]) {
+      if (!m.brain && !m.link && now - m.disconnectedAt > grace) this.remove(m.id, 'left');
+      if (this.closed) return;
+    }
+    if (this.connected === 0) {
+      this.emptySince ||= now;
+      if (now - this.emptySince > GRACE_MATCH_MS) this.close();
+      return;
+    }
+    this.emptySince = 0;
+    const host = this.members.get(this.hostId);
+    if (!host || (!host.link && now - host.disconnectedAt > HOST_HANDOVER_MS)) {
+      const before = this.hostId;
+      this.pickHost();
+      if (this.hostId !== before) this.dirty = true;
+    }
+    // Pings change quietly; refresh the list now and then so they show.
+    if (this.phase === 'lobby' && now % 5000 < 1000) this.dirty = true;
+  }
+
+  // -------------------------------------------------------------- movement
+
+  private queueInput(m: Member, cmds: InputCmd[]): void {
+    if (!m.inRound || !m.alive || !this.world) return;
+    if (this.phase !== 'hiding' && this.phase !== 'hunting' && this.phase !== 'roundEnd') return;
+    for (const cmd of cmds) {
+      if (cmd.seq <= m.lastSeq) continue; // resent or out of order
+      m.lastSeq = cmd.seq;
+      m.queue.push(cmd);
+    }
+    // Too far behind: drop the oldest, and tell the client they are gone.
+    while (m.queue.length > MAX_QUEUE) m.ack = m.queue.shift()!.seq;
+  }
+
+  private simulate(dt: number, now: number): void {
+    if (!this.world) return;
+    let objects: BotObject[] | null = null;
+    for (const m of this.members.values()) {
+      if (!m.inRound || !m.alive) {
+        m.queue.length = 0;
+        continue;
+      }
+      m.tokens = Math.min(MAX_BURST, m.tokens + dt * 60);
+      if (m.brain) {
+        while (m.tokens >= 1 && m.alive && this.world) {
+          m.tokens--;
+          objects ??= this.botObjects();
+          this.botStep(m, now, objects);
+        }
+        continue;
+      }
+      let ran = false;
+      while (m.tokens >= 1 && m.queue.length > 0) {
+        const cmd = m.queue.shift()!;
+        m.tokens--;
+        this.step(m, cmd);
+        m.ack = cmd.seq;
+        ran = true;
+      }
+      while (m.queue.length > MAX_BACKLOG) m.ack = m.queue.shift()!.seq;
+      if (ran) m.lastCmdAt = now;
+      else if (now - m.lastCmdAt > IDLE_MS) {
+        while (m.tokens >= 1) {
+          m.tokens--;
+          this.step(m, { seq: 0, mx: 0, mz: 0, yaw: m.yaw, pitch: m.pitch, buttons: 0 });
+        }
+      }
+    }
+  }
+
+  private step(m: Member, cmd: InputCmd): void {
+    const frozen = this.phase === 'hiding' && m.role === 'hunter';
+    this.world!.step(m.move, cmd, moveParams(m.role, m.prop, frozen));
+    m.yaw = cmd.yaw;
+    m.pitch = cmd.pitch;
+    if (!finite3(m.move.pos) || !finite3(m.move.vel) || m.move.pos[1] < this.map!.def.killY) this.respawn(m);
+  }
+
+  // ----------------------------------------------------------------- bots
+
+  private objectKey(source: string): string {
+    let key = this.objectKeys.get(source);
+    if (!key) {
+      // Opaque, so a key never tells a real prop from a decoy or a player.
+      do key = `o${Math.floor(this.deps.rng() * 0x100000000).toString(36)}`;
+      while ([...this.objectKeys.values()].includes(key));
+      this.objectKeys.set(source, key);
+    }
+    return key;
+  }
+
+  /** Everything that looks like a prop, in an order that gives nothing away. */
+  private botObjects(): BotObject[] {
+    const out = [...this.staticObjects];
+    for (const d of this.decoys) out.push({ key: this.objectKey(`d${d.id}`), prop: d.prop, pos: d.pos, yaw: d.yaw, moving: false });
+    for (const m of this.members.values()) {
+      if (!m.inRound || !m.alive || m.role !== 'prop' || !m.prop) continue;
+      const [vx, , vz] = m.move.vel;
+      out.push({
+        key: this.objectKey(`m${m.id}`), prop: m.prop.id, pos: v3(m.move.pos), yaw: m.locked ? m.lockedYaw : m.yaw,
+        moving: Math.hypot(vx, vz) > 0.05 || !m.move.grounded,
+      });
+    }
+    return out.sort((a, b) => (a.key < b.key ? -1 : 1));
+  }
+
+  private botView(m: Member, now: number, objects: BotObject[]): BotView {
+    const blind = m.role === 'hunter' && (this.phase === 'hiding' || now < m.blindedUntil);
+    const people: BotView['people'] = [];
+    if (!blind) {
+      for (const o of this.members.values()) {
+        if (o === m || !o.inRound || !o.alive || (o.role === 'prop' && o.prop)) continue;
+        people.push({ id: o.id, role: o.role, pos: v3(o.move.pos), yaw: o.yaw });
+      }
+    }
+    const ownKey = m.role === 'prop' && m.prop ? this.objectKey(`m${m.id}`) : null;
+    const sounds = this.phase === 'hiding' && m.role === 'hunter' ? [] : m.heard;
+    m.heard = [];
+    return {
+      now, phase: this.phase, phaseEndsAt: this.phaseEndsAt, selfId: m.id, role: m.role,
+      move: m.move, hp: m.hp, prop: m.prop?.id ?? null, locked: m.locked, decoysLeft: m.decoys,
+      leafletsLeft: m.leaflets, tauntReadyAt: m.tauntReadyAt, megaphoneReadyAt: m.megaphoneReadyAt,
+      shootReadyAt: m.shootReadyAt, blindedUntil: m.blindedUntil, people,
+      objects: blind ? [] : ownKey ? objects.filter((o) => o.key !== ownKey) : objects,
+      sounds, props: this.active, decoys: m.role === 'prop' ? this.decoys : [],
+    };
+  }
+
+  private botStep(m: Member, now: number, objects: BotObject[]): void {
+    let cmd: InputCmd | null = null;
+    try {
+      const out = m.brain!.think(this.botView(m, now, objects), this.world!, this.nav!, this.map!);
+      cmd = parseCmd({ ...out.cmd, seq: ++m.botSeq });
+      for (const action of out.actions.slice(0, 4)) {
+        const clean = parseClientMsg(JSON.stringify(action));
+        if (clean) this.act(m, clean);
+        if (!this.world || !m.alive) return;
+      }
+    } catch (err) {
+      this.deps.log.error('A bot fell over and will stand still', { room: this.code, bot: m.name, err: String(err) });
+      let seq = 0;
+      m.brain = { think: () => ({ cmd: { seq: ++seq, mx: 0, mz: 0, yaw: m.yaw, pitch: 0, buttons: 0 }, actions: [] }) };
+    }
+    this.step(m, cmd ?? { seq: ++m.botSeq, mx: 0, mz: 0, yaw: m.yaw, pitch: m.pitch, buttons: 0 });
+  }
+
+  // --------------------------------------------------------------- actions
+
+  private act(m: Member, msg: ClientMsg): void {
+    if (!this.world || !m.inRound || !m.alive) return;
+    const now = this.deps.now();
+    const hiding = this.phase === 'hiding', hunting = this.phase === 'hunting';
+    if (!hiding && !hunting) return;
+    const pos = m.move.pos;
+
+    if (m.role === 'prop') {
+      switch (msg.t) {
+        case 'disguise': {
+          if (now < m.disguiseReadyAt) return;
+          const target = this.activeByIndex.get(msg.propIndex);
+          const def = target && getProp(this.map, target.prop);
+          if (!target || !def || dist(pos, target.pos) > DISGUISE_RANGE + 0.5) return;
+          m.disguiseReadyAt = now + DISGUISE_COOLDOWN_MS;
+          if (def === m.prop) return;
+          const collider = colliderFor(def);
+          const spot = this.world.fits(pos, collider) ? pos : this.world.unstick(pos, collider);
+          if (!spot) return this.fail(m, 'bad_request', 'There is no room to become that here.');
+          const share = m.maxHp > 0 ? m.hp / m.maxHp : 1;
+          m.prop = def;
+          m.maxHp = propMaxHp(def);
+          m.hp = Math.max(1, Math.round(m.maxHp * share));
+          if (spot !== pos) m.move.pos = v3(spot);
+          if (m.locked) m.lockedYaw = m.yaw;
+          this.emit({ e: 'disguise', by: m.id, pos: v3(m.move.pos) }, undefined, true);
+          return;
+        }
+        case 'lock':
+          m.locked = msg.locked;
+          if (msg.locked) m.lockedYaw = m.yaw;
+          return;
+        case 'taunt':
+          if (now < m.tauntReadyAt - COOLDOWN_SLACK_MS) return;
+          if (hunting) {
+            m.score += SCORE_TAUNT;
+            this.dirty = true;
+          }
+          this.taunt(m, msg.id, false, now);
+          return;
+        case 'decoy':
+          if (m.decoys <= 0 || !m.prop || this.decoys.length >= MAX_DECOYS) return;
+          m.decoys--;
+          this.decoys.push({ id: ++this.decoySeq, prop: m.prop.id, pos: v3(pos), yaw: m.locked ? m.lockedYaw : m.yaw });
+          return;
+        case 'leaflets':
+          if (!hunting || m.leaflets <= 0) return;
+          m.leaflets--;
+          for (const h of this.members.values()) {
+            if (h.inRound && h.alive && h.role === 'hunter' && dist(h.move.pos, pos) <= LEAFLET_RADIUS) {
+              h.blindedUntil = now + LEAFLET_BLIND_MS;
+            }
+          }
+          this.emit({ e: 'leaflets', by: m.id, pos: v3(pos) });
+          return;
+        default:
+          return;
+      }
+    }
+
+    if (m.role === 'hunter' && hunting) {
+      if (msg.t === 'megaphone') {
+        if (now < m.megaphoneReadyAt - COOLDOWN_SLACK_MS) return;
+        m.megaphoneReadyAt = now + MEGAPHONE_COOLDOWN_MS;
+        this.emit({ e: 'megaphone', by: m.id, pos: v3(pos) });
+        for (const p of this.members.values()) {
+          if (p.inRound && p.alive && p.role === 'prop' && dist(p.move.pos, pos) <= MEGAPHONE_RADIUS) {
+            this.taunt(p, Math.floor(this.deps.rng() * TAUNT_COUNT), true, now);
+          }
+        }
+      } else if (msg.t === 'shoot') {
+        this.shoot(m, msg.yaw, msg.pitch, msg.at, now);
+      }
+    }
+  }
+
+  private taunt(m: Member, id: number, forced: boolean, now: number): void {
+    m.tauntReadyAt = now + TAUNT_COOLDOWN_MS;
+    if (this.phase === 'hunting') m.autoTauntAt = now + AUTO_TAUNT_MS;
+    const pos = v3(m.move.pos);
+    this.emit({ e: 'taunt', by: m.id, id, pos, forced }, undefined, true);
+    if (this.phase === 'hunting') {
+      for (const o of this.members.values()) if (o.brain && o !== m && o.inRound) o.heard.push({ pos, at: now });
+    }
+  }
+
+  private autoTaunts(now: number): void {
+    for (const m of this.members.values()) {
+      if (m.inRound && m.alive && m.role === 'prop' && m.autoTauntAt && now >= m.autoTauntAt) {
+        this.taunt(m, Math.floor(this.deps.rng() * TAUNT_COUNT), true, now);
+      }
+    }
+  }
+
+  /** `at` is the server time the shooter was looking at; targets are rewound to it. */
+  private shoot(m: Member, yaw: number, pitch: number, at: number, now: number): void {
+    if (now < m.shootReadyAt - COOLDOWN_SLACK_MS) return;
+    m.shootReadyAt = now + SHOT_COOLDOWN_MS;
+    const when = Math.min(now, Math.max(now - MAX_REWIND_MS, at));
+    const origin: Vec3 = [m.move.pos[0], m.move.pos[1] + EYE_HEIGHT, m.move.pos[2]];
+    const dir = forward(yaw, pitch);
+    const targets: ShotTarget[] = [];
+    for (const p of this.members.values()) {
+      if (!p.inRound || !p.alive || p.role !== 'prop') continue;
+      const pose = p.history.at(when) ?? { pos: p.move.pos, yaw: p.locked ? p.lockedYaw : p.yaw, prop: p.prop };
+      targets.push({ id: p.id, pose });
+    }
+    const result = resolveShot(
+      origin, dir, this.world!.raycast(origin, dir, SHOT_RANGE), this.decoys,
+      (d) => getProp(this.map, d.prop)?.size ?? null, targets,
+    );
+    const to: Vec3 = [origin[0] + dir[0] * result.distance, origin[1] + dir[1] * result.distance, origin[2] + dir[2] * result.distance];
+    this.emit({ e: 'shot', by: m.id, from: origin, to, hit: result.hit });
+
+    if (result.hit === 'player') {
+      const victim = this.members.get(result.id)!;
+      victim.hp -= SHOT_DAMAGE;
+      this.emit({ e: 'damage', victim: victim.id, amount: SHOT_DAMAGE }, [m.id, victim.id]);
+      if (victim.hp <= 0) this.caught(victim, m);
+    } else if (result.hit === 'prop' || result.hit === 'decoy') {
+      if (result.hit === 'decoy') {
+        this.decoys = this.decoys.filter((d) => d !== result.decoy);
+        this.emit({ e: 'decoyBroken', id: result.decoy.id, pos: result.decoy.pos });
+      }
+      m.hp -= WRONG_HIT_COST;
+      this.emit({ e: 'damage', victim: m.id, amount: WRONG_HIT_COST }, [m.id]);
+      if (m.hp <= 0) {
+        m.hp = 0;
+        m.alive = false;
+        this.emit({ e: 'hunterDown', victim: m.id, pos: v3(m.move.pos) });
+        this.dirty = true;
+      }
+    }
+  }
+
+  private caught(victim: Member, by: Member): void {
+    this.emit({ e: 'caught', victim: victim.id, by: by.id, pos: v3(victim.move.pos), prop: victim.prop?.id ?? null });
+    by.score += SCORE_CATCH;
+    by.catches++;
+    by.hp = Math.min(HUNTER_HP, by.hp + CATCH_HEAL);
+    victim.hp = 0;
+    victim.alive = false;
+    victim.prop = null;
+    victim.locked = false;
+    let others = 0;
+    for (const p of this.members.values()) if (p.inRound && p.alive && p.role === 'prop') others++;
+    // The last prop stays caught: the round is over, so there is nobody left to hunt.
+    if (this.settings.caughtBecomeHunters && others > 0) {
+      victim.role = 'hunter';
+      victim.alive = true;
+      victim.maxHp = victim.hp = HUNTER_HP;
+      victim.decoys = victim.leaflets = 0;
+      victim.autoTauntAt = 0;
+      victim.megaphoneReadyAt = 0;
+      victim.shootReadyAt = this.deps.now() + 1000;
+      this.respawn(victim);
+    }
+    this.dirty = true;
+  }
+
+  // ------------------------------------------------------------- snapshots
+
+  private sendSnaps(now: number): void {
+    const hiding = this.phase === 'hiding';
+    const all: { m: Member; snap: PlayerSnap }[] = [];
+    for (const m of this.members.values()) {
+      if (!m.inRound || !m.alive) continue;
+      const yaw = m.locked && m.role === 'prop' ? m.lockedYaw : m.yaw;
+      if (m.role === 'prop') m.history.push(now, m.move.pos, yaw, m.prop);
+      const [vx, , vz] = m.move.vel;
+      all.push({
+        m,
+        snap: {
+          id: m.id, p: [r3(m.move.pos[0]), r3(m.move.pos[1]), r3(m.move.pos[2])], yaw: r3(yaw), pitch: r3(m.pitch),
+          prop: m.role === 'prop' ? m.prop?.id ?? null : null, role: m.role,
+          moving: m.move.grounded && Math.hypot(vx, vz) > 0.3, grounded: m.move.grounded,
+        },
+      });
+    }
+    for (const m of this.members.values()) {
+      if (!m.link || m.link.congested()) continue;
+      // While props hide, only props may see them. This covers late joiners too.
+      const blind = hiding && !(m.inRound && m.role === 'prop');
+      const players: PlayerSnap[] = [];
+      // The receiver is in the list too: the client reads its own facing and role from it.
+      for (const e of all) if (!blind || e.m.role === 'hunter') players.push(e.snap);
+      const events: GameEvent[] = [];
+      for (const q of this.events) {
+        if (q.only ? q.only.includes(m.id) : !(q.hidden && !(m.inRound && m.role === 'prop'))) events.push(q.ev);
+      }
+      const self: SelfSnap | null = m.inRound && m.alive ? {
+        move: m.move, ack: m.ack, hp: m.hp, maxHp: m.maxHp, prop: m.prop?.id ?? null, locked: m.locked,
+        lockedYaw: m.lockedYaw, decoys: m.decoys, leaflets: m.leaflets, tauntReadyAt: m.tauntReadyAt,
+        megaphoneReadyAt: m.megaphoneReadyAt, shootReadyAt: m.shootReadyAt, autoTauntAt: m.autoTauntAt,
+        blindedUntil: m.blindedUntil,
+      } : null;
+      m.link.send({ t: 'snap', now, self, players, decoys: blind ? [] : this.decoys, events });
+    }
+    this.events = [];
+  }
+}
