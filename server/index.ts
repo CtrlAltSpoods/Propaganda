@@ -1,7 +1,45 @@
-// Placeholder entry point; replaced by the HTTP and sign-in part.
-import { createServer } from 'node:http';
+/** Starts the game server. Settings are described in .env.example. */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHub } from './game/hub.ts';
+import { createApp } from './http/app.ts';
+import { ConfigError, readConfig, resolveSessionSecret } from './http/config.ts';
+import { createLogger } from './http/log.ts';
+import { createMapStore } from './maps/store.ts';
 
-const port = Number(process.env.PORT ?? 3000);
-createServer((_req, res) => res.writeHead(503).end('Propaganda is still being printed.')).listen(port, () => {
-  console.log(`http://localhost:${port}`);
+const EXIT_LIMIT_MS = 4500;
+const root = fileURLToPath(new URL('..', import.meta.url));
+const log = createLogger();
+
+async function main(): Promise<void> {
+  try {
+    // Variables that are already set win over the file.
+    process.loadEnvFile(path.join(root, '.env'));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+  const config = readConfig(process.env, log);
+  const sessionSecret = await resolveSessionSecret(config);
+  const maps = await createMapStore({ dir: path.join(config.dataDir, 'maps'), log });
+  const hub = createHub({ maps, log });
+  const app = await createApp({ config, sessionSecret, maps, hub, log, clientDir: path.join(root, 'dist') });
+
+  const stop = (signal: string) => {
+    log.info(`${signal}: closing`);
+    setTimeout(() => process.exit(0), EXIT_LIMIT_MS).unref();
+    app.close().then(() => process.exit(0), (err: unknown) => {
+      log.error('Could not close cleanly', { error: String(err) });
+      process.exit(1);
+    });
+  };
+  process.once('SIGTERM', stop);
+  process.once('SIGINT', stop);
+
+  const port = await app.listen(config.port);
+  log.info(`Propaganda is running on port ${port}`, { publicUrl: config.publicUrl, discord: config.discord !== null });
+}
+
+main().catch((err: unknown) => {
+  log.error(err instanceof ConfigError ? err.message : `Could not start: ${String((err as Error)?.stack ?? err)}`);
+  process.exit(1);
 });
