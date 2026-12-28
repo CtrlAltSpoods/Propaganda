@@ -9,6 +9,7 @@ import { activeProps } from '../../shared/maps/index.ts';
 import { getProp } from '../../shared/props/catalog.ts';
 import type { ActiveProp, LoadedMap, MapDef, MapLook, Vec3 } from '../../shared/types.ts';
 import type { Frame, GameRenderer, GlbVisual, Quality } from '../contracts.ts';
+import { wantsLite } from '../net/packs.ts';
 import { createAssetSheet, disposeObject } from './assets.ts';
 import { Cast } from './characters.ts';
 import { Effects } from './effects.ts';
@@ -16,6 +17,8 @@ import { loadGlbVisual } from './glb.ts';
 import { Icons } from './icons.ts';
 import { createMaterials, createPost, createSky, isRealistic, styleFor, type Materials, type Style } from './look.ts';
 import { People } from './people.ts';
+import { findProbes, Probes, probeShare } from './probes.ts';
+import { Sight, sightSwitch } from './sight.ts';
 import { ViewModel } from './viewmodel.ts';
 import { World } from './world.ts';
 
@@ -37,6 +40,29 @@ const QUALITY: Record<Quality, QualitySpec> = {
   high: { pixelRatio: 2, samples: 4, shadow: 4096, lamps: 12, reach: 1, anisotropy: 8 },
 };
 
+/** What a realistic map adds, by quality. Other maps never read this. */
+interface RealSpec {
+  /** Lamps lit at once, and how many of them cast shadows. */
+  lamps: number;
+  lampShadows: number;
+  lampShadowSize: number;
+  /** Frames between redrawing a lamp's shadows. */
+  lampShadowEvery: number;
+  /** Frames between redrawing the sun's shadows. 0 draws them once, of the map alone: nothing that moves casts one. */
+  sunEvery: number;
+  /** Width of a probe's sharpest picture, and how often light bounces before it is kept. */
+  probeSide: number;
+  bounces: number;
+  /** Strength of the corner shading. */
+  shade: number;
+}
+
+const REAL: Record<Quality, RealSpec> = {
+  low: { lamps: 2, lampShadows: 0, lampShadowSize: 256, lampShadowEvery: 1, sunEvery: 0, probeSide: 64, bounces: 2, shade: 0 },
+  medium: { lamps: 5, lampShadows: 1, lampShadowSize: 512, lampShadowEvery: 2, sunEvery: 2, probeSide: 64, bounces: 3, shade: 0.85 },
+  high: { lamps: 8, lampShadows: 2, lampShadowSize: 1024, lampShadowEvery: 1, sunEvery: 1, probeSide: 128, bounces: 3, shade: 0.85 },
+};
+
 /** The fewest rows worth drawing, where the screen has them. */
 const MIN_ROWS = 540;
 
@@ -49,8 +75,10 @@ interface Stage {
   effects: Effects;
   glb: GlbVisual | null;
   env: THREE.WebGLRenderTarget | null;
-  /** The environment is a picture of the lit map itself, so no other ambient light is added. */
-  probed: boolean;
+  /** A realistic map's ambient light: pictures of its own lit rooms. No other ambient light is added. */
+  probes: Probes | null;
+  /** Which of its rooms see each other, when the map says where its rooms are. */
+  sight: Sight | null;
 }
 
 /** A small display stand, shown behind the menus before any map is chosen. */
@@ -137,6 +165,8 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
   let width = 0, height = 0, ratio = 0;
   let drawCalls = 0, triangles = 0;
   let firstPerson = false;
+  let probeRun = 0;
+  let frameNo = 0;
 
   function fit(force = false): void {
     const q = QUALITY[quality];
@@ -166,7 +196,9 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     hemi.color.set(look.ambientSky);
     hemi.groundColor.set(look.ambientGround);
     // Natural maps take most of their ambient light from the sky image instead.
-    hemi.intensity = stage?.probed ? 0 : natural && env ? look.ambientIntensity * 0.25 : look.ambientIntensity;
+    const real = stage?.probes ? REAL[quality] : null;
+    hemi.intensity = real ? 0 : natural && env ? look.ambientIntensity * 0.25 : look.ambientIntensity;
+    if (stage?.probes) stage.probes.intensity = look.ambientIntensity;
     scene.environment = natural ? env : null;
     scene.environmentIntensity = look.ambientIntensity;
     sun.color.set(look.sunColor);
@@ -187,6 +219,8 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     // Indoors the sun must stop at the walls, so a realistic map keeps a small shadow map even on Low.
     const shadow = q.shadow || (isRealistic(def) ? 1024 : 0);
     sun.castShadow = shadow > 0;
+    // A realistic map's sun shadows are redrawn every few frames only; see draw().
+    sun.shadow.autoUpdate = !real;
     if (shadow && sun.shadow.mapSize.x !== shadow) {
       sun.shadow.mapSize.set(shadow, shadow);
       sun.shadow.map?.dispose();
@@ -195,9 +229,11 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
 
     camera.far = Math.max(120, Math.max(look.fogFar * 1.15, natural ? radius * 4 : 0) * q.reach);
     camera.updateProjectionMatrix();
-    post.setStyle(style, { ink: 1, halftone: quality === 'low' ? 0.6 : 1, grain: 1 }, look.exposure ?? 1, stage?.probed && quality !== 'low' ? 0.85 : 0);
+    post.setStyle(style, { ink: 1, halftone: quality === 'low' ? 0.6 : 1, grain: 1 }, look.exposure ?? 1, real?.shade ?? 0);
     view.setLook(stage?.mats ?? iconMats, look.ambientSky, look.ambientGround, look.ambientIntensity, look.sunColor, look.sunIntensity, natural ? env : null);
-    stage?.world.setLampBudget(q.lamps);
+    view.setRealistic(stage?.probes ?? null);
+    if (real) stage!.world.setLampLights(real.lamps, real.lampShadows, real.lampShadowSize, real.lampShadowEvery);
+    else stage?.world.setLampBudget(q.lamps);
     stage?.glb?.scenery.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
@@ -212,32 +248,41 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
   }
 
   /**
-   * Lights a realistic map by its own reflection: a picture of the lit rooms,
-   * taken from among the spawns, becomes the ambient light. Each pass adds one
-   * more bounce, so sunlight on a floor ends up warming the ceiling.
+   * Lights a realistic map by its own reflection: a picture of each lit room,
+   * taken from its probe, becomes that room's ambient light. Each round adds
+   * one more bounce, so sunlight on a floor ends up warming the ceiling. The
+   * pictures are taken a probe at a time between frames, so a big map does not
+   * freeze the page while it loads.
    */
-  function probe(s: Stage): void {
-    const def = s.map.def;
-    const spawns = [...def.spawns.props, ...def.spawns.hunters];
+  async function takeProbes(s: Stage): Promise<void> {
+    const probes = s.probes;
+    if (!probes) return;
+    const run = ++probeRun;
     const at = new THREE.Vector3();
-    for (const p of spawns) at.add(new THREE.Vector3(...p.pos));
-    at.divideScalar(Math.max(1, spawns.length)).y += 1.5;
-    s.probed = true;
-    s.env?.dispose();
-    s.env = null;
-    sky.mesh.position.copy(at);
-    sky.mesh.scale.setScalar(camera.far * 0.9);
-    sky.mesh.updateMatrixWorld();
-    const lit = fog.far;
-    fog.far = 1e6;
-    for (let bounce = 0; bounce < 3; bounce++) {
-      applyLook(def.look, def, s.style, s.env?.texture ?? null);
-      const next = pmrem.fromScene(scene, 0, 0.05, camera.far, { position: at, size: 256 });
-      s.env?.dispose();
-      s.env = next;
+    for (let bounce = 0; bounce < REAL[quality].bounces; bounce++) {
+      for (let i = 0; i < probes.count; i++) {
+        if (stage !== s || s.probes !== probes || run !== probeRun) return;
+        at.set(...probes.specs[i]!.pos);
+        // Only the map itself: players and effects come and go.
+        s.cast.group.visible = s.effects.group.visible = false;
+        sky.mesh.position.copy(at);
+        sky.mesh.scale.setScalar(camera.far * 0.9);
+        sky.mesh.updateMatrixWorld();
+        const lit = fog.far;
+        fog.far = 1e6;
+        s.world.aimLamps(at.toArray() as Vec3, 0, true);
+        s.world.showAll();
+        // The sun's shadows of the map alone: taken here, where nothing that moves is in the picture.
+        if (bounce === 0 && i === 0) sun.shadow.needsUpdate = true;
+        const cube = pmrem.fromScene(scene, 0, 0.05, camera.far, { position: at, size: 256 });
+        probes.store(gl, i, cube as unknown as THREE.WebGLCubeRenderTarget);
+        cube.dispose();
+        fog.far = lit;
+        s.cast.group.visible = s.effects.group.visible = true;
+        if (probes.count > 2) await new Promise((done) => setTimeout(done));
+      }
+      probes.swap();
     }
-    fog.far = lit;
-    applyLook(def.look, def, s.style, s.env!.texture);
   }
 
   function dropStage(): void {
@@ -249,6 +294,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     stage.world.dispose();
     stage.mats.dispose();
     stage.env?.dispose();
+    stage.probes?.dispose();
     if (stage.glb) disposeGlb(stage.glb);
     stage = null;
   }
@@ -266,7 +312,8 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     }
     let cast: People | null = null;
     if (isRealistic(map.def)) {
-      const lite = quality === 'low';
+      // The same choice the lobby made when it downloaded them.
+      const lite = wantsLite(quality);
       if (people?.lite !== lite) {
         void people?.pack.then((p) => p?.dispose());
         people = {
@@ -286,11 +333,22 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     dropStage();
     const style = styleFor(map.def);
     const mats = createMaterials(style);
-    const world = new World(map, active, glb, mats);
-    const actors = new Cast(world, mats, cast);
+    const real = isRealistic(map.def);
+    const world = new World(map, active, glb, mats, real);
+    const probes = real ? new Probes(findProbes(glb?.scenery ?? null, map.def), map.def.bounds, REAL[quality].probeSide) : null;
+    const actors = new Cast(world, mats, cast, probes ? (o) => probes.patchAll(o) : null);
     const effects = new Effects(world, actors, mats);
+    if (probes) {
+      probes.begin(gl);
+      probes.patchAll(world.group);
+      probes.patchAll(effects.group);
+      for (const m of [mats.opaque, mats.glass]) probes.patch(m);
+      world.zoneOf = (p) => probeShare(probes.specs, p).a;
+    }
+    const sight = probes && map.triangles && probes.specs.some((s) => s.half) ? new Sight(probes.specs, map.triangles) : null;
+    if (probes) world.setSight(sight, probes.specs);
     let env: THREE.WebGLRenderTarget | null = null;
-    if (style === 'natural') {
+    if (style === 'natural' && !real) {
       // The sky itself is the ambient light for physically based materials.
       sky.set(map.def.look, style);
       const skyScene = new THREE.Scene();
@@ -300,14 +358,15 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       skyScene.add(dome);
       env = pmrem.fromScene(skyScene, 0.02, 1, 100);
     }
-    stage = { map, style, mats, world, cast: actors, effects, glb, env, probed: false };
+    stage = { map, style, mats, world, cast: actors, effects, glb, env, probes, sight };
     scene.add(world.group, actors.group, effects.group);
     overlay.add(actors.tags);
     fit(true);
     applyLook(map.def.look, map.def, style, env?.texture ?? null);
-    if (isRealistic(map.def)) probe(stage);
     // Compile now, so the first visible frame does not hitch.
     gl.compile(scene, camera);
+    if (probes) await takeProbes(stage);
+    if (id !== loadId) return;
     showcasing = false;
   }
 
@@ -322,6 +381,12 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     if (stage) {
       stage.world.highlight(frame ? frame.highlightProp : -1);
       stage.world.update(dt, camera.position, time);
+      const every = REAL[quality].sunEvery;
+      if (stage.probes && every && ++frameNo % every === 0) sun.shadow.needsUpdate = true;
+      if (stage.sight) {
+        if (!stage.sight.done) stage.sight.step(sightSwitch.hurry ? 60_000 : 3);
+        stage.world.cull(camera.position.toArray() as Vec3);
+      }
       stage.cast.update(frame?.players ?? [], frame?.decoys ?? [], dt, camera);
       stage.effects.update(dt);
     }
@@ -332,7 +397,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     gl.render(scene, camera);
     if (frame?.viewModel) {
       const self = frame.players.find((p) => p.isSelf);
-      view.update(dt, camera.aspect, frame.camera.yaw, frame.camera.pitch, !!self?.moving && self.grounded);
+      view.update(dt, camera.aspect, frame.camera.yaw, frame.camera.pitch, !!self?.moving && self.grounded, camera, stage?.world.lampLights() ?? []);
       // The gun keeps the front sliver of the depth range, so it never pokes into walls.
       const ctx = gl.getContext();
       ctx.depthRange(0, 0.04);
@@ -421,8 +486,19 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       if (q === quality) return;
       quality = q;
       fit(true);
+      if (stage?.probes && stage.probes.side !== REAL[q].probeSide) {
+        // Sharper or coarser pictures need a new atlas; every material is pointed at it.
+        const s = stage, old = s.probes!;
+        const probes = new Probes(old.specs, s.map.def.bounds, REAL[q].probeSide);
+        probes.begin(gl);
+        s.probes = probes;
+        for (const root of [s.world.group, s.cast.group, s.effects.group]) probes.patchAll(root);
+        for (const m of [s.mats.opaque, s.mats.glass]) probes.patch(m);
+        s.cast.dress = (o) => probes.patchAll(o);
+        old.dispose();
+      }
       if (stage) applyLook(stage.map.def.look, stage.map.def, stage.style, stage.env?.texture ?? null);
-      if (stage?.probed) probe(stage);
+      if (stage?.probes) void takeProbes(stage);
     },
 
     resize: () => fit(true),

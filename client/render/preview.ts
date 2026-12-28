@@ -11,6 +11,11 @@
  *   ?glb=<url>           a map file instead of a built-in map
  *   ?cam=x,y,z,yaw,pitch,fov   a fixed camera
  *   ?people=0            leave the test players out
+ *   ?spot=<n>[,yaw]      stand on the n-th spawn
+ *   ?tour=1              walk the camera from spawn to spawn, looking round
+ *   ?bench=<seconds>     time frames for that long and show the result on the page
+ *   ?cull=0              draw the furniture of every room, seen or not
+ *   ?frames=<n>          draw exactly n frames, then stop and title the page "done"
  */
 import { EYE_HEIGHT } from '../../shared/constants.ts';
 import { activeProps, BUILTIN_MAPS, builtinMap } from '../../shared/maps/index.ts';
@@ -19,8 +24,11 @@ import { parseGlbMap } from '../../shared/maps/glb.ts';
 import type { LoadedMap, MapDef, MapStyle, Vec3 } from '../../shared/types.ts';
 import type { Quality, RenderPlayer } from '../contracts.ts';
 import { createRenderer, posterDataUrl } from './index.ts';
+import { sightSwitch } from './sight.ts';
 
 const q = new URLSearchParams(location.search);
+sightSwitch.on = q.get('cull') !== '0';
+sightSwitch.hurry = q.has('frames');
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const panel = document.querySelector<HTMLElement>('#panel')!;
 const renderer = createRenderer(canvas);
@@ -43,6 +51,20 @@ const firstPerson = q.get('fp') === '1';
 const frozen = q.has('t') ? Number(q.get('t')) : null;
 /** ?cam=x,y,z,yaw,pitch,fov fixes the camera. */
 const fixed = q.get('cam')?.split(',').map(Number) ?? null;
+
+const spawns = [...def.spawns.hunters, ...def.spawns.props];
+const spot = q.get('spot')?.split(',').map(Number) ?? null;
+const tour = q.get('tour') === '1';
+const bench = Number(q.get('bench')) || 0;
+
+/** Where the camera stands at time t on the tour: a few seconds at each spawn, turning all the way round. */
+function tourCamera(t: number): { pos: Vec3; yaw: number; pitch: number; fov: number } {
+  const stay = 3;
+  const i = Math.floor(t / stay) % spawns.length;
+  const s = spawns[spot ? spot[0]! % spawns.length : i]!;
+  const yaw = spot ? spot[1] ?? s.yaw : s.yaw + ((t % stay) / stay) * Math.PI * 2;
+  return { pos: [s.pos[0], s.pos[1] + EYE_HEIGHT, s.pos[2]], yaw, pitch: -0.08, fov: 75 };
+}
 
 const hunterSpawn = def.spawns.hunters[0]!;
 const propSpawn = def.spawns.props[0]!;
@@ -112,6 +134,14 @@ async function start(): Promise<void> {
   let last = performance.now();
   let t = frozen ?? 0;
   let shot = 0, nextShot = 1;
+  const frames = Number(q.get('frames')) || 0;
+  let drawn = 0;
+  const began = performance.now();
+  let prev = began, reported = false;
+  const times: number[] = [];
+  // A comparison run restarts its random numbers here, so that effects fall the
+  // same way whatever was built while loading.
+  (window as unknown as { reseed?: () => void }).reseed?.();
   if (frozen !== null) {
     // Run the clock up to the chosen moment, so effects are mid-flight.
     for (let i = 0; i < 6; i++) fire(i);
@@ -130,7 +160,9 @@ async function start(): Promise<void> {
       const orbit = frozen ?? t * 0.15;
       renderer.render({
         dt: frozen === null ? dt : 1 / 60,
-        camera: fixed
+        camera: tour || spot
+          ? tourCamera(t)
+          : fixed
           ? { pos: [fixed[0]!, fixed[1]!, fixed[2]!], yaw: fixed[3] ?? 0, pitch: fixed[4] ?? 0, fov: fixed[5] ?? 70 }
           : firstPerson
           ? { pos: [mid[0], mid[1] + EYE_HEIGHT, mid[2] + 6], yaw: Math.sin(t * 0.4) * 0.3, pitch: -0.1, fov: 80 }
@@ -142,6 +174,29 @@ async function start(): Promise<void> {
       });
     }
     const s = renderer.stats();
+    if (bench) {
+      // The first two seconds are left out: shaders are still being built then.
+      if (now - began > 2000 && now - began <= 2000 + bench * 1000) times.push(now - prev);
+      else if (now - began > 2000 + bench * 1000 && !reported) {
+        reported = true;
+        times.sort((a, b) => a - b);
+        const mean = times.reduce((a, b) => a + b, 0) / times.length;
+        const at = (f: number) => times[Math.min(times.length - 1, Math.floor(times.length * f))]!;
+        const result = { frames: times.length, fps: 1000 / mean, mean, median: at(0.5), slow5: at(0.95), slow1: at(0.99), worst: at(1), calls: s.drawCalls, triangles: s.triangles };
+        (window as unknown as { bench: typeof result }).bench = result;
+        const note = document.createElement('div');
+        note.style.cssText = 'position:fixed;left:0;right:0;top:0;padding:10px;background:#000c;color:#fff;font:16px monospace;z-index:9;white-space:pre-wrap';
+        note.textContent = `${result.fps.toFixed(1)} frames a second over ${bench} s (${times.length} frames)\nmiddle frame ${result.median.toFixed(1)} ms, slowest 5% ${result.slow5.toFixed(1)} ms, slowest 1% ${result.slow1.toFixed(1)} ms, worst ${result.worst.toFixed(1)} ms\n${s.drawCalls} draw calls, ${s.triangles} triangles, ${canvas.width} x ${canvas.height} pixels, quality ${q.get('q') ?? 'medium'}`;
+        document.body.append(note);
+      }
+      prev = now;
+    }
+    if (frames && ++drawn >= frames) {
+      // Read here, while the frame just drawn is still in the canvas: exact pixels for comparing.
+      (window as unknown as { shot: string }).shot = canvas.toDataURL('image/png');
+      document.title = `done, ${s.drawCalls} calls, ${s.triangles} tris`;
+      return;
+    }
     document.title = `${s.fps} fps, ${s.drawCalls} calls, ${s.triangles} tris`;
     requestAnimationFrame(loop);
   };
