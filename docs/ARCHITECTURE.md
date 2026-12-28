@@ -64,6 +64,24 @@ It ships as one Docker container for Unraid ([UNRAID.md](UNRAID.md)). The server
 On `SIGTERM` the server closes rooms and exits within five seconds. Runtime code may
 import only `dependencies`, not `devDependencies`.
 
+## Touch screens
+
+Phones and tablets cannot give a page the mouse pointer, so `client/game/touch.ts`
+draws its own controls: a stick on the left, drag to look everywhere else, pinch
+for camera distance, and a button for each key. `Input` joins them with the
+keyboard and mouse, and reports `locked` while they are in charge, so the rest of
+the client does not know the difference. They begin in charge where the main
+pointer is a finger (`startsWithTouch` in `client/ui/device.ts`); elsewhere a
+finger on the view brings them and a mouse click takes them away. The interface
+root carries the class `touch` meanwhile, and `for-keys` / `for-touch` mark
+wording meant for one or the other.
+
+An iPhone lets no page fill the screen, and an iPad does so only with its own
+warnings and swipe to leave. The page therefore also works as a Home Screen web
+app (`manifest.webmanifest` and the Apple tags in `index.html`), and keeps
+clear of notches with the safe-area insets. `tools/playtest-touch.ts` plays a
+round by touch in Chrome; it cannot stand in for Safari.
+
 ## Map styles
 
 Built-in maps use the retro `poster` look. Imported maps can be anything from

@@ -1,5 +1,6 @@
 import type { ClientSettings } from '../contracts.ts';
 import type { Ctx } from './context.ts';
+import { startsWithTouch } from './device.ts';
 import { button, h, text } from './dom.ts';
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
@@ -31,8 +32,8 @@ export function settingsDialog(ctx: Ctx) {
 
   const el = h('dialog', { class: 'sheet settings', 'aria-labelledby': 'settings-title' },
     h('h2', { id: 'settings-title' }, 'Settings'),
-    h('section', {}, h('h3', {}, 'Mouse and view'),
-      slider('Mouse speed', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2)),
+    h('section', {}, h('h3', {}, h('span', { class: 'for-keys' }, 'Mouse and view'), h('span', { class: 'for-touch' }, 'Looking around')),
+      slider(startsWithTouch() ? 'Look speed' : 'Mouse speed', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2)),
       slider('Field of view', 'fov', 60, 100, 1, (v) => `${v}°`),
       toggle('Invert up and down', 'invertY')),
     h('section', {}, h('h3', {}, 'Graphics'),

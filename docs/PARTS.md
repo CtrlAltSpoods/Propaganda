@@ -19,6 +19,7 @@ Everything it needs from other parts exists as a typed stand-in.
 | Client netcode and controls | `part/client-game` | `client/main.ts`, `client/net/`, `client/game/` | the running client |
 | Interface | `part/ui` | `client/ui/`, `client/index.html`, `client/public/` | `createUi` |
 | Sound | `part/audio` | `client/audio/` | `createAudio` |
+| Touch controls | `part/touch-controls` | `client/game/touch.ts`, `client/ui/device.ts`, `client/public/manifest.webmanifest` and icons, `tools/playtest-touch.ts` | `createTouchControls` |
 | Joining and playtesting | `main` | everything marked CONTRACT FILE, config, Docker and Unraid files, `docs/ARCHITECTURE.md`, `docs/PARTS.md`, `README.md`, `tools/dev.mjs`, `tests/content.test.ts` | |
 
 Rules:

@@ -8,6 +8,14 @@ export const KEYS = {
   stamp: 'Click', megaphone: 'Q', zoom: 'Wheel', next: 'Click',
 } as const;
 
+/** The same things without keys. They must match client/game/touch.ts. */
+export const TOUCH_HELP = [
+  'Drag on the left of the screen to move. Push the stick all the way to sprint.',
+  'Drag anywhere else to look around. Pinch to move the camera in or out.',
+  'Everything else has a button: props get Become, Hold angle, Taunt, Decoy and Leaflets; hunters get Stamp and Megaphone. Keep Stamp held to repeat, and drag from it to aim.',
+  'Menu and Chat are at the top left, Scores at the top right.',
+] as const;
+
 export const HELP = {
   both: [
     [KEYS.move, 'Move'], [KEYS.sprint, 'Sprint'], [KEYS.jump, 'Jump'], [KEYS.crouch, 'Crouch'],
