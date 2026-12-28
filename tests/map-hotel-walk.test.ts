@@ -16,9 +16,9 @@ describe('Grand Hotel on foot', () => {
     ['the west stairs to the upper corridor', [-21.4, 0, 0] as Vec3, [-21.4, 4, 0] as Vec3],
     ['the east stairs to the upper corridor', [21.4, 0, 0] as Vec3, [21.4, 4, 0] as Vec3],
     ['the east gallery down to the lobby', [5.9, 4, 2] as Vec3, FRONT],
-    ['the upper west corridor down the back stairs to the kitchen', [-15, 4, 0] as Vec3, [-13, 0, -5] as Vec3],
+    ['the upper west corridor down the back stairs to the kitchen', [-15, 4, 0] as Vec3, [-11, 0, -5] as Vec3],
     ['room 205 round to room 210, the far ends of the upper floor', [-20.7, 4, 5] as Vec3, [20.7, 4, 5] as Vec3],
-    ['the kitchen through the office, the lobby and the luggage room to the bar', [-13, 0, -5] as Vec3, [13, 0, -4] as Vec3],
+    ['the kitchen through the office, the lobby and the luggage room to the bar', [-11, 0, -5] as Vec3, [13, 0, -4] as Vec3],
   ])('a person walks %s', async (_name, from, to) => {
     const h = await hotelForTests();
     const went = stroll(h, from, to);

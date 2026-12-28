@@ -59,7 +59,8 @@ export interface Doorway {
 
 export type SurfaceId =
   | 'parquet' | 'tiles' | 'carpet' | 'wood' | 'plaster' | 'ceiling' | 'stone' | 'paving'
-  | 'paper_cream' | 'paper_green' | 'paper_red' | 'paper_blue' | 'paper_gold' | 'glass';
+  | 'paper_cream' | 'paper_green' | 'paper_red' | 'paper_blue' | 'paper_gold' | 'glass'
+  | 'book_red' | 'book_green' | 'book_blue' | 'book_tan';
 
 /** Which scan each surface is, how it is tinted, and a flat colour to stand in for it. */
 export const SURFACES: Record<SurfaceId, { scan: string; tint: V3; tile: number; flat: V3; roughness?: number }> = {
@@ -77,6 +78,11 @@ export const SURFACES: Record<SurfaceId, { scan: string; tint: V3; tile: number;
   paper_blue: { scan: 'beige_wall_001', tint: [0.66, 0.76, 0.88], tile: 2, flat: [0.47, 0.55, 0.66] },
   paper_gold: { scan: 'beige_wall_001', tint: [1, 0.84, 0.56], tile: 2, flat: [0.76, 0.6, 0.34] },
   glass: { scan: '', tint: [0.82, 0.9, 0.95], tile: 1, flat: [0.82, 0.9, 0.95], roughness: 0.05 },
+  // Rows of books are too small to need a picture.
+  book_red: { scan: '', tint: [0.3, 0.07, 0.06], tile: 1, flat: [0.3, 0.07, 0.06], roughness: 0.7 },
+  book_green: { scan: '', tint: [0.08, 0.17, 0.11], tile: 1, flat: [0.08, 0.17, 0.11], roughness: 0.7 },
+  book_blue: { scan: '', tint: [0.07, 0.1, 0.2], tile: 1, flat: [0.07, 0.1, 0.2], roughness: 0.7 },
+  book_tan: { scan: '', tint: [0.3, 0.22, 0.13], tile: 1, flat: [0.3, 0.22, 0.13], roughness: 0.8 },
 };
 
 export interface PlanBox extends Area { group: string; surface: SurfaceId; turn?: boolean }
@@ -223,6 +229,16 @@ class Plan {
     frame(from, from + CASING, y0, y0 + height);
     frame(to - CASING, to, y0, y0 + height);
     frame(from + CASING, to - CASING, y0 + height - CASING, y0 + height);
+    // Two leaves stand open into the room, in line with the posts, so the way through stays whole.
+    const rank = (c: Cell) => (c.kind === 'lobby' || c.kind === 'corridor' ? 0 : c.kind === 'landing' ? 1 : 2);
+    const into = rank(b) >= rank(a) ? b : a;
+    if (width === DOOR_W && rank(into) > 0) {
+      for (const [a0, a1] of [[from + 0.01, from + 0.05], [to - 0.05, to - 0.01]] as const) {
+        const leaf = this.onSide(into, into === a ? side : other, a0, a1, -0.76, -0.03, y0 + 0.01, y0 + height - CASING);
+        this.box(into.id, 'wood', leaf.min, leaf.max, true);
+        this.solid(leaf.min, leaf.max);
+      }
+    }
     const mid = this.onSide(a, side, at, at, HALF, HALF, y0, y0);
     this.hotel.doorways.push({ a: aId, b: bId, pos: mid.min, width: width - 2 * CASING, height: height - CASING });
   }
@@ -366,7 +382,8 @@ class Plan {
       const b = this.onSide(c, side, a0, a1, d0, d1, ya, yb);
       this.box(surface === 'glass' ? 'glass' : c.id, surface, b.min, b.max, yb - ya > a1 - a0);
     };
-    const F = 0.07, d0 = 0.2, d1 = 0.28;
+    // The frame sits against the room's half of the wall, so none of the stone shows indoors.
+    const F = 0.07, d0 = HALF, d1 = HALF + 0.08;
     let y0 = h.y0;
     if (h.kind === 'entrance') {
       // Two leaves with a solid panel below and glass above, a rail between them.
@@ -387,7 +404,7 @@ class Plan {
       const bar = y0 + (h.y1 - y0) * 0.64;
       put('wood', h.from + F, h.to - F, d0 + 0.01, d1 - 0.01, bar - 0.025, bar + 0.025);
     }
-    put('glass', h.from + F, h.to - F, 0.235, 0.245, y0 + F, h.y1 - F);
+    put('glass', h.from + F, h.to - F, d0 + 0.035, d0 + 0.045, y0 + F, h.y1 - F);
   }
 
   /**
@@ -450,12 +467,13 @@ class Plan {
   }
 
   /** A counter to stand behind: wooden front, stone top. */
-  counter(c: Cell, x: [number, number], z: [number, number]): void {
-    const y = c.min[1];
-    this.box(c.id, 'wood', [x[0], y, z[0]], [x[1], y + 1.05, z[1]], true);
-    this.box(c.id, 'tiles', [x[0] - 0.03, y + 1.05, z[0] - 0.03], [x[1] + 0.03, y + 1.1, z[1] + 0.03]);
-    this.solid([x[0], y, z[0]], [x[1], y + 1.1, z[1]]);
-    c.counters.push({ min: [x[0], y, z[0]], max: [x[1], y + 1.1, z[1]] });
+  counter(c: Cell, x: [number, number], z: [number, number], height = 1.1, body: SurfaceId = 'wood'): void {
+    const y = c.min[1], top = y + height;
+    this.box(c.id, body, [x[0], y + (body === 'wood' ? 0 : 0.1), z[0]], [x[1], top - 0.05, z[1]], body === 'wood');
+    if (body !== 'wood') this.box(c.id, 'wood', [x[0] + 0.04, y, z[0] + 0.04], [x[1] - 0.04, y + 0.1, z[1] - 0.04]);
+    this.box(c.id, 'tiles', [x[0] - 0.03, top - 0.05, z[0] - 0.03], [x[1] + 0.03, top, z[1] + 0.03]);
+    this.solid([x[0], y, z[0]], [x[1], top, z[1]]);
+    c.counters.push({ min: [x[0], y, z[0]], max: [x[1], top, z[1]] });
   }
 
   block(c: Cell, x: [number, number], z: [number, number]): void {
@@ -549,6 +567,13 @@ function wing(p: Plan, m: 1 | -1): void {
   p.lamp(g, [m * 21.45, 6.6, -5], 12, 10);
 
   // ---- counters
+  if (m === -1) {
+    // Worktops under the windows and down the west wall, and a table-high block in the middle.
+    const kitchen = p.get('kitchen');
+    p.counter(kitchen, [-19.3, -9.3], [-8.5, -7.85], 0.92, 'ceiling');
+    p.counter(kitchen, [-19.3, -18.65], [-7.85, -3.2], 0.92, 'ceiling');
+    p.counter(kitchen, [-15.3, -12.3], [-5.5, -4.6], 0.92, 'ceiling');
+  }
   if (m === 1) {
     const bar = p.get('bar');
     p.counter(bar, [10.7, 16.5], [-6.6, -5.9]);
@@ -655,6 +680,55 @@ export function planHotel(): Hotel {
   p.counter(lobby, [5.2, 7], [1.4, 2.1]);
   p.block(lobby, [-1.8, 1.8], [9.2, 11]);
 
+  // ---- the office: bookshelves all along the east wall
+  {
+    const office = p.get('office'), x0 = -0.5, x1 = -0.15, z0 = -10.9, z1 = -6.4, top = 2.62;
+    p.box('office', 'wood', [x1 - 0.02, 0, z0], [x1, top, z1], true);
+    const bays = 5, bay = (z1 - z0) / bays;
+    for (let i = 0; i <= bays; i++) p.box('office', 'wood', [x0, 0, z0 + i * bay - 0.02], [x1 - 0.02, top, z0 + i * bay + 0.02], true);
+    let seed = 7;
+    const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296);
+    const colours: SurfaceId[] = ['book_red', 'book_green', 'book_tan', 'book_blue', 'book_tan', 'book_red'];
+    for (let level = 0; level < 7; level++) {
+      const y = 0.08 + level * 0.42;
+      p.box('office', 'wood', [x0, y - 0.03, z0], [x1 - 0.02, y, z1]);
+      if (level === 0 || level === 6) continue;
+      for (let i = 0; i < bays; i++) {
+        // Books from the left of each bay, not always to the end of it.
+        const end = z0 + (i + 1) * bay - 0.03 - rnd() * 0.45;
+        for (let z = z0 + i * bay + 0.03; z < end - 0.05;) {
+          const thick = 0.03 + rnd() * 0.035, tall = 0.22 + rnd() * 0.1, deep = 0.17 + rnd() * 0.06;
+          p.box('office', colours[Math.floor(rnd() * colours.length)]!, [x1 - 0.03 - deep, y, z], [x1 - 0.03, y + tall, z + thick]);
+          z += thick + 0.002;
+        }
+      }
+    }
+    p.solid([x0, 0, z0], [x1, top, z1]);
+    office.blocked.push({ min: [x0, 0, z0], max: [x1, top, z1] });
+  }
+
+  // ---- the linen room: a cupboard along the west wall with shelves of folded sheets above it
+  {
+    const linen = p.get('linen'), x0 = -7, z0 = -10.9, z1 = -7.6, y = UP;
+    p.counter(linen, [x0, x0 + 0.5], [z0, z1], 0.92, 'ceiling');
+    const bays = 3, bay = (z1 - z0) / bays;
+    for (let i = 0; i <= bays; i++) p.box('linen', 'wood', [x0, y + 0.92, z0 + i * bay - 0.02], [x0 + 0.4, y + 2.5, z0 + i * bay + 0.02], true);
+    let seed = 11;
+    const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296);
+    for (const level of [1.42, 1.86, 2.3]) {
+      p.box('linen', 'wood', [x0, y + level - 0.03, z0], [x0 + 0.4, y + level, z1]);
+      for (let i = 0; i < bays; i++) {
+        // Two piles to a bay, some of them blankets.
+        for (const t of [0.27, 0.73]) {
+          if (rnd() < 0.2) continue;
+          const mid = z0 + (i + t) * bay, tall = 0.1 + rnd() * 0.2, half = 0.16 + rnd() * 0.04;
+          p.box('linen', rnd() < 0.3 ? 'carpet' : 'ceiling', [x0 + 0.03, y + level, mid - half], [x0 + 0.36, y + level + tall, mid + half]);
+        }
+      }
+    }
+    p.solid([x0, y + 1.38, z0], [x0 + 0.4, y + 2.5, z1]);
+  }
+
   // ---- lamps, brightest first
   p.lamp('lobby', [0, 6.1, 3.4], 60, 24);
   p.lamp('lobby', [-5.9, 3.3, 3.4], 9, 9);
@@ -674,6 +748,26 @@ export function planHotel(): Hotel {
 
   // ---- the ground outside, seen from the windows
   p.box('outside', 'paving', [-70, BASE - 0.2, -55], [70, BASE, 55]);
+  // A garden wall round the grounds, with a gateway in front of the door.
+  const GX = 38, GN = -26, GS = 27, wallTop = BASE + 2.3;
+  const garden = (min: V3, max: V3) => p.box('outside', 'stone', min, max);
+  garden([-GX - 0.2, BASE, GN - 0.2], [GX + 0.2, wallTop, GN + 0.2]);
+  for (const m of [-1, 1]) {
+    garden([Math.min(m * GX - 0.2, m * GX + 0.2), BASE, GN], [Math.max(m * GX - 0.2, m * GX + 0.2), wallTop, GS]);
+    garden([Math.min(m * 2.6, m * GX), BASE, GS - 0.2], [Math.max(m * 2.6, m * GX), wallTop, GS + 0.2]);
+  }
+  const pier = (x: number, z: number) => {
+    garden([x - 0.35, BASE, z - 0.35], [x + 0.35, wallTop + 0.45, z + 0.35]);
+    garden([x - 0.43, wallTop + 0.45, z - 0.43], [x + 0.43, wallTop + 0.6, z + 0.43]);
+  };
+  for (let x = -GX; x <= GX; x += 7.6) {
+    pier(x, GN);
+    if (Math.abs(x) > 3) pier(x, GS);
+  }
+  for (const m of [-1, 1]) {
+    pier(m * 2.6, GS);
+    for (let z = GN + 7.57; z < GS - 1; z += 7.57) pier(m * GX, z);
+  }
 
   // ---- the list of rooms
   const h = p.hotel;

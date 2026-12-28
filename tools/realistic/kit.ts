@@ -157,7 +157,10 @@ export class Builder {
       for (const mat of src.getRoot().listMaterials()) {
         // Poly Haven packs occlusion into the roughness texture's red channel.
         const orm = mat.getMetallicRoughnessTexture();
-        if (orm && !mat.getOcclusionTexture() && /_arm_/i.test(orm.getURI() || orm.getName())) mat.setOcclusionTexture(orm);
+        const packed = orm && !mat.getOcclusionTexture() && /_arm_/i.test(orm.getURI() || orm.getName());
+        // A few scans left that channel black, which would draw them almost without light.
+        const image = packed ? orm.getImage() : null;
+        if (image && (await sharp(image).stats()).channels[0]!.mean > 30) mat.setOcclusionTexture(orm);
       }
       const before = new Set(this.doc.getRoot().listScenes());
       mergeDocuments(this.doc, src);
