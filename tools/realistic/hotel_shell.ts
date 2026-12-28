@@ -63,10 +63,10 @@ export type SurfaceId =
 
 /** Which scan each surface is, how it is tinted, and a flat colour to stand in for it. */
 export const SURFACES: Record<SurfaceId, { scan: string; tint: V3; tile: number; flat: V3; roughness?: number }> = {
-  parquet: { scan: 'herringbone_parquet', tint: [1, 1, 1], tile: 1.6, flat: [0.36, 0.22, 0.12] },
-  tiles: { scan: 'marble_tiles', tint: [1, 0.97, 0.92], tile: 2.4, flat: [0.7, 0.67, 0.6] },
-  carpet: { scan: 'floral_jacquard', tint: [0.8, 0.42, 0.38], tile: 1.5, flat: [0.45, 0.16, 0.14] },
-  wood: { scan: 'dark_wood', tint: [1, 1, 1], tile: 1.2, flat: [0.2, 0.11, 0.06] },
+  parquet: { scan: 'herringbone_parquet', tint: [0.78, 0.68, 0.6], tile: 1.6, flat: [0.36, 0.22, 0.12] },
+  tiles: { scan: 'marble_tiles', tint: [1, 0.97, 0.92], tile: 6, flat: [0.7, 0.67, 0.6] },
+  carpet: { scan: 'floral_jacquard', tint: [1, 0.5, 0.45], tile: 1.5, flat: [0.45, 0.16, 0.14] },
+  wood: { scan: 'dark_wood', tint: [0.52, 0.42, 0.36], tile: 1.2, flat: [0.2, 0.11, 0.06] },
   plaster: { scan: 'painted_plaster_wall', tint: [0.93, 0.89, 0.8], tile: 2.4, flat: [0.8, 0.76, 0.66] },
   ceiling: { scan: 'painted_plaster_wall', tint: [1, 0.99, 0.96], tile: 2.4, flat: [0.9, 0.89, 0.85] },
   stone: { scan: 'large_sandstone_blocks', tint: [1, 0.97, 0.9], tile: 2.5, flat: [0.62, 0.55, 0.42] },
@@ -217,7 +217,8 @@ class Plan {
     // The frame lines the whole thickness of the wall and stands a little proud of both faces.
     const frame = (a0: number, a1: number, ya: number, yb: number) => {
       const f = this.onSide(a, side, a0, a1, -0.03, T + 0.03, ya, yb);
-      this.box(a.id, 'wood', f.min, f.max);
+      // The grain runs up the posts and along the head.
+      this.box(a.id, 'wood', f.min, f.max, yb - ya > a1 - a0);
     };
     frame(from, from + CASING, y0, y0 + height);
     frame(to - CASING, to, y0, y0 + height);
@@ -300,7 +301,7 @@ class Plan {
         this.pieces(w0, w1, y0, y1, holes, (a0, a1, ya, yb) => {
           const put = (surface: SurfaceId, p: number, q: number) => {
             const b = this.onSide(c, side, a0, a1, 0, HALF, p, q);
-            this.box(c.id, surface, b.min, b.max);
+            this.box(c.id, surface, b.min, b.max, surface === 'wood');
           };
           const dadoTop = y0 + DADO;
           if (c.dado && ya < dadoTop - EPS) {
@@ -363,7 +364,7 @@ class Plan {
   private glazing(c: Cell, side: Side, h: Hole): void {
     const put = (surface: SurfaceId, a0: number, a1: number, d0: number, d1: number, ya: number, yb: number) => {
       const b = this.onSide(c, side, a0, a1, d0, d1, ya, yb);
-      this.box(surface === 'glass' ? 'glass' : c.id, surface, b.min, b.max);
+      this.box(surface === 'glass' ? 'glass' : c.id, surface, b.min, b.max, yb - ya > a1 - a0);
     };
     const F = 0.07, d0 = 0.2, d1 = 0.28;
     let y0 = h.y0;
@@ -444,14 +445,14 @@ class Plan {
       const t = i / count, post = i === 0 || i === count;
       const half = post ? 0.06 : 0.018;
       const c = point(t, 0, 0);
-      this.box(group, 'wood', [c[0] - half, c[1] - (post ? 0.05 : 0), c[2] - half], [c[0] + half, c[1] + (post ? RAIL + 0.08 : RAIL - 0.06), c[2] + half]);
+      this.box(group, 'wood', [c[0] - half, c[1] - (post ? 0.05 : 0), c[2] - half], [c[0] + half, c[1] + (post ? RAIL + 0.08 : RAIL - 0.06), c[2] + half], true);
     }
   }
 
   /** A counter to stand behind: wooden front, stone top. */
   counter(c: Cell, x: [number, number], z: [number, number]): void {
     const y = c.min[1];
-    this.box(c.id, 'wood', [x[0], y, z[0]], [x[1], y + 1.05, z[1]]);
+    this.box(c.id, 'wood', [x[0], y, z[0]], [x[1], y + 1.05, z[1]], true);
     this.box(c.id, 'tiles', [x[0] - 0.03, y + 1.05, z[0] - 0.03], [x[1] + 0.03, y + 1.1, z[1] + 0.03]);
     this.solid([x[0], y, z[0]], [x[1], y + 1.1, z[1]]);
     c.counters.push({ min: [x[0], y, z[0]], max: [x[1], y + 1.1, z[1]] });
@@ -631,6 +632,10 @@ export function planHotel(): Hotel {
     }
   }
 
+  // Beams across the lobby's ceiling.
+  for (const z of [-2, 2.4, 6.8]) p.box('lobby', 'wood', [-7, CEIL1 - 0.28, z - 0.16], [7, CEIL1, z + 0.16]);
+  for (const x of [-2.6, 2.6]) p.box('lobby', 'wood', [x - 0.13, CEIL1 - 0.22, -6], [x + 0.13, CEIL1, 11], true);
+
   // ---- the main stairs: up the middle to a landing on the north wall, then out to both sides
   const HALFW = 1.44, zFoot = -0.3;
   p.flight('stairs', 'main stairs', 'z', zFoot, zStair, -HALFW, HALFW, 0, 2, true);
@@ -737,7 +742,8 @@ export function buildHotel(b: Builder, hotel: Hotel, material: (id: SurfaceId) =
   for (const l of hotel.lamps) b.lamp(l.name, l.pos, l.color, l.candela, l.range);
   for (const s of hotel.spawns.props) b.spawn('PROP', s.pos, s.yaw);
   for (const s of hotel.spawns.hunters) b.spawn('HUNTER', s.pos, s.yaw);
-  b.scene.setExtras(hotel.extras);
+  // Every lamp, for the renderer: the map loader keeps only the brightest sixteen of the file's own.
+  b.scene.setExtras({ ...hotel.extras, lamps: hotel.lamps.map((l) => ({ pos: l.pos, color: l.color, intensity: l.candela, range: l.range })) });
 }
 
 /**
