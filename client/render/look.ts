@@ -211,6 +211,14 @@ export function inkStep(height: number): number {
   return Math.max(1, Math.round(height / 900));
 }
 
+/**
+ * How much thicker than on a desktop screen a key line is, for a target this
+ * tall: 0 from 900 rows up, 1 for twice as thick, and so on.
+ */
+export function inkThin(height: number): number {
+  return Math.max(0, 900 / Math.max(1, height) - 1);
+}
+
 export function createPost(): Post {
   let target = makeTarget(4, 4, 0);
   let samples = 0;
@@ -228,6 +236,7 @@ export function createPost(): Post {
       uNatural: { value: 0 },
       uScale: { value: 1 },
       uStep: { value: 1 },
+      uThin: { value: 0 },
       uExposure: { value: 1 },
     },
     vertexShader: /* glsl */ `
@@ -236,7 +245,7 @@ export function createPost(): Post {
     fragmentShader: /* glsl */ `
       uniform sampler2D tColor, tDepth;
       uniform vec2 uTexel, uFog;
-      uniform float uNear, uFar, uPix, uInk, uHalftone, uGrain, uNatural, uScale, uStep, uExposure;
+      uniform float uNear, uFar, uPix, uInk, uHalftone, uGrain, uNatural, uScale, uStep, uThin, uExposure;
       uniform vec3 uInkColor;
       varying vec2 vUv;
 
@@ -280,6 +289,9 @@ export function createPost(): Post {
         float dist = 1.0 / c;
         float far = smoothstep(uFog.x, uFog.y, dist);
         edge *= uInk * (1.0 - 0.8 * far);
+        // A line cannot be thinner than a texel, so on a small screen it covers
+        // more of a distant thing. There it is printed lighter instead.
+        edge *= 1.0 - 0.72 * smoothstep(14.0, 42.0, uThin * dist);
 
         // Halftone dots thicken as a tone gets darker.
         float lum = dot(col, vec3(0.299, 0.587, 0.114));
@@ -323,6 +335,7 @@ export function createPost(): Post {
       // Line and dot size follow the height, so the look holds at any resolution.
       u.uScale!.value = Math.max(1, h / 900);
       u.uStep!.value = inkStep(h);
+      u.uThin!.value = inkThin(h);
     },
     setStyle(style, s, exposure) {
       u.uExposure!.value = exposure;
