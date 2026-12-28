@@ -15,6 +15,10 @@ Everything it needs from other parts exists as a typed stand-in.
 | Map: Contentment Square | `part/map-town` | `shared/maps/town*` | `town` |
 | Map: Glorious Turnip Farm | `part/map-harvest` | `shared/maps/harvest*` | `harvest` |
 | Map: Central Station | `part/map-metro` | `shared/maps/metro*` | `metro` |
+| Map: furniture showroom (small) | `part/map-showroom` | `shared/maps/showroom*` | `showroom` |
+| Map: museum (small) | `part/map-museum` | `shared/maps/museum*` | `museum` |
+| Map: harbour (big) | `part/map-harbour` | `shared/maps/harbour*` | `harbour` |
+| Map: holiday resort (big) | `part/map-resort` | `shared/maps/resort*` | `resort` |
 | Renderer | `part/renderer` | `client/render/` except `glb.ts` | `createRenderer` |
 | Client netcode and controls | `part/client-game` | `client/main.ts`, `client/net/`, `client/game/` | the running client |
 | Interface | `part/ui` | `client/ui/`, `client/index.html`, `client/public/` | `createUi` |
@@ -29,4 +33,6 @@ Rules:
 - Do not add packages; everything needed is installed.
 - Everything is original: no downloaded models, textures, fonts or sounds, and no real-world political symbols or people.
 - Physics, bots and rooms depend on each other only through interfaces. Until physics lands, test with a small fake `CollisionWorld`.
-- Built-in maps are about 45 to 65 m across, with 90 to 160 props of at least 18 kinds, some `optional`; 16 prop spawns and 8 hunter spawns; several routes between areas; ramps no steeper than 40 degrees; doorways at least 1.4 m wide and 2.3 m high; no spot a player can fall into and not leave.
+- Built-in maps are medium (about 45 to 65 m across, 90 to 160 props), small (about 24 to 35 m, 60 to 100 props) or big (about 85 to 105 m, 200 to 300 props). Set `suggestedPlayers` to suit: about [2, 8], [6, 16] and [10, 16].
+- Keep `bounds` tight and no longer than 109 m a side, or bots see the floor on a coarser grid than 0.5 m. Scenery out of reach may lie outside them. A spot may have at most four floors above each other, counting roofs a player could stand on.
+- Every map, small ones too, has at least 18 kinds of prop, some `optional`; 16 prop spawns and 8 hunter spawns, because a full room may pick any map; several routes between areas; ramps no steeper than 40 degrees; doorways at least 1.4 m wide and 2.3 m high; no spot a player can fall into and not leave.

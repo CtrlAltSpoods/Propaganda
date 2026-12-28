@@ -1,12 +1,16 @@
 /** Built-in map registry and per-round prop layout. CONTRACT FILE. */
 import { createRng } from '../rng.ts';
 import type { ActiveProp, MapDef, MapSummary } from '../types.ts';
+import { harbour } from './harbour.ts';
 import { harvest } from './harvest.ts';
 import { metro } from './metro.ts';
+import { museum } from './museum.ts';
 import { printWorks } from './print_works.ts';
+import { resort } from './resort.ts';
+import { showroom } from './showroom.ts';
 import { town } from './town.ts';
 
-export const BUILTIN_MAPS: readonly MapDef[] = [printWorks, town, harvest, metro];
+export const BUILTIN_MAPS: readonly MapDef[] = [printWorks, town, harvest, metro, showroom, museum, harbour, resort];
 
 export function builtinMap(id: string): MapDef | null {
   return BUILTIN_MAPS.find((m) => m.id === id) ?? null;
