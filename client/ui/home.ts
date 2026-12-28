@@ -117,7 +117,10 @@ export function homeScreen(ctx: Ctx): View {
   open('play');
 
   const down = h('p', { class: 'banner', role: 'status' });
-  const el = h('main', { class: 'screen home' }, top, down, h('div', { class: 'sheet home-sheet' }, tabBar, h('div', { class: 'pages' }, play, pages.maps, pages.help)));
+  // The scanned maps and people come with a list of their makers and licences, in the packs beside them.
+  const credits = h('p', { class: 'credits' }, h('a', { href: '/packs/ASSETS.md', target: '_blank', rel: 'noopener' }, 'Credits and licences'));
+  show(credits, false);
+  const el = h('main', { class: 'screen home' }, top, down, h('div', { class: 'sheet home-sheet' }, tabBar, h('div', { class: 'pages' }, play, pages.maps, pages.help, credits)));
 
   return {
     el,
@@ -125,6 +128,8 @@ export function homeScreen(ctx: Ctx): View {
       const s = ctx.state;
       if (changed.has('me')) who.replaceChildren(...(s.me ? [avatar(s.me.avatarUrl, s.me.name), h('span', {}, s.me.name)] : []));
       if (changed.has('maps') || changed.has('me')) library.update();
+      // Only maps from the packs have something to download, and without packs there is nobody to credit.
+      if (changed.has('maps')) show(credits, s.maps.some((m) => m.download));
       if (changed.has('rooms') || changed.has('connection')) { drawRooms(s.rooms); show(noRooms, s.rooms.length === 0); }
       if (changed.has('connection')) {
         online.forEach((b) => disable(b, s.connection !== 'online'));

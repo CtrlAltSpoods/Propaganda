@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getBounds, Logger, type NodeIO } from '@gltf-transform/core';
+import { getBounds, Logger, type Material, Mesh, type NodeIO, type Primitive } from '@gltf-transform/core';
 import { dedup, flatten, join as joinPrimitives, prune, simplify, unpartition, weld } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
@@ -43,11 +43,20 @@ export interface HotelItem {
   without?: RegExp;
   /** Bottles: the glass is painted this colour, because the game draws no clear glass inside props. */
   bottle?: V3;
+  /** Dyes the largest piece of pale cloth: the blanket on a bed. */
+  dye?: V3;
+  /** Shows only part of a painting, so one scan makes several: left, top, right and bottom as shares of the canvas. Left past right mirrors it. */
+  crop?: [number, number, number, number];
+  /** Multiplies the painting's colour. */
+  light?: V3;
 }
 
 const items = {
   // ---- beds, seats and tables
   bed: { asset: 'GothicBed_01', name: 'Bed', size: [1.49, 1.53, 2.04], triangles: 7500, texture: 1024 },
+  redBed: { asset: 'GothicBed_01', name: 'Red_Bed', size: [1.49, 1.53, 2.04], triangles: 7500, texture: 1024, dye: [0.42, 0.07, 0.07] },
+  blueBed: { asset: 'GothicBed_01', name: 'Blue_Bed', size: [1.49, 1.53, 2.04], triangles: 7500, texture: 1024, dye: [0.12, 0.2, 0.42] },
+  greenBed: { asset: 'GothicBed_01', name: 'Green_Bed', size: [1.49, 1.53, 2.04], triangles: 7500, texture: 1024, dye: [0.15, 0.2, 0.12] },
   nightstand: { asset: 'ClassicNightstand_01', name: 'Nightstand', size: [0.57, 0.7, 0.42], texture: 512 },
   commode: { asset: 'GothicCommode_01', name: 'Chest_Of_Drawers', size: [1.2, 1.21, 0.58], texture: 512 },
   wardrobe: { asset: 'GothicCabinet_01', name: 'Wardrobe', size: [1.72, 2.36, 1.12], triangles: 7000, texture: 1024 },
@@ -114,6 +123,9 @@ const items = {
   mirror: { asset: 'ornate_mirror_01', name: 'Mirror', scenery: true, scale: 1.3, size: [0.63, 0.97, 0.03], triangles: 5000, texture: 512 },
   landscape: { asset: 'fancy_picture_frame_01', name: 'Landscape', scenery: true, scale: 1.5, size: [0.9, 0.7, 0.03], texture: 512 },
   cityPicture: { asset: 'fancy_picture_frame_02', name: 'Gilt_Picture', scenery: true, scale: 1.2, size: [0.79, 0.92, 0.11], triangles: 6000, texture: 512 },
+  ridersPicture: { asset: 'fancy_picture_frame_01', name: 'Riders', scenery: true, scale: 1.15, size: [0.69, 0.54, 0.02], texture: 512, crop: [1, 0.12, 0.4, 0.72], light: [0.85, 0.95, 1] },
+  millPicture: { asset: 'fancy_picture_frame_01', name: 'House_By_The_Water', scenery: true, scale: 1.15, size: [0.69, 0.54, 0.02], texture: 512, crop: [0.05, 0.35, 0.65, 0.95], light: [1, 0.88, 0.66] },
+  streetPicture: { asset: 'fancy_picture_frame_02', name: 'Street_Picture', scenery: true, scale: 0.9, size: [0.59, 0.69, 0.08], triangles: 6000, texture: 512, crop: [0.98, 0.33, 0.4, 0.91], light: [1, 0.9, 0.74] },
   dartboard: { asset: 'dartboard', name: 'Dartboard', scenery: true, size: [0.45, 0.45, 0.04], triangles: 1500, texture: 512 },
   wallClock: { asset: 'wall_clock', name: 'Wall_Clock', scenery: true, size: [0.32, 0.32, 0.04], texture: 512, noGlass: true },
 } satisfies Record<string, HotelItem>;
@@ -162,6 +174,12 @@ export async function prepare(io: NodeIO, key: ItemKey, check = true): Promise<P
         for (const prim of mesh.listPrimitives()) if (item.without.test(prim.getMaterial()?.getName() ?? '')) prim.dispose();
       }
     }
+    if (item.dye) dyeCloth(root.listMeshes().flatMap((m) => m.listPrimitives()), await palest(root.listMaterials()[0]!), item.dye);
+    for (const mat of root.listMaterials()) {
+      if (!/_canvas/.test(mat.getName())) continue;
+      if (item.light) mat.setBaseColorFactor([...item.light, 1]);
+      if (item.crop) for (const prim of root.listMeshes().flatMap((m) => m.listPrimitives())) if (prim.getMaterial() === mat) cropCanvas(prim, item.crop);
+    }
     if (item.noGlass) {
       for (const mesh of root.listMeshes()) {
         for (const prim of mesh.listPrimitives()) if (prim.getMaterial()?.getAlphaMode() === 'BLEND') prim.dispose();
@@ -203,6 +221,59 @@ export async function prepare(io: NodeIO, key: ItemKey, check = true): Promise<P
   return { path, size, triangles: trianglesOf(made.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) };
 }
 
+/** How bright a material's colour texture is at a spot, 0 to 255. */
+async function palest(mat: Material): Promise<(u: number, v: number) => number> {
+  const { data, info } = await sharp(mat.getBaseColorTexture()!.getImage()!).resize(256, 256).removeAlpha().greyscale().raw().toBuffer({ resolveWithObject: true });
+  const at = (t: number) => Math.min(255, Math.floor((t - Math.floor(t)) * 256));
+  return (u, v) => data[(at(v) * 256 + at(u)) * info.channels]!;
+}
+
+/** Finds the pieces that hang together, and gives the largest pale one its own colour. */
+function dyeCloth(prims: Primitive[], pale: (u: number, v: number) => number, dye: V3): void {
+  for (const prim of prims) {
+    const pos = prim.getAttribute('POSITION')!, uv = prim.getAttribute('TEXCOORD_0')!, index = prim.getIndices()!;
+    const parent = Array.from({ length: pos.getCount() }, (_, i) => i), first = new Map<string, number>();
+    const find = (i: number): number => {
+      while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!;
+      return i;
+    };
+    for (let i = 0; i < parent.length; i++) {
+      const spot = pos.getElement(i, [] as number[]).map((v) => v.toFixed(4)).join();
+      if (first.has(spot)) parent[find(i)] = find(first.get(spot)!);
+      else first.set(spot, i);
+    }
+    const corner = Array.from({ length: index.getCount() }, (_, i) => index.getScalar(i));
+    for (let i = 0; i < corner.length; i += 3) for (const k of [1, 2]) parent[find(corner[i]!)] = find(corner[i + k]!);
+    const pieces = new Map<number, { n: number; light: number }>();
+    for (let i = 0; i < parent.length; i++) {
+      const [u, v] = uv.getElement(i, [0, 0]), piece = pieces.get(find(i)) ?? { n: 0, light: 0 };
+      piece.n++;
+      piece.light += pale(u, v);
+      pieces.set(find(i), piece);
+    }
+    const cloth = [...pieces].filter(([, p]) => p.light / p.n > 120).sort((a, b) => b[1].n - a[1].n)[0]?.[0];
+    if (cloth === undefined) throw new Error('No pale cloth to dye');
+    const part = (wanted: boolean) => {
+      const kept = corner.filter((_, i) => (find(corner[i - (i % 3)]!) === cloth) === wanted);
+      return index.clone().setArray(new Uint32Array(kept));
+    };
+    const mat = prim.getMaterial()!, blanket = prim.clone().setIndices(part(true));
+    blanket.setMaterial(mat.clone().setName(`${mat.getName()}_blanket`).setBaseColorFactor([...dye, 1]));
+    prim.setIndices(part(false));
+    for (const mesh of prim.listParents()) if (mesh instanceof Mesh) mesh.addPrimitive(blanket);
+  }
+}
+
+/** Stretches one part of a painting over the entire canvas. */
+function cropCanvas(prim: Primitive, [left, top, right, bottom]: [number, number, number, number]): void {
+  const uv = prim.getAttribute('TEXCOORD_0')!.clone(), lo = uv.getMin([]), hi = uv.getMax([]);
+  for (let i = 0; i < uv.getCount(); i++) {
+    const at = uv.getElement(i, []).map((v, k) => (v - lo[k]!) / (hi[k]! - lo[k]!));
+    uv.setElement(i, [[left, right], [top, bottom]].map(([a, b], k) => lo[k]! + (a! + at[k]! * (b! - a!)) * (hi[k]! - lo[k]!)));
+  }
+  prim.setAttribute('TEXCOORD_0', uv);
+}
+
 function trianglesOf(prims: { getIndices(): { getCount(): number } | null; getAttribute(name: string): { getCount(): number } | null }[]): number {
   return prims.reduce((n, p) => n + (p.getIndices() ?? p.getAttribute('POSITION')!).getCount() / 3, 0);
 }
@@ -218,8 +289,9 @@ export async function furnish(b: Builder, rooms: HotelRoom[]): Promise<{ lights:
   for (const item of new Set(placements.map((p) => p.item))) paths.set(item, (await prepare(io, item)).path);
   if (rugs.length > 0) {
     // The same cloth as the corridors, so it costs no download.
-    const cloth = b.surface('carpet', await texture('floral_jacquard'), { tint: [0.8, 0.42, 0.38] });
-    for (const r of rugs) b.slab('NOCOL_Rug', r.min, r.max, cloth, 1.5);
+    const weave = await texture('floral_jacquard');
+    const cloth = { red: b.surface('carpet', weave, { tint: [0.8, 0.42, 0.38] }), blue: b.surface('rug_blue', weave, { tint: [0.4, 0.55, 0.85] }), green: b.surface('rug_green', weave, { tint: [0.5, 0.68, 0.42] }) };
+    for (const r of rugs) b.slab('NOCOL_Rug', r.min, r.max, cloth[r.colour ?? 'red'], 1.5);
   }
   for (const p of placements) {
     const item = HOTEL_ITEMS[p.item];
