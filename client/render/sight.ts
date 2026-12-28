@@ -88,13 +88,33 @@ export class Sight {
     return this.next >= this.pairs.length;
   }
 
-  /** Works on for about `ms` milliseconds. Returns true if any pair was settled. */
-  step(ms: number): boolean {
+  /** True while the last step was still working on the rooms round the eye it was given. */
+  urgent = false;
+
+  /**
+   * Works on for about `ms` milliseconds. Returns true if any pair was settled.
+   * With `eye`, the rooms it is in or beside are worked out before the rest, so
+   * culling starts where the player stands within moments of arriving.
+   */
+  step(ms: number, eye?: Vec3): boolean {
     const until = performance.now() + ms;
     let settled = false;
     const a = new THREE.Vector3(), b = new THREE.Vector3();
+    const near = eye ? this.rooms.map((r) => !!r.half && probeDistance(r, eye) < 0.6) : null;
+    this.urgent = false;
     while (this.next < this.pairs.length) {
+      if (near && this.i === 0 && this.j === 0) {
+        // Bring forward the nearest pair that has one of the eye's rooms in it.
+        let k = this.next;
+        while (k < this.pairs.length && !near[this.pairs[k]![0]] && !near[this.pairs[k]![1]]) k++;
+        this.urgent = k < this.pairs.length;
+        if (this.urgent && k !== this.next) {
+          const [pair] = this.pairs.splice(k, 1);
+          this.pairs.splice(this.next, 0, pair!);
+        }
+      }
       const [ra, rb] = this.pairs[this.next]!;
+      this.urgent = !!near && (near[ra]! || near[rb]!);
       const pa = this.points[ra]!, pb = this.points[rb]!;
       let seen = false, rays = 0;
       for (; this.i < pa.length && !seen; this.i++) {

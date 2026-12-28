@@ -386,8 +386,10 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       const every = REAL[quality].sunEvery;
       if (stage.probes && every && ++frameNo % every === 0) sun.shadow.needsUpdate = true;
       if (stage.sight) {
-        if (!stage.sight.done) stage.sight.step(sightSwitch.hurry ? 60_000 : 3);
-        stage.world.cull(camera.position.toArray() as Vec3);
+        const eye = camera.position.toArray() as Vec3;
+        // The rooms round the player come first and get more of the frame; the rest is filled in slowly.
+        if (!stage.sight.done) stage.sight.step(sightSwitch.hurry ? 60_000 : stage.sight.urgent ? 6 : 2, eye);
+        stage.world.cull(eye);
       }
       stage.cast.update(frame?.players ?? [], frame?.decoys ?? [], dt, camera);
       stage.effects.update(dt);
