@@ -15,7 +15,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -56,7 +56,7 @@ async function download(): Promise<void> {
   // Inside the folder, because some versions of tar read "D:" in a path as a computer's name.
   execFileSync('tar', ['-xf', 'packs.tar'], { cwd: fresh, stdio: 'inherit' });
   rmSync(join(fresh, 'packs.tar'));
-  if (!existsSync(join(fresh, 'index.json'))) throw new Error('packs.tar has no index.json.');
+  for (const name of ['index.json', 'ASSETS.md']) if (!existsSync(join(fresh, name))) throw new Error(`packs.tar has no ${name}.`);
   writeFileSync(join(fresh, '.sha256'), lock.sha256);
   rmSync(PACKS, { recursive: true, force: true });
   renameSync(fresh, PACKS);
@@ -89,6 +89,8 @@ async function bake(names: string[]): Promise<void> {
   }
   const { writeIndex } = await import('./realistic/pack-index.ts');
   const index = await writeIndex(PACKS);
+  // The licences travel with the files: Rocketbox's asks for its notice in every copy.
+  copyFileSync(join(ROOT, 'docs', 'ASSETS.md'), join(PACKS, 'ASSETS.md'));
   // No longer what the release holds.
   rmSync(STAMP, { force: true });
   console.log(`packs/index.json lists ${index.maps.length} maps and ${Object.keys(index.files).length} files.`);
