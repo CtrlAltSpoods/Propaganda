@@ -79,11 +79,10 @@
 
 /* ---- boot and title */
 .ui .boot { display: grid; place-content: center; justify-items: center; gap: 16px; background: var(--red); color: var(--cream); font-size: 20px; }
-.ui .boot .wordmark { font-size: 15vw; }
+.ui .boot .logo { width: min(78vw, 150vh); height: auto; }
 .ui .title { display: flex; flex-direction: column; }
-.ui .title h1 { flex: none; background: var(--red); color: var(--cream); font-size: 18.3vw; line-height: .8; padding: .02em 0 .06em; text-align: center; }
-.ui .title .wordmark { display: block; }
-.ui .title .wordmark > span { display: block; }
+.ui .title h1 { flex: none; padding: clamp(12px, 2.4vh, 28px) clamp(16px, 3.4vw, 48px) 0; }
+.ui .title .logo { display: block; width: min(100%, 960px, 96vh); height: auto; }
 .ui .title-body { flex: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 32px; padding: clamp(16px, 3.4vw, 48px); }
 .ui .title-card { width: min(440px, 100%); display: grid; gap: 12px; padding: 28px; }
 .ui .title-card form { display: grid; gap: 8px; }

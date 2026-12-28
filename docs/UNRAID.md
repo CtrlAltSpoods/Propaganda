@@ -9,9 +9,13 @@ Once the image has been published to `ghcr.io/ctrlaltspoods/propergander`:
 
 1. In an Unraid terminal, add the template:
 
-       wget -P /boot/config/plugins/dockerMan/templates-user https://raw.githubusercontent.com/CtrlAltSpoods/Propaganda/main/unraid/propergander.xml
+       wget -O /boot/config/plugins/dockerMan/templates-user/my-Propergander.xml https://raw.githubusercontent.com/CtrlAltSpoods/Propaganda/main/unraid/propergander.xml
 
-2. Open **Docker > Add Container** and pick **propergander** under *User templates*.
+   Keep the name `my-Propergander.xml`. Unraid saves your settings as `my-<container name>.xml`,
+   so any other name leaves a second, unused copy in the list. Run this only for the first
+   install: running it again replaces your saved settings with the defaults.
+
+2. Open **Docker > Add Container** and pick **Propergander** under *User templates*.
 3. Check that the port is free, then **Apply**. The game is at `http://<unraid address>:3000`.
 
 To build on the server instead, with no published image, clone the repository

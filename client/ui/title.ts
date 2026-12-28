@@ -1,6 +1,6 @@
 import { MAX_NAME } from '../../shared/constants.ts';
 import { poster } from './art.ts';
-import { wordmark } from './brand.ts';
+import { logo } from './brand.ts';
 import type { Ctx, View } from './context.ts';
 import { busy, button, h, show, text } from './dom.ts';
 import { roomCode } from './format.ts';
@@ -10,7 +10,7 @@ const SLOW_MS = 5000;
 export function bootScreen(): View {
   const status = h('p', { role: 'status' }, 'Warming up the presses');
   setTimeout(() => text(status, 'The server is not answering yet. Still trying.'), SLOW_MS);
-  return { el: h('main', { class: 'screen boot' }, wordmark(), status), update() {} };
+  return { el: h('main', { class: 'screen boot' }, logo(), status), update() {} };
 }
 
 export function titleScreen(ctx: Ctx): View {
@@ -30,7 +30,7 @@ export function titleScreen(ctx: Ctx): View {
   h('label', { for: 'player-name' }, 'Your name'), name, error, go);
 
   const el = h('main', { class: 'screen title' },
-    h('h1', {}, wordmark()),
+    h('h1', {}, logo()),
     h('div', { class: 'title-body' },
       h('section', { class: 'sheet title-card' },
         h('p', { class: 'pitch' }, 'Half of you hide as furniture. The other half stamp anything suspicious.'),
