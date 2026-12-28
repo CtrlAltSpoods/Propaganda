@@ -29,7 +29,34 @@ export interface BotNav extends NavGrid {
   snap(pos: readonly number[]): Vec3 | null;
 }
 
+/** How long a sliced build may hold up the server before others get a turn. */
+const SLICE_MS = 4;
+
+/** Builds the grid in one go. */
 export function buildNav(world: CollisionWorld, map: LoadedMap): BotNav {
+  const work = navSteps(world, map);
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** The same grid, built in short slices so that other rooms keep running. Null once `stale()` is true. */
+export async function buildNavSliced(world: CollisionWorld, map: LoadedMap, stale: () => boolean): Promise<BotNav | null> {
+  const work = navSteps(world, map);
+  let since = performance.now();
+  while (!stale()) {
+    const step = work.next();
+    if (step.done) return step.value;
+    if (performance.now() - since < SLICE_MS) continue;
+    await new Promise<void>((resume) => setImmediate(resume));
+    since = performance.now();
+  }
+  return null;
+}
+
+/** The build itself. It yields wherever it may be interrupted, well under a millisecond apart on most maps. */
+function* navSteps(world: CollisionWorld, map: LoadedMap): Generator<void, BotNav, void> {
   const { min, max } = map.def.bounds;
   const spanX = Math.max(1, max[0] - min[0]), spanZ = Math.max(1, max[2] - min[2]);
   const cell = Math.max(TARGET_CELL, Math.sqrt((spanX * spanZ) / MAX_CELLS));
@@ -54,6 +81,7 @@ export function buildNav(world: CollisionWorld, map: LoadedMap): BotNav {
   // ---- 1. Find every floor level in every cell.
   for (let iz = 0; iz < nz; iz++) {
     for (let ix = 0; ix < nx; ix++) {
+      if (ix % 32 === 0) yield;
       const x = min[0] + (ix + 0.5) * cell, z = min[2] + (iz + 0.5) * cell;
       let from = top, layers = 0;
       for (let tries = 0; tries < 10 && layers < MAX_LAYERS && from > bottom; tries++) {
@@ -139,12 +167,14 @@ export function buildNav(world: CollisionWorld, map: LoadedMap): BotNav {
   // ---- 2. Connect neighbours. Diagonals only where both straight moves work, so paths never cut corners.
   // A capsule cannot stand right beside a ledge or a block, so jumps and drops may also span two cells.
   for (let a = 0; a < n; a++) {
+    if (a % 32 === 0) yield;
     for (let d = 0; d < 4; d++) {
       link(a, d);
       if (kind[a * 8 + d] === 0) link(a, d, 2);
     }
   }
   for (let a = 0; a < n; a++) {
+    if (a % 32 === 0) yield;
     for (let d = 4; d < 8; d++) {
       const [dx, dz] = DIRS[d]!;
       const sx = dx > 0 ? 0 : 2, sz = dz > 0 ? 1 : 3;
@@ -161,6 +191,7 @@ export function buildNav(world: CollisionWorld, map: LoadedMap): BotNav {
     roomy[a] = all;
   }
 
+  yield;
   // ---- 3. Keep what can be reached from the spawns.
   const nearest = (pos: readonly number[], mainOnly: boolean): number => {
     const px = pos[0] ?? 0, py = pos[1] ?? 0, pz = pos[2] ?? 0;
@@ -199,6 +230,7 @@ export function buildNav(world: CollisionWorld, map: LoadedMap): BotNav {
     }
     if (queue.length === 0) main = new Uint8Array(n).fill(1);
   }
+  yield;
   const mainList: number[] = [], roomyList: number[] = [];
   for (let a = 0; a < n; a++) {
     if (!main[a]) continue;

@@ -15,7 +15,7 @@ import { Button } from '../../shared/types.ts';
 import type { ActiveProp, InputCmd, LoadedMap, Vec3 } from '../../shared/types.ts';
 import type { BotBrain, BotView, NavGrid } from '../contracts.ts';
 
-export { buildNav } from './bots.nav.ts';
+export { buildNav, buildNavSliced } from './bots.nav.ts';
 
 const TAU = Math.PI * 2;
 const angDiff = (a: number, b: number): number => {

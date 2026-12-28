@@ -46,6 +46,7 @@ export interface Hub {
 
 // server/game/bots.ts: export function createBot(seed: number): BotBrain
 //                      export function buildNav(world, map): NavGrid (built once per round, shared by its bots)
+//                      export function buildNavSliced(world, map, stale): Promise<NavGrid | null> (the same without holding up other rooms)
 export interface NavGrid {
   /** Walkable waypoints from `from` to `to`, or null when unreachable. */
   path(from: readonly number[], to: readonly number[]): [number, number, number][] | null;

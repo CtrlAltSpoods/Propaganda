@@ -37,7 +37,8 @@ export interface RoomDeps {
   rng: () => number;
   createWorld: (map: LoadedMap, active: readonly ActiveProp[]) => CollisionWorld;
   createBot: (seed: number) => BotBrain;
-  buildNav: (world: CollisionWorld, map: LoadedMap) => NavGrid;
+  /** May take its time. Resolves to null when `stale()` turned true, because the grid is no longer wanted. */
+  buildNav: (world: CollisionWorld, map: LoadedMap, stale: () => boolean) => NavGrid | null | Promise<NavGrid | null>;
   /** The member no longer belongs to this room. */
   onMemberGone(id: string): void;
   onClosed(room: Room): void;
@@ -475,8 +476,9 @@ export class Room {
     const token = ++this.loadToken;
     const seed = this.layoutSeed;
     const wantNav = [...this.members.values()].some((m) => m.brain);
-    this.deps.maps.get(this.roundMapId).then((map) => {
-      if (token !== this.loadToken || this.closed) return;
+    const stale = () => token !== this.loadToken || this.closed;
+    this.deps.maps.get(this.roundMapId).then(async (map) => {
+      if (stale()) return;
       if (!map) {
         this.loadFailed = true;
         return;
@@ -490,20 +492,28 @@ export class Room {
           this.sendRoundTo(m);
         }
       }
+      let world: CollisionWorld | null = null;
       try {
         const active = activeProps(map.def, seed);
-        const world = this.deps.createWorld(map, active);
-        this.nav = wantNav ? this.deps.buildNav(world, map) : null;
+        world = this.deps.createWorld(map, active);
+        const nav = wantNav ? await this.deps.buildNav(world, map, stale) : null;
+        if (stale()) {
+          world.dispose(); // the room moved on meanwhile
+          return;
+        }
+        this.nav = nav;
         this.active = active;
         this.activeByIndex = new Map(active.map((a) => [a.index, a]));
         this.map = map;
         this.world = world;
       } catch (err) {
+        world?.dispose();
+        if (stale()) return;
         this.deps.log.error('Could not build the round', { room: this.code, map: this.roundMapId, err: String(err) });
         this.loadFailed = true;
       }
     }, (err) => {
-      if (token !== this.loadToken || this.closed) return;
+      if (stale()) return;
       this.deps.log.error('Could not load the map', { room: this.code, map: this.roundMapId, err: String(err) });
       this.loadFailed = true;
     });

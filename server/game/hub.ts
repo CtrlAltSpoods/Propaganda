@@ -6,7 +6,7 @@ import { createCollisionWorld } from '../../shared/physics/index.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ErrorCode, type ServerMsg } from '../../shared/protocol.ts';
 import type { Identity, RoomSummary } from '../../shared/types.ts';
 import type { Hub, Logger, MapStore } from '../contracts.ts';
-import { buildNav, createBot } from './bots.ts';
+import { buildNavSliced, createBot } from './bots.ts';
 import { Room, type Link, type RoomDeps } from './room.ts';
 import { Bucket, CODE_ALPHABET, CODE_LENGTH, cleanCode, MAX_FRAME, mergeSettings, parseClientMsg } from './validate.ts';
 
@@ -103,7 +103,7 @@ export function createHub(opts: HubOptions): GameHub {
     maps, log, now, rng,
     createWorld: opts.createWorld ?? createCollisionWorld,
     createBot: opts.createBot ?? createBot,
-    buildNav: opts.buildNav ?? buildNav,
+    buildNav: opts.buildNav ?? buildNavSliced,
     onMemberGone: (id) => memberRoom.delete(id),
     onClosed: (room) => {
       rooms.delete(room.code);

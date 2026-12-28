@@ -11,6 +11,7 @@ import { getProp } from '../shared/props/catalog.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
 import type { ActiveProp, Identity, InputCmd, LoadedMap, MapDef, PropChoices, RoomState, Vec3 } from '../shared/types.ts';
 import type { Logger, MapStore } from '../server/contracts.ts';
+import { buildNav } from '../server/game/bots.ts';
 import { History } from '../server/game/combat.ts';
 import { createHub, type GameHub } from '../server/game/hub.ts';
 import { Bucket, cleanChat, cleanCode, mergeSettings, parseClientMsg } from '../server/game/validate.ts';
@@ -110,7 +111,7 @@ class Harness {
       a = (a * 1664525 + 1013904223) >>> 0;
       return a / 4294967296;
     };
-    this.hub = createHub({ maps, log: quiet, now: () => this.t, rng, manualTick: true, createWorld: fakeWorld });
+    this.hub = createHub({ maps, log: quiet, now: () => this.t, rng, manualTick: true, createWorld: fakeWorld, buildNav });
   }
   /** Advances the clock in 1/60 s ticks. */
   run(ms: number) {
@@ -591,11 +592,52 @@ describe('rounds', () => {
     expect(prop.last('roundEnd')).toMatchObject({ winner: 'props', reason: 'left' });
   });
 
+  it('waits for a slow bot grid, and drops it when the room moves on', async () => {
+    const h = new Harness();
+    const pending: { finish: () => void; stale: () => boolean }[] = [];
+    let open = 0;
+    h.hub = createHub({
+      maps: fakeMaps(), log: quiet, now: () => h.t, manualTick: true,
+      createWorld: (map, active) => {
+        open++;
+        return { ...fakeWorld(map, active), dispose() { open--; } };
+      },
+      buildNav: (world, map, stale) => new Promise((resolve) => {
+        pending.push({ stale, finish: () => resolve(stale() ? null : buildNav(world, map)) });
+      }),
+    });
+    const begin = async (name: string) => {
+      const c = h.join(name);
+      c.say({ t: 'create', settings: { mapId: 'field', bots: 1, hideSeconds: 10 } });
+      c.say({ t: 'start' });
+      await h.settle();
+      c.say({ t: 'loaded', round: 1 });
+      h.run(1000);
+      return c;
+    };
+    const a = await begin('ann');
+    expect(a.last('phase')!.phase).toBe('loading');
+    a.say({ t: 'leave' });
+    h.run(50);
+    expect(pending[0]!.stale()).toBe(true);
+    pending[0]!.finish();
+    await h.settle();
+    expect(open).toBe(0);
+
+    const b = await begin('bob');
+    expect(b.last('phase')!.phase).toBe('loading');
+    pending[1]!.finish();
+    await h.settle();
+    h.run(50);
+    expect(b.last('phase')!.phase).toBe('hiding');
+    expect(open).toBe(1);
+  });
+
   it('plays with bots and never tells a hunter bot what is a player', async () => {
     const h = new Harness();
     const views: { role: string; phase: string; people: number; objects: number; decoys: number }[] = [];
     h.hub = createHub({
-      maps: fakeMaps(), log: quiet, now: () => h.t, manualTick: true, createWorld: fakeWorld,
+      maps: fakeMaps(), log: quiet, now: () => h.t, manualTick: true, createWorld: fakeWorld, buildNav,
       createBot: () => ({
         think(view) {
           views.push({ role: view.role, phase: view.phase, people: view.people.length, objects: view.objects.length, decoys: view.decoys.length });
