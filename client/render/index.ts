@@ -36,6 +36,9 @@ const QUALITY: Record<Quality, QualitySpec> = {
   high: { pixelRatio: 2, samples: 4, shadow: 4096, lamps: 12, reach: 1, anisotropy: 8 },
 };
 
+/** The fewest rows worth drawing, where the screen has them. */
+const MIN_ROWS = 540;
+
 interface Stage {
   map: LoadedMap;
   style: Style;
@@ -135,7 +138,10 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     const w = Math.max(1, canvas.clientWidth || canvas.width);
     const h = Math.max(1, canvas.clientHeight || canvas.height);
     const dpr = window.devicePixelRatio || 1;
-    const r = quality === 'low' ? Math.min(dpr, 1) * q.pixelRatio : Math.min(dpr, q.pixelRatio);
+    let r = quality === 'low' ? Math.min(dpr, 1) * q.pixelRatio : Math.min(dpr, q.pixelRatio);
+    // A phone held sideways is only a few hundred points tall. Below this many
+    // rows the picture falls apart, so a sharp screen lends some of its pixels.
+    r = Math.max(r, Math.min(dpr, MIN_ROWS / h));
     if (!force && w === width && h === height && r === ratio) return;
     width = w; height = h; ratio = r;
     gl.setPixelRatio(r);

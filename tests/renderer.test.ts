@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fitLines, posterArt } from '../client/render/posters.ts';
-import { inkStep, styleFor, SURF } from '../client/render/look.ts';
+import { inkStep, inkThin, styleFor, SURF } from '../client/render/look.ts';
 import { mergeParts } from '../client/render/world.ts';
 import { personParts } from '../client/render/characters.ts';
 import { POSTERS } from '../shared/posters.ts';
@@ -87,5 +87,14 @@ describe('key lines', () => {
     expect(inkStep(1271)).toBe(1);
     expect(inkStep(1906)).toBe(2);
     expect(inkStep(2880)).toBe(3);
+  });
+});
+
+describe('key lines on small screens', () => {
+  it('leaves desktop sizes alone and thins lines below them', () => {
+    for (const h of [900, 1080, 1271, 1440, 2160]) expect(inkThin(h)).toBe(0);
+    expect(inkThin(450)).toBeCloseTo(1);
+    expect(inkThin(312)).toBeGreaterThan(inkThin(540));
+    expect(inkThin(0)).toBeGreaterThan(0);
   });
 });
