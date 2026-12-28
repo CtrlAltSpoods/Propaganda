@@ -6,16 +6,15 @@
  *   <out>/map.glb        desktop
  *   <out>/map.lite.glb   phones and Low quality
  *
- *   npx tsx tools/realistic/hotel.ts [out folder]
+ *   npm run packs:bake hotel
  *
- * The folder defaults to client/public/packs/hotel, where the dev server
- * shows it at /packs/hotel/map.glb.
+ * where <out> is packs/hotel. The folder's name is the map's id.
  */
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Material } from '@gltf-transform/core';
-import { texture } from './fetch.ts';
+import { PACKS, texture } from './fetch.ts';
 import { buildHotel, type Hotel, planHotel, type Room, standIns, type SurfaceId, SURFACES, type V3 } from './hotel_shell.ts';
 import { Builder, createIo, writeVariant } from './kit.ts';
 
@@ -71,5 +70,5 @@ export async function bakeHotel(out: string): Promise<{ desktop: number; lite: n
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === join(process.argv[1])) {
-  await bakeHotel(process.argv[2] ?? join(HERE, '..', '..', 'client', 'public', 'packs', 'hotel'));
+  await bakeHotel(process.argv[2] ?? join(PACKS, 'hotel'));
 }
