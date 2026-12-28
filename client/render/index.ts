@@ -279,6 +279,8 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
         cube.dispose();
         fog.far = lit;
         s.cast.group.visible = s.effects.group.visible = true;
+        // The wait for the pictures is also spent working out which rooms see which.
+        if (s.sight && !s.sight.done) s.sight.step(30);
         if (probes.count > 2) await new Promise((done) => setTimeout(done));
       }
       probes.swap();
@@ -334,10 +336,10 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     const style = styleFor(map.def);
     const mats = createMaterials(style);
     const real = isRealistic(map.def);
-    const world = new World(map, active, glb, mats, real);
     const probes = real ? new Probes(findProbes(glb?.scenery ?? null, map.def), map.def.bounds, REAL[quality].probeSide) : null;
+    const world = new World(map, active, glb, mats, real, probes?.specs ?? []);
     const actors = new Cast(world, mats, cast, probes ? (o) => probes.patchAll(o) : null);
-    const effects = new Effects(world, actors, mats);
+    const effects = new Effects(world, actors, mats, real);
     if (probes) {
       probes.begin(gl);
       probes.patchAll(world.group);

@@ -114,6 +114,18 @@ export function probeDistance(spec: ProbeSpec, p: Vec3): number {
 }
 
 /** The two probes nearest a point, nearest first. */
+/** The room a thing at `p` belongs to, or -1 if it is in none or in several. */
+export function roomAt(rooms: readonly ProbeSpec[], p: Vec3): number {
+  let found = -1;
+  for (let i = 0; i < rooms.length; i++) {
+    const r = rooms[i]!;
+    if (!r.half || probeDistance(r, p) > 0) continue;
+    if (found >= 0) return -1;
+    found = i;
+  }
+  return found;
+}
+
 export function nearestTwo(specs: readonly ProbeSpec[], p: Vec3): [number, number] {
   let a = 0, b = 0, da = Infinity, db = Infinity;
   specs.forEach((s, i) => {

@@ -14,6 +14,7 @@
  *   ?spot=<n>[,yaw]      stand on the n-th spawn
  *   ?tour=1              walk the camera from spawn to spawn, looking round
  *   ?bench=<seconds>     time frames for that long and show the result on the page
+ *   ?fx=0               no shots, stamps or confetti
  *   ?cull=0              draw the furniture of every room, seen or not
  *   ?frames=<n>          draw exactly n frames, then stop and title the page "done"
  */
@@ -105,6 +106,7 @@ function players(t: number): RenderPlayer[] {
 }
 
 function fire(n: number): void {
+  if (q.get('fx') === '0') return;
   const at: Vec3 = [mid[0] + 1.5, mid[1], mid[2] - 1];
   const eye: Vec3 = [mid[0], mid[1] + EYE_HEIGHT, mid[2] + 6];
   const target: Vec3 = sample ? [sample.pos[0], sample.pos[1] + 0.4, sample.pos[2]] : [mid[0], mid[1], mid[2] - 8];

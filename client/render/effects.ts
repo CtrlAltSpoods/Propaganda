@@ -115,6 +115,29 @@ class Bits {
 }
 
 const tmpColor = new THREE.Color();
+
+/** What flies off things in a realistic map: plaster dust, splinters and ink, not toy blocks. */
+const DUST = ['#d9d1c2', '#b3a894', '#8d8373'];
+const SPLINTERS = ['#6b4a2e', '#3d2716', '#a88660', '#cfc6b4'];
+const INKS = ['#7a1512', '#4d0c0e', '#a3261d'];
+
+let puffTexture: THREE.Texture | null = null;
+/** A soft round cloud, for a puff of dust. */
+function puff(): THREE.Texture {
+  if (!puffTexture) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    const grad = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255,255,255,0.75)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.3)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    puffTexture = new THREE.CanvasTexture(c);
+  }
+  return puffTexture;
+}
 const stampTextures = new Map<string, THREE.Texture>();
 
 /** A rubber-stamp impression: boxed word, worn where the ink missed. */
@@ -211,13 +234,17 @@ export class Effects {
   private readonly boxGeo = new THREE.BoxGeometry(1, 1, 1);
   private readonly planeGeo = new THREE.PlaneGeometry(1, 1);
   private readonly bitMats: THREE.Material[];
+  private readonly shardGeo: THREE.BufferGeometry | null;
 
-  constructor(private readonly world: World, private readonly cast: Cast, mats: Materials) {
+  /** `real` is a realistic map: its bits are splinters and dust, and hits raise a puff. */
+  constructor(private readonly world: World, private readonly cast: Cast, mats: Materials, private readonly real = false) {
     const solid = (side: THREE.Side): THREE.Material => mats.style === 'poster'
       ? new THREE.MeshToonMaterial({ gradientMap: toonGradient(), side })
       : new THREE.MeshStandardMaterial({ roughness: 0.85, side });
     this.bitMats = [solid(THREE.FrontSide), solid(THREE.DoubleSide)];
-    this.chunks = new Bits(this.boxGeo, this.bitMats[0]!, MAX_CHUNKS, false);
+    // A thin, uneven sliver in place of the cube.
+    this.shardGeo = real ? new THREE.TetrahedronGeometry(0.8).scale(1, 0.3, 0.55) : null;
+    this.chunks = new Bits(this.shardGeo ?? this.boxGeo, this.bitMats[0]!, MAX_CHUNKS, false);
     this.papers = new Bits(new THREE.PlaneGeometry(0.7, 1), this.bitMats[1]!, MAX_PAPERS, true);
     this.group.add(this.chunks.mesh, this.papers.mesh);
   }
@@ -228,6 +255,19 @@ export class Effects {
       v.set(Math.random() - 0.5, Math.random() * 0.9 * up + 0.15, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.45 + Math.random() * 0.75));
       this.chunks.add(at, v, colors[i % colors.length]!, size * (0.5 + Math.random()), 0.7 + Math.random() * 0.8, 16, floor);
     }
+  }
+
+  /** Dust knocked loose: swells, drifts up a little and thins out. */
+  private dust(at: THREE.Vector3, color: string, size: number, span = 0.55): void {
+    const mat = new THREE.SpriteMaterial({ map: puff(), color, transparent: true, depthWrite: false, rotation: Math.random() * 6 });
+    const s = new THREE.Sprite(mat);
+    s.position.copy(at);
+    this.add(s, mat, span, (t) => {
+      const e = 1 - (1 - t) ** 2;
+      s.scale.setScalar(size * (0.35 + e));
+      s.position.y = at.y + e * size * 0.25;
+      mat.opacity = 0.55 * (1 - t);
+    });
   }
 
   private flutter(at: THREE.Vector3, colors: readonly string[], n: number, spread: number, speed: number, span: number, floor: number): void {
@@ -327,14 +367,26 @@ export class Effects {
         this.tracer(from, to.clone());
         if (e.hit === 'world') {
           this.decal(e.from, e.to, 'X', INK.darkRed, 0.26);
-          this.burst(to, [INK.cream, INK.grey], 4, 2.2, 0.05, to.y - 2);
+          if (this.real) {
+            this.burst(to, DUST, 5, 1.8, 0.03, to.y - 2);
+            this.dust(to, DUST[0]!, 0.45);
+          } else this.burst(to, [INK.cream, INK.grey], 4, 2.2, 0.05, to.y - 2);
         } else if (e.hit === 'prop') {
           this.decal(e.from, e.to, 'INNOCENT', INK.navy, 0.5);
-          this.burst(to, [INK.cream, INK.navy], 6, 2.6, 0.06, to.y - 2);
+          if (this.real) {
+            this.burst(to, SPLINTERS, 6, 2.2, 0.035, to.y - 2);
+            this.dust(to, DUST[1]!, 0.4);
+          } else this.burst(to, [INK.cream, INK.navy], 6, 2.6, 0.06, to.y - 2);
         } else if (e.hit === 'player') {
-          this.burst(to, [INK.red, INK.darkRed, INK.cream], 12, 4, 0.08, to.y - 1.5);
+          if (this.real) {
+            this.burst(to, INKS, 10, 3, 0.03, to.y - 1.5);
+            this.dust(to, INKS[2]!, 0.5, 0.4);
+          } else this.burst(to, [INK.red, INK.darkRed, INK.cream], 12, 4, 0.08, to.y - 1.5);
         } else if (e.hit === 'decoy') {
-          this.burst(to, [INK.tan, INK.brown], 6, 3, 0.07, to.y - 1.5);
+          if (this.real) {
+            this.burst(to, SPLINTERS, 6, 2.6, 0.04, to.y - 1.5);
+            this.dust(to, DUST[1]!, 0.45);
+          } else this.burst(to, [INK.tan, INK.brown], 6, 3, 0.07, to.y - 1.5);
         }
         break;
       }
@@ -351,7 +403,10 @@ export class Effects {
         const h = def?.size[1] ?? 1.75;
         const colors = def?.parts.length ? [...new Set(def.parts.map((p) => p.color))] : [INK.cream, INK.olive, INK.red];
         const mid = at.clone().setY(at.y + h * 0.5);
-        this.burst(mid, colors, 28, 5.5, 0.16, at.y);
+        if (this.real) {
+          this.burst(mid, SPLINTERS, 24, 4.5, 0.07, at.y);
+          this.dust(mid, DUST[0]!, Math.max(1.2, h * 1.4), 0.8);
+        } else this.burst(mid, colors, 28, 5.5, 0.16, at.y);
         this.flutter(mid, [INK.cream, INK.paper, INK.red], 16, 0.4, 3.5, 2.6, at.y + 0.01);
         this.ring(at.clone().setY(at.y + 0.05), 0.3, 2.6, INK.red, 0.6);
         this.word(at.clone().setY(at.y + h + 0.6), 'CAUGHT!', INK.red, 1.7);
@@ -360,7 +415,10 @@ export class Effects {
       case 'hunterDown': {
         at.set(...e.pos);
         const mid = at.clone().setY(at.y + 1);
-        this.burst(mid, [INK.navy, INK.navy, INK.red, INK.mustard, INK.charcoal], 24, 5, 0.15, at.y);
+        if (this.real) {
+          this.flutter(mid, ['#e6dfcf', '#d9d1c2'], 14, 0.4, 3, 2.4, at.y + 0.01);
+          this.dust(mid, DUST[0]!, 1.8, 0.8);
+        } else this.burst(mid, [INK.navy, INK.navy, INK.red, INK.mustard, INK.charcoal], 24, 5, 0.15, at.y);
         this.ring(at.clone().setY(at.y + 0.05), 0.3, 2.2, INK.navy, 0.6);
         this.word(at.clone().setY(at.y + 2.3), 'DISMISSED', INK.navy, 1.9);
         break;
@@ -384,7 +442,10 @@ export class Effects {
       }
       case 'decoyBroken': {
         at.set(...e.pos);
-        this.burst(at.clone().setY(at.y + 0.5), [INK.tan, INK.brown, INK.paper], 20, 4.5, 0.14, at.y);
+        if (this.real) {
+          this.burst(at.clone().setY(at.y + 0.5), SPLINTERS, 20, 4, 0.07, at.y);
+          this.dust(at.clone().setY(at.y + 0.5), DUST[1]!, 1.3, 0.7);
+        } else this.burst(at.clone().setY(at.y + 0.5), [INK.tan, INK.brown, INK.paper], 20, 4.5, 0.14, at.y);
         this.word(at.clone().setY(at.y + 1.6), 'DECOY!', INK.orange, 1.5);
         break;
       }
@@ -433,5 +494,6 @@ export class Effects {
     this.thinGeo.dispose();
     this.boxGeo.dispose();
     this.planeGeo.dispose();
+    this.shardGeo?.dispose();
   }
 }

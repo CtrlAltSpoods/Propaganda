@@ -10,10 +10,11 @@ import type { GlbVisual } from '../contracts.ts';
 import { assignLamps, type LampSpot } from './lamps.ts';
 import { isGlass, makeGlass, SURF, toonGradient, type Materials } from './look.ts';
 import { posterTexture } from './posters.ts';
-import { probeDistance, type ProbeSpec } from './probes.ts';
+import { probeDistance, roomAt, type ProbeSpec } from './probes.ts';
 import { type Sight, sightSwitch } from './sight.ts';
 
 const color = new THREE.Color();
+const one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
 
 /**
  * Merges parts into one geometry with vertex colours and surface kinds.
@@ -136,7 +137,11 @@ export class World {
   private readonly ray = new THREE.Raycaster();
 
   /** `realistic` takes the lamps out of the map's file and lights them itself. */
-  constructor(map: LoadedMap, active: readonly ActiveProp[], glb: GlbVisual | null, mats: Materials, private readonly realistic = false) {
+  constructor(
+    map: LoadedMap, active: readonly ActiveProp[], glb: GlbVisual | null, mats: Materials, private readonly realistic = false,
+    /** A realistic map's rooms: furniture is drawn a room at a time. */
+    private readonly rooms: readonly ProbeSpec[] = [],
+  ) {
     this.map = map;
     this.mats = mats;
     this.lamps = map.def.lamps;
@@ -149,7 +154,12 @@ export class World {
     if (glb) {
       this.addScenery(glb.scenery);
       this.clearPanes(glb.scenery);
-      if (realistic) this.scenery = glb.scenery;
+      if (realistic) {
+        this.scenery = glb.scenery;
+        // Nothing in the building moves, so its placing is worked out once.
+        glb.scenery.updateMatrixWorld(true);
+        glb.scenery.traverse((o) => { o.matrixAutoUpdate = false; });
+      }
     } else if (map.triangles && !map.def.pieces.length) this.addTriangles(map.triangles);
     for (const def of map.def.customProps ?? []) {
       if (def.glbNode) this.models.set(def.id, { def, opaque: null, glass: null, glb: glb?.props.get(def.glbNode) ?? null });
@@ -278,6 +288,10 @@ export class World {
     for (const [id, list] of byKind) {
       const m = this.model(id);
       if (!m) continue;
+      if (m.glb && this.realistic) {
+        this.instanceProps(m.glb, list);
+        continue;
+      }
       if (m.glb) {
         for (const p of list) {
           const o = m.glb.clone();
@@ -285,7 +299,6 @@ export class World {
           o.rotation.y = p.yaw;
           o.traverse((c) => { c.castShadow = c.receiveShadow = true; });
           this.clearPanes(o);
-          if (this.realistic) this.placedThings.push({ o, at: [p.pos[0], p.pos[1] + 0.3, p.pos[2]] });
           this.group.add(o);
           this.solid.push(o);
         }
@@ -304,6 +317,50 @@ export class World {
         inst.computeBoundingSphere();
         inst.castShadow = shadow;
         inst.receiveShadow = true;
+        this.group.add(inst);
+        this.solid.push(inst);
+        this.owned.push(inst);
+      }
+    }
+  }
+
+  /**
+   * A realistic map's furniture: every copy of a model in one room is drawn
+   * together, so forty dining chairs cost what one does. Kept by room so that
+   * rooms out of sight can be left out.
+   */
+  private instanceProps(model: THREE.Object3D, list: readonly ActiveProp[]): void {
+    const byRoom = new Map<number, ActiveProp[]>();
+    for (const p of list) {
+      const r = roomAt(this.rooms, [p.pos[0], p.pos[1] + 0.3, p.pos[2]]);
+      let l = byRoom.get(r);
+      if (!l) byRoom.set(r, (l = []));
+      l.push(p);
+    }
+    // Each mesh of the model, with where it sits relative to the model's own origin.
+    model.updateMatrixWorld(true);
+    const undo = new THREE.Matrix4().compose(model.position, model.quaternion, one).invert();
+    const parts: { mesh: THREE.Mesh; local: THREE.Matrix4 }[] = [];
+    model.traverse((c) => {
+      const mesh = c as THREE.Mesh;
+      if (mesh.isMesh) parts.push({ mesh, local: new THREE.Matrix4().multiplyMatrices(undo, mesh.matrixWorld) });
+    });
+    const base = new THREE.Matrix4(), full = new THREE.Matrix4(), turn = new THREE.Quaternion(), at = new THREE.Vector3();
+    for (const [, group] of byRoom) {
+      for (const { mesh, local } of parts) {
+        const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, group.length);
+        group.forEach((p, i) => {
+          base.compose(at.set(...p.pos), turn.setFromAxisAngle(up, p.yaw), one);
+          inst.setMatrixAt(i, full.multiplyMatrices(base, local));
+        });
+        inst.instanceMatrix.needsUpdate = true;
+        inst.computeBoundingSphere();
+        inst.computeBoundingBox();
+        inst.castShadow = !mesh.userData.pane;
+        inst.receiveShadow = true;
+        inst.userData.pane = mesh.userData.pane;
+        const first = group[0]!;
+        this.placedThings.push({ o: inst, at: [first.pos[0], first.pos[1] + 0.3, first.pos[2]] });
         this.group.add(inst);
         this.solid.push(inst);
         this.owned.push(inst);

@@ -78,11 +78,14 @@ function buildRealStamp(): Built {
   };
   const wood = woodTexture();
   owned.push(wood);
-  const steel = mat({ color: '#30353d', metalness: 0.92, roughness: 0.36 });
-  const brass = mat({ color: '#b48a45', metalness: 1, roughness: 0.3 });
+  // The colours are those of the stamp other players see a hunter carry (stampModel in people.ts).
+  const steel = mat({ color: '#8d9399', metalness: 0.85, roughness: 0.36 });
+  const dark = mat({ color: '#2e3033', metalness: 0.85, roughness: 0.4 });
+  const brass = mat({ color: '#b08a3c', metalness: 1, roughness: 0.3 });
   const walnut = mat({ map: wood, roughness: 0.42 });
-  const rubber = mat({ color: '#8c1d1a', roughness: 0.82 });
-  const ink = mat({ color: '#4d0c0e', roughness: 0.32 });
+  const grip = mat({ map: wood, color: '#a08a78', roughness: 0.5 });
+  const rubber = mat({ color: '#a3261d', roughness: 0.82 });
+  const ink = mat({ color: '#5e1410', roughness: 0.32 });
   const leather = mat({ color: '#1d1714', roughness: 0.52 });
   const wool = mat({ color: '#1a2540', roughness: 0.96 });
   const linen = mat({ color: '#e6dfcf', roughness: 0.85 });
@@ -101,7 +104,7 @@ function buildRealStamp(): Built {
   // Frame and barrel.
   add(new RoundedBoxGeometry(0.09, 0.11, 0.34, 3, 0.014), steel, [0, 0, -0.05]);
   add(new RoundedBoxGeometry(0.096, 0.03, 0.22, 2, 0.008), brass, [0, 0.06, -0.05]);
-  add(new THREE.CylinderGeometry(0.056, 0.056, 0.16, 28), steel, [0, 0, -0.28], X90);
+  add(new THREE.CylinderGeometry(0.056, 0.056, 0.16, 28), dark, [0, 0, -0.28], X90);
   add(new THREE.TorusGeometry(0.058, 0.011, 10, 28), brass, [0, 0, -0.215]);
   add(new THREE.TorusGeometry(0.058, 0.011, 10, 28), brass, [0, 0, -0.352]);
   // The die: a flared rubber foot with the inked face on the end.
@@ -111,7 +114,7 @@ function buildRealStamp(): Built {
   add(lathe([[0, 0], [0.034, 0], [0.03, 0.02], [0.022, 0.05], [0.026, 0.075], [0.048, 0.1], [0.056, 0.125], [0.05, 0.15], [0.03, 0.166], [0, 0.17]]), walnut, [0, 0.07, 0.02]);
   add(new THREE.TorusGeometry(0.031, 0.006, 8, 24), brass, [0, 0.078, 0.02], X90);
   // Grip, trigger and guard.
-  add(new RoundedBoxGeometry(0.078, 0.2, 0.1, 3, 0.02), walnut, [0, -0.13, 0.08], [0.3, 0, 0]);
+  add(new RoundedBoxGeometry(0.078, 0.2, 0.1, 3, 0.02), grip, [0, -0.13, 0.08], [0.3, 0, 0]);
   add(new THREE.TorusGeometry(0.046, 0.007, 8, 20, Math.PI), brass, [0, -0.062, -0.03], [Math.PI, Math.PI / 2, 0]);
   add(new RoundedBoxGeometry(0.014, 0.05, 0.016, 1, 0.005), steel, [0, -0.075, -0.02], [-0.25, 0, 0]);
 
