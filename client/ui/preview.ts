@@ -1,0 +1,121 @@
+/**
+ * Every screen with made-up state, without a server. Development only: it is
+ * not part of the build. Open /ui/preview.html?s=hunt&bg=bright after `npx vite`.
+ */
+import { DEFAULT_SETTINGS } from '../../shared/constants.ts';
+import { BUILTIN_MAPS, summarise } from '../../shared/maps/index.ts';
+import type { MapSummary, RoomPlayer, RoomState } from '../../shared/types.ts';
+import type { Hud, UiActions, UiState } from '../contracts.ts';
+import { createAudio } from '../audio/index.ts';
+import { createUi, usePropIcons } from './index.ts';
+
+const q = new URLSearchParams(location.search);
+const scene = q.get('s') ?? 'title';
+
+// ---- backdrops as different as the maps may be
+const canvas = document.querySelector('canvas')!;
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+const g = canvas.getContext('2d')!;
+const [sky, ground, grain] = ({
+  bright: ['#ffffff', '#dfe6ea', 30], night: ['#05070c', '#101418', 14], natural: ['#8fa9c4', '#5b5a3c', 70], poster: ['#2f7f7c', '#e9b23c', 0], red: ['#d6332a', '#d6332a', 0],
+} as Record<string, [string, string, number]>)[q.get('bg') ?? 'poster']!;
+const fill = g.createLinearGradient(0, 0, 0, canvas.height);
+fill.addColorStop(0.45, sky);
+fill.addColorStop(0.55, ground);
+g.fillStyle = fill;
+g.fillRect(0, 0, canvas.width, canvas.height);
+if (grain) {
+  const img = g.getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (Math.random() - 0.5) * grain * 2;
+    for (let c = 0; c < 3; c++) img.data[i + c]! += n;
+  }
+  g.putImageData(img, 0, 0);
+}
+
+// ---- made-up state
+const person = (id: string, name: string, more: Partial<RoomPlayer> = {}): RoomPlayer => ({
+  id, name, avatarUrl: null, kind: 'guest', role: 'prop', alive: true, connected: true, ready: true, score: 0, catches: 0, ping: 32, ...more,
+});
+const imported = (id: string, name: string, more: Partial<MapSummary> = {}): MapSummary => ({
+  id, name, tagline: '', description: 'Imported map', imported: true, propCount: 48, ownerId: 'g_me', ...more,
+});
+const maps = [...BUILTIN_MAPS.map((m) => summarise(m)), imported('m_1', 'Abandoned hospital (photoscanned)', { propCount: 212, suggestedPlayers: [6, 14] }), imported('m_2', 'Bubblegum Bay', { ownerId: 'g_x' })];
+const room: RoomState = {
+  code: 'K7PQ', hostId: q.has('guest') ? 'g_2' : 'g_me', settings: { ...DEFAULT_SETTINGS, bots: 2, mapId: q.get('map') ?? 'print_works' }, mapName: 'The Print Works', phase: 'lobby', phaseEndsAt: 0, round: 2,
+  players: [
+    person('g_me', 'Robin', { score: 260, role: scene.startsWith('hunt') || scene === 'blindfold' ? 'hunter' : 'prop' }), person('g_2', 'Sideboard Sid', { ready: false, score: 410, role: 'hunter', catches: 3 }),
+    person('d_3', 'WWWWWWWWWWWWWWWWWWWW', { kind: 'discord', alive: false, score: 80 }), person('b_1', 'Comrade Cushion', { kind: 'bot' }), person('b_2', 'Ottoman', { kind: 'bot', role: 'hunter' }),
+  ],
+};
+const hud: Hud = {
+  role: 'prop', alive: true, phase: 'hunting', secondsLeft: 143.2, round: 2, rounds: 4, hp: 74, maxHp: 98, propsLeft: 5, huntersLeft: 2,
+  prop: { id: 'cafe_table', name: 'Café Table' }, target: 'Filing Cabinet', locked: false, decoys: 2, leaflets: 1, tauntIn: 0, megaphoneIn: 0, autoTauntIn: 8,
+  blinded: 0, waiting: false, spectating: null, pointerLocked: true, fps: 144, ping: 23,
+};
+const hunter: Partial<Hud> = { role: 'hunter', prop: null, target: null, hp: 24, maxHp: 100, megaphoneIn: 21 };
+const game = (h: Partial<Hud> = {}, more: Partial<UiState> = {}): Partial<UiState> => ({ screen: 'game', hud: { ...hud, ...h }, ...more });
+
+const scenes: Record<string, Partial<UiState>> = {
+  boot: { screen: 'boot' },
+  title: { screen: 'title' },
+  home: { screen: 'home' },
+  empty: { screen: 'home', rooms: [], connection: 'offline' },
+  lobby: { screen: 'lobby' },
+  loading: { screen: 'loading' },
+  prop: game(),
+  person: game({ phase: 'hiding', prop: null, secondsLeft: 9 }),
+  hunt: game(hunter),
+  blindfold: game({ ...hunter, waiting: true, phase: 'hiding', secondsLeft: 18 }),
+  hunt_leaflets: game({ ...hunter, blinded: 0.8 }),
+  out: game({ alive: false, spectating: 'Sideboard Sid' }),
+  won: game({ phase: 'roundEnd' }, { result: { winner: 'props', survivors: ['g_me', 'b_1'], reason: 'time', youWon: true } }),
+  lost: game({ phase: 'roundEnd' }, { result: { winner: 'hunters', survivors: [], reason: 'allCaught', youWon: false } }),
+  match: game({ phase: 'matchEnd' }, { result: { winner: 'hunters', survivors: [], reason: 'allCaught', youWon: false } }),
+  scores: game({}, { scoreboardOpen: true }),
+  pause: game({ pointerLocked: false }, { menuOpen: true }),
+  chat: game({ pointerLocked: false }, { chatOpen: true }),
+  unfocused: game({ pointerLocked: false }),
+};
+
+const log = (name: string) => (...args: unknown[]) => { (window as any).calls = [...((window as any).calls ?? []), [name, ...args]]; };
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const actions: UiActions = {
+  playAsGuest: async (name) => { log('playAsGuest')(name); await pause(200); if (name === 'taken') throw new Error('Somebody is already using that name.'); ui.set({ screen: 'home' }); },
+  loginDiscord: log('loginDiscord'), logout: async () => ui.set({ screen: 'title' }), refreshRooms: async () => { await pause(300); },
+  quickPlay: log('quickPlay'), createRoom: (s) => { log('createRoom')(s); ui.set({ screen: 'lobby' }); }, joinRoom: log('joinRoom'), leaveRoom: () => ui.set({ screen: 'home' }),
+  updateRoom: (s) => { log('updateRoom')(s); const now = { ...current.room!, settings: { ...current.room!.settings, ...s } }; current.room = now; ui.set({ room: now }); },
+  setReady: log('setReady'), startMatch: () => ui.set({ screen: 'loading' }), kick: log('kick'), chat: (t) => { log('chat')(t); ui.chat('g_me', 'Robin', t); },
+  importMap: async (file, name, progress) => {
+    log('importMap')(file.name, name);
+    for (let i = 0; i <= 10; i++) { progress(i / 10); await pause(60); }
+    if (name === 'broken') throw new Error('That file has no floor to stand on.');
+    const summary = imported(`m_${Date.now()}`, name);
+    current.maps = [...current.maps!, summary];
+    ui.set({ maps: current.maps });
+    return { summary, warnings: ['No PROP_ objects were found, so the game added its own furniture.'] };
+  },
+  deleteMap: async (id) => { log('deleteMap')(id); current.maps = current.maps!.filter((m) => m.id !== id); ui.set({ maps: current.maps }); },
+  changeSettings: (p) => { log('changeSettings')(p); current.settings = { ...current.settings!, ...p }; ui.set({ settings: current.settings }); },
+  resume: () => { log('resume')(); ui.set({ menuOpen: false, hud: { ...hud, pointerLocked: true } }); },
+  setChatOpen: (open) => { log('setChatOpen')(open); ui.set({ chatOpen: open }); },
+};
+
+const ui = createUi(document.querySelector('#ui')!, actions, createAudio());
+usePropIcons(() => `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1 3h8v1H1zM4 4h2v5H4z" fill="#7a4a2b"/></svg>')}`);
+const current: Partial<UiState> = {
+  connection: 'online', me: { id: 'g_me', name: 'Robin', avatarUrl: null, kind: 'guest' }, discordEnabled: true, maps, room,
+  rooms: [
+    { code: 'K7PQ', hostName: 'Sideboard Sid', mapName: 'The Print Works', players: 5, maxPlayers: 12, phase: 'lobby' },
+    { code: 'M2XA', hostName: 'Ottoman', mapName: 'Abandoned hospital (photoscanned)', players: 12, maxPlayers: 12, phase: 'hunting' },
+  ],
+  settings: { sensitivity: 1, invertY: false, fov: 75, quality: 'medium', master: 0.8, sfx: 0.8, music: 0.5, showFps: true },
+  ...scenes[scene],
+};
+ui.set(current);
+ui.chat('g_2', 'Sideboard Sid', 'that lamp was not there before');
+ui.chat(null, '', 'Ottoman joined the room.');
+if (current.screen === 'game') { ui.feed('Sideboard Sid stamped Comrade Cushion (Teapot)'); ui.feed('Ottoman stamped an innocent barrel'); }
+if (q.has('toast')) ui.toast('Invite link copied.', 'good');
+Object.assign(window, { ui, hud });

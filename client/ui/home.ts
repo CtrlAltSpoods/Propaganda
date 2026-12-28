@@ -1,0 +1,130 @@
+import type { RoomSummary } from '../../shared/types.ts';
+import { TAUNT_NAMES } from '../contracts.ts';
+import { wordmark } from './brand.ts';
+import type { Ctx, View } from './context.ts';
+import { attr, button, disable, h, keyed, show, text } from './dom.ts';
+import { PHASE_TEXT, plural, roomCode } from './format.ts';
+import { HELP } from './keys.ts';
+import { mapLibrary } from './maps.ts';
+
+export function avatar(url: string | null, name: string): HTMLElement {
+  const letter = h('span', { class: 'avatar', 'aria-hidden': 'true' }, [...name][0]?.toUpperCase() ?? '?');
+  if (!url) return letter;
+  const img = h('img', { class: 'avatar', src: url, alt: '', referrerpolicy: 'no-referrer', onerror: () => img.replaceWith(letter) });
+  return img;
+}
+
+const keyRows = (rows: readonly (readonly [string, string])[]) =>
+  h('dl', { class: 'keys' }, ...rows.map(([k, what]) => h('div', {}, h('dt', {}, h('kbd', {}, k)), h('dd', {}, what))));
+
+export function helpText(): HTMLElement {
+  return h('div', { class: 'help' },
+    h('section', { class: 'side-prop' }, h('h3', {}, 'Props'),
+      h('p', {}, 'Turn into an object, find a spot where it belongs, and keep still. Outlast the clock and your side wins. Taunting earns points, but it can be heard.'), keyRows(HELP.prop)),
+    h('section', { class: 'side-hunter' }, h('h3', {}, 'Hunters'),
+      h('p', {}, 'Wait out the hiding time, then stamp whatever looks wrong. Every innocent object you stamp costs health, and at zero you are out for the round.'), keyRows(HELP.hunter)),
+    h('section', {}, h('h3', {}, 'Everyone'), keyRows(HELP.both),
+      h('p', { class: 'hint' }, `Taunts, in order: ${TAUNT_NAMES.join(', ')}.`)));
+}
+
+export function homeScreen(ctx: Ctx): View {
+  const { actions } = ctx;
+  const online: HTMLButtonElement[] = [];
+  const net = <T extends HTMLButtonElement>(b: T) => { online.push(b); return b; };
+
+  // ---- top strip
+  const who = h('div', { class: 'who' });
+  const top = h('header', { class: 'strip' }, h('h1', {}, wordmark()), who,
+    button('Settings', ctx.openSettings, 'plain small'),
+    button('Sign out', () => void actions.logout().catch(() => ctx.toast('Could not sign out. Try again.', 'bad')), 'plain small'));
+
+  // ---- play
+  const code = h('input', { type: 'text', id: 'room-code', autocomplete: 'off', spellcheck: 'false', placeholder: 'Code or link' });
+  const codeError = h('p', { class: 'error', role: 'alert' });
+  const joinForm = h('form', {
+    class: 'join',
+    onsubmit: (e: Event) => {
+      e.preventDefault();
+      const c = roomCode(code.value);
+      text(codeError, c ? '' : 'Enter the code your friend sent you.');
+      if (c) actions.joinRoom(c);
+    },
+  }, h('label', { for: 'room-code' }, 'Join a friend'), h('div', { class: 'inline' }, code, net(h('button', { type: 'submit', class: 'btn navy' }, 'Join'))), codeError);
+
+  const rooms = h('ul', { class: 'rooms' });
+  const drawRooms = keyed<RoomSummary>(rooms, (r) => r.code, (r) => {
+    const map = h('strong'), detail = h('span', { class: 'facts' }), count = h('span', { class: 'count' });
+    const join = button('Join', () => actions.joinRoom(r.code), 'navy small');
+    return {
+      el: h('li', {}, h('div', {}, map, detail), count, join),
+      update(n) {
+        text(map, n.mapName);
+        text(detail, `Hosted by ${n.hostName}. ${PHASE_TEXT[n.phase]}.`);
+        text(count, `${n.players}/${n.maxPlayers}`);
+        attr(count, 'aria-label', `${n.players} of ${plural(n.maxPlayers, 'player')}`);
+        disable(join, n.players >= n.maxPlayers || ctx.state.connection !== 'online');
+        text(join, n.players >= n.maxPlayers ? 'Full' : 'Join');
+      },
+    };
+  });
+  const noRooms = h('p', { class: 'empty' }, 'No public rooms are open. Quick play starts one, and you can add bots while you wait.');
+  const refresh = button('Refresh', async () => {
+    refresh.disabled = true;
+    await actions.refreshRooms().catch(() => ctx.toast('Could not refresh the rooms.', 'bad'));
+    refresh.disabled = false;
+  }, 'plain small');
+
+  const play = h('div', { class: 'play' },
+    h('section', { class: 'play-now' },
+      net(button('Quick play', actions.quickPlay, 'primary huge')),
+      h('p', {}, 'Joins an open room, or starts one.'),
+      net(button('Create a room', () => actions.createRoom({}), 'navy')),
+      net(button('Create a private room', () => actions.createRoom({ isPublic: false }), 'plain')),
+      joinForm),
+    h('section', { class: 'open-rooms' }, h('div', { class: 'head' }, h('h2', {}, 'Open rooms'), refresh), rooms, noRooms));
+
+  // ---- tabs
+  const library = mapLibrary(ctx, 'Host this map', (m) => actions.createRoom({ mapId: m.id }));
+  const pages = { play, maps: h('div', {}, library.el), help: helpText() };
+  const labels = { play: 'Play', maps: 'Maps', help: 'How to play' };
+  type Page = keyof typeof pages;
+  const ids = Object.keys(pages) as Page[];
+  const tabs = ids.map((id) => h('button', { type: 'button', role: 'tab', id: `tab-${id}`, 'aria-controls': `page-${id}`, onclick: () => open(id) }, labels[id]));
+  ids.forEach((id) => { pages[id].id = `page-${id}`; pages[id].setAttribute('role', 'tabpanel'); pages[id].setAttribute('aria-labelledby', `tab-${id}`); });
+  const tabBar = h('div', {
+    class: 'tabs', role: 'tablist',
+    onkeydown: (e: KeyboardEvent) => {
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
+      const next = (tabs.indexOf(document.activeElement as HTMLButtonElement) + step + tabs.length) % tabs.length;
+      open(ids[next]!);
+      tabs[next]!.focus();
+    },
+  }, ...tabs);
+  function open(id: Page) {
+    ids.forEach((p, i) => {
+      show(pages[p], p === id);
+      attr(tabs[i]!, 'aria-selected', String(p === id));
+      attr(tabs[i]!, 'tabindex', p === id ? '0' : '-1');
+    });
+  }
+  open('play');
+
+  const down = h('p', { class: 'banner', role: 'status' });
+  const el = h('main', { class: 'screen home' }, top, down, h('div', { class: 'sheet home-sheet' }, tabBar, h('div', { class: 'pages' }, play, pages.maps, pages.help)));
+
+  return {
+    el,
+    update(changed) {
+      const s = ctx.state;
+      if (changed.has('me')) who.replaceChildren(...(s.me ? [avatar(s.me.avatarUrl, s.me.name), h('span', {}, s.me.name)] : []));
+      if (changed.has('maps') || changed.has('me')) library.update();
+      if (changed.has('rooms') || changed.has('connection')) { drawRooms(s.rooms); show(noRooms, s.rooms.length === 0); }
+      if (changed.has('connection')) {
+        online.forEach((b) => disable(b, s.connection !== 'online'));
+        show(down, s.connection !== 'online');
+        text(down, s.connection === 'connecting' ? 'Connecting to the server.' : 'Lost the server. Trying to reconnect.');
+      }
+    },
+  };
+}
