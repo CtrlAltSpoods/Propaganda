@@ -28,7 +28,7 @@ Everything it needs from other parts exists as a typed stand-in.
 | Realistic people | `part/real-people` | `client/render/people.ts`, `tools/realistic/bake-people.ts`, `people-page.ts`, `people.html` | `People` |
 | Hotel: building | `part/hotel-shell` | `tools/realistic/hotel.ts`, `hotel_shell.ts`, `kit.ts`, `tests/map-hotel*` | the hotel's rooms |
 | Hotel: furnishing | `part/hotel-props` | `tools/realistic/hotel_props.ts`, `hotel_sets.ts` | the hotel's props |
-| Packs and loading | `part/packs` | `tools/packs.ts`, `tools/realistic/fetch.ts`, `ledger.ts`, `server/maps/packs.ts`, the packed-map lines of `server/maps/store.ts`, `server/http/static.ts` and `app.ts`, `client/game/maps.ts`, `docs/ASSETS.md` | `packs/index.json`, `/packs/` |
+| Packs and loading | `part/packs` | `tools/packs.ts`, `tools/realistic/fetch.ts`, `ledger.ts`, `pack-index.ts`, `shared/packs.ts`, `client/net/packs.ts`, `client/ui/download.ts`, `server/maps/packs.ts`, the packed-map lines of `server/maps/store.ts`, `server/http/static.ts` and `app.ts`, `client/game/maps.ts`, `docs/ASSETS.md` | `packs/index.json`, `/packs/`, `packFile` |
 | Joining and playtesting | `main` | everything marked CONTRACT FILE, config, Docker and Unraid files, `packs.lock.json`, `.github/`, `docs/ARCHITECTURE.md`, `docs/PARTS.md`, `README.md`, `tools/dev.mjs`, `tests/content.test.ts` | |
 
 Rules:
