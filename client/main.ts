@@ -4,7 +4,7 @@ import { isImportId } from '../shared/packs.ts';
 import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
 import type { Identity, MapSummary, RoomState, RoomSummary } from '../shared/types.ts';
 import { createAudio } from './audio/index.ts';
-import type { ClientSettings, UiActions, UiState } from './contracts.ts';
+import type { ClientSettings, UiActions, UiState, VoiceView } from './contracts.ts';
 import { Game } from './game/game.ts';
 import { createInput, type Action } from './game/input.ts';
 import { createTouchControls } from './game/touch.ts';
@@ -16,6 +16,7 @@ import { ServerClock } from './net/clock.ts';
 import { createConnection } from './net/connection.ts';
 import { createRenderer } from './render/index.ts';
 import { createUi, usePropIcons } from './ui/index.ts';
+import { createVoice } from './voice/index.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const root = document.querySelector<HTMLElement>('#ui')!;
@@ -51,6 +52,7 @@ const clock = new ServerClock();
 const connection = createConnection({
   clock,
   onMessage,
+  onBinary: (data) => voice.receive(data),
   onState: (state) => {
     ui.set({ connection: state });
     if (state !== 'online' && room) {
@@ -60,6 +62,31 @@ const connection = createConnection({
     }
   },
 });
+
+const voice = createVoice({
+  send: (frame) => connection.sendBinary(frame),
+  active: () => room !== null,
+  // A touch screen has no key to hold, so there the microphone opens by itself.
+  mode: () => (touch.on ? 'open' : settings.voiceMode),
+  volume: () => settings.voice * settings.master,
+  onChange: showVoice,
+});
+
+/** What the interface shows of voice chat. A hidden player of the other side is heard but never named. */
+function showVoice(): void {
+  const state = voice.state();
+  const mine = room?.players.find((p) => p.id === selfId)?.role;
+  const speakers: string[] = [];
+  for (const s of state.speakers) {
+    const p = room?.players.find((q) => q.id === s.id);
+    if (p && (s.flat || p.role === mine || mine === 'spectator')) speakers.push(p.name);
+  }
+  const view: VoiceView = {
+    support: state.support, mic: state.mic, talking: state.talking, hold: !touch.on && settings.voiceMode === 'push',
+    speakers, heard: state.speakers.length, sent: state.sent, played: state.played, peak: Math.round(state.peak * 1000) / 1000,
+  };
+  ui.set({ voice: view });
+}
 
 function send(msg: ClientMsg): boolean {
   return connection.send(msg);
@@ -142,6 +169,16 @@ const actions: UiActions = {
     input.requestLock();
   },
   setChatOpen,
+  toggleMic() {
+    const on = voice.state().mic !== 'on' && voice.state().mic !== 'asking';
+    actions.changeSettings({ voiceMic: on });
+    if (!on) return voice.micOff();
+    void voice.micOn().then(() => {
+      const { mic } = voice.state();
+      if (mic === 'blocked') ui.toast('The browser did not allow the microphone. Allow it for this site in the address bar, then try again.', 'bad');
+      else if (mic === 'missing') ui.toast('No microphone was found on this device.', 'bad');
+    });
+  },
 };
 
 const ui = createUi(root, actions, audio);
@@ -160,6 +197,9 @@ function onAction(action: Action): void {
         if (menuOpen) actions.resume();
         else setMenu(true);
       }
+      return;
+    case 'talk':
+      voice.talk(action.held);
       return;
     case 'chat':
       // The key only arrives here while chat is shut; the on-screen button also puts it away.
@@ -192,7 +232,7 @@ const mapLoader = createMapLoader({
 });
 
 const game = new Game({
-  renderer, audio, ui, input, clock, send,
+  renderer, audio, ui, input, clock, send, voice,
   settings: () => settings,
   selfId: () => selfId,
   room: () => room,
@@ -270,6 +310,7 @@ function setRoom(next: RoomState | null): void {
   const had = room;
   room = next;
   if (!next) {
+    voice.leave();
     game.reset();
     result = null;
     scoreboardOpen = false;
@@ -422,7 +463,17 @@ ui.set({
   scoreboardOpen, menuOpen, chatOpen, settings, result,
 });
 
-const unlock = () => audio.unlock();
+let micTried = false;
+const unlock = () => {
+  audio.unlock();
+  voice.unlock();
+  // A microphone left on last time comes back by itself, but only where the browser will not ask again.
+  if (micTried || !settings.voiceMic || voice.state().support !== 'yes') return;
+  micTried = true;
+  navigator.permissions?.query({ name: 'microphone' as PermissionName })
+    .then((p) => { if (p.state === 'granted' && voice.state().mic === 'off') void voice.micOn(); })
+    .catch(() => {});
+};
 window.addEventListener('pointerdown', unlock, { once: true });
 window.addEventListener('keydown', unlock, { once: true });
 // Phones only let sound begin when a finger is lifted, not when it lands.
@@ -438,6 +489,7 @@ document.addEventListener('visibilitychange', () => {
 setInterval(() => {
   if (screen === 'home' && !document.hidden) void refreshRooms();
 }, ROOMS_REFRESH_MS);
+setInterval(() => { if (room) showVoice(); }, 500);
 
 let last = performance.now();
 function tick(time: number): void {
@@ -447,7 +499,10 @@ function tick(time: number): void {
   const hud = screen === 'game' ? game.frame(dt) : null;
   touch.draw(hud, { menuOpen, chatOpen, scoreboardOpen, over: result !== null });
   if (hud) ui.set({ hud });
-  else renderer.renderIdle(dt);
+  else {
+    renderer.renderIdle(dt);
+    voice.place(null);
+  }
 }
 requestAnimationFrame(tick);
 

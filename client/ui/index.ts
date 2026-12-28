@@ -8,6 +8,7 @@ import { loadingScreen } from './loading.ts';
 import { lobbyScreen } from './lobby.ts';
 import { settingsDialog } from './settings.ts';
 import { bootScreen, titleScreen } from './title.ts';
+import { voiceChip } from './voice.ts';
 import './styles.css';
 
 export { usePropIcons } from './icons.ts';
@@ -15,7 +16,7 @@ export { usePropIcons } from './icons.ts';
 const initial = (): UiState => ({
   screen: 'boot', connection: 'offline', me: null, discordEnabled: false, rooms: [], maps: [], room: null, download: null, hud: null,
   scoreboardOpen: false, menuOpen: false, chatOpen: false, result: null,
-  settings: { sensitivity: 1, invertY: false, fov: 75, quality: 'medium', master: 0.8, sfx: 0.8, music: 0.5, showFps: false },
+  settings: { sensitivity: 1, invertY: false, fov: 75, quality: 'medium', master: 0.8, sfx: 0.8, music: 0.5, showFps: false, voice: 1, voiceMode: 'push', voiceMic: false },
 });
 const EVERYTHING: ReadonlySet<Slice> = new Set(Object.keys(initial()) as Slice[]);
 
@@ -39,12 +40,14 @@ export function createUi(root: HTMLElement, actions: UiActions, audio: AudioEngi
   const settings = settingsDialog(ctx);
   const chat = chatLog(ctx);
   const game = gameScreen(ctx, chat);
+  const voice = voiceChip(ctx, root);
   const screens: Record<UiState['screen'], View> = {
     boot: bootScreen(), title: titleScreen(ctx), home: homeScreen(ctx), lobby: lobbyScreen(ctx, chat), loading: loadingScreen(ctx), game,
   };
 
   root.classList.add('ui');
-  root.replaceChildren(...Object.values(screens).map((s) => s.el), settings.el, toasts);
+  root.replaceChildren(...Object.values(screens).map((s) => s.el), settings.el, voice.el, toasts);
+  voice.update();
   for (const [name, s] of Object.entries(screens)) show(s.el, name === 'boot');
   // Closing the dialog a notice sits in must not take the notice with it.
   root.addEventListener('close', () => root.append(toasts), true);
@@ -74,6 +77,7 @@ export function createUi(root: HTMLElement, actions: UiActions, audio: AudioEngi
         (changed ??= new Set()).add(key);
       }
       if (!changed) return;
+      if (changed.has('voice') || changed.has('screen') || changed.has('room')) voice.update();
 
       if (changed.has('room') && (s.room?.code ?? null) !== roomCode) {
         roomCode = s.room?.code ?? null;

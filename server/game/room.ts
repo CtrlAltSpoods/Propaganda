@@ -15,6 +15,7 @@ import type {
   ActiveProp, Decoy, Identity, InputCmd, LoadedMap, MoveState, Phase, PropChoices, PropDef, Role, RoomPlayer,
   RoomSettings, RoomState, RoomSummary, Spawn, Vec3,
 } from '../../shared/types.ts';
+import { packVoiceDown, voiceRoute, type VoiceParty } from '../../shared/voice.ts';
 import type { BotBrain, BotView, Logger, MapStore, NavGrid } from '../contracts.ts';
 import { History, resolveShot, type ShotTarget } from './combat.ts';
 import { Bucket, cleanChat, mergeSettings, parseClientMsg, parseCmd, setsHunt } from './validate.ts';
@@ -24,6 +25,8 @@ export interface Link {
   send(msg: ServerMsg): void;
   /** Sends text that is already JSON. */
   raw(text: string): void;
+  /** Sends a binary frame: voice. */
+  binary(data: Uint8Array): void;
   /** True when the socket is backed up and snapshots should be skipped. */
   congested(): boolean;
   /** Round trip in ms, measured by the hub. */
@@ -457,6 +460,25 @@ export class Room {
         return;
       default:
         return;
+    }
+  }
+
+  /**
+   * Passes a member's voice on to those who may hear it. `frame` is a checked client frame.
+   * Nobody is sent a voice whose place in the map they have not been shown.
+   */
+  voice(id: string, frame: Uint8Array): void {
+    const speaker = this.members.get(id);
+    if (!speaker?.link) return;
+    const party = (m: Member): VoiceParty => ({ live: m.inRound && m.alive, role: m.role, pos: m.move.pos });
+    const from = party(speaker);
+    let flat: Uint8Array | null = null;
+    let near: Uint8Array | null = null;
+    for (const m of this.members.values()) {
+      if (m === speaker || !m.link || m.link.congested()) continue;
+      const route = voiceRoute(this.phase, from, party(m));
+      if (route === 'flat') m.link.binary(flat ??= packVoiceDown(true, id, frame));
+      else if (route === 'near') m.link.binary(near ??= packVoiceDown(false, id, frame));
     }
   }
 

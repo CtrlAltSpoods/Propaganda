@@ -113,6 +113,32 @@ export interface ClientSettings {
   sfx: number;
   music: number;
   showFps: boolean;
+  /** How loud other players' voices are, 0 - 1. */
+  voice: number;
+  /** push: the microphone is sent while the talk key is held. open: whenever the player speaks. */
+  voiceMode: 'push' | 'open';
+  /** The player turned their microphone on, so it comes on again next time where the browser allows. */
+  voiceMic: boolean;
+}
+
+/** Voice chat as the interface shows it. */
+export interface VoiceView {
+  /** insecure: the page is not on HTTPS, where browsers give no microphone. old: the browser lacks what voice needs. */
+  support: 'yes' | 'insecure' | 'old';
+  mic: 'off' | 'asking' | 'on' | 'blocked' | 'missing';
+  /** This player's voice is being sent. */
+  talking: boolean;
+  /** The talk key must be held to speak. */
+  hold: boolean;
+  /** Names of those who can be heard and may be named: never a hidden player of the other side. */
+  speakers: string[];
+  /** How many voices can be heard, named or not. */
+  heard: number;
+  /** Voice packets sent and played, for tests. */
+  sent: number;
+  played: number;
+  /** The loudest sample decoded so far, 0 - 1. */
+  peak: number;
 }
 
 export interface Hud {
@@ -162,6 +188,7 @@ export interface UiState {
   menuOpen: boolean;
   chatOpen: boolean;
   settings: ClientSettings;
+  voice?: VoiceView;
   result: { winner: 'props' | 'hunters'; survivors: string[]; reason: string; youWon: boolean } | null;
 }
 
@@ -190,6 +217,8 @@ export interface UiActions {
   /** Close the pause menu and take the pointer again. */
   resume(): void;
   setChatOpen(open: boolean): void;
+  /** Turns the microphone on, asking the browser for it, or off. */
+  toggleMic(): void;
 }
 
 export interface Ui {
