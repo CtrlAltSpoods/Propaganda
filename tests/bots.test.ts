@@ -162,7 +162,7 @@ describe('hunter bots', () => {
       { role: 'prop', prop: 'barrel', script: () => [-16, 0, -2] },
     ]);
     sim.setPhase('hunting', 300);
-    sim.run(180);
+    sim.run(299);
     const hunter = sim.actors[0]!;
     expect(sim.actors[1]!.hp).toBeLessThanOrEqual(0);
     expect(hunter.hits.filter((h) => h === 'prop').length).toBe(0);

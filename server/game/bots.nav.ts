@@ -19,7 +19,7 @@ const DIRS: readonly (readonly [number, number])[] = [
 const MAX_JUMP_UP = 1.05;
 const MAX_DROP = 3;
 const SLOPE_TAN = Math.sqrt(1 - MAX_SLOPE_COS * MAX_SLOPE_COS) / MAX_SLOPE_COS;
-const DOWN: Vec3 = [0, -1, 0];
+const DOWN: Vec3 = [0, -1, 0], UP: Vec3 = [0, 1, 0];
 
 /** The grid, with a few extras the bots in this folder may use. */
 export interface BotNav extends NavGrid {
@@ -42,6 +42,8 @@ export function buildNav(world: CollisionWorld, map: LoadedMap): BotNav {
   const nodeIx: number[] = [], nodeIz: number[] = [];
 
   const canStand = (x: number, y: number, z: number, ny: number): boolean => {
+    // The underside of a thin slab is no floor, though a capsule raised by a step would fit on top of it.
+    if (world.raycast([x, y + 0.01, z], UP, 1)) return false;
     // A capsule on a slope rests a little above the surface point under its centre.
     const lift = 0.03 + PERSON.radius * (1 / Math.max(ny, MAX_SLOPE_COS) - 1);
     return world.fits([x, y + lift, z], PERSON)

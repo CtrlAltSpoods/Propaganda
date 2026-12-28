@@ -45,6 +45,7 @@ const FIRST_PERSON_LIMITS: readonly [number, number] = [-FIRST_PERSON_PITCH, FIR
 /** Angles are sent with four decimals: plenty for aiming, far fewer bytes. */
 const trim = (v: number) => Math.round(v * 1e4) / 1e4;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const withArticle = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
 const secondsUntil = (at: number, now: number) => (at > now ? (at - now) / 1000 : 0);
 
 export class Game {
@@ -229,7 +230,7 @@ export class Game {
       case 'caught': {
         audio.play('caught', ev.pos);
         const as = getProp(this.map, ev.prop);
-        const what = `${this.nameOf(ev.victim)}${as ? `, disguised as a ${as.name}` : ''}`;
+        const what = `${this.nameOf(ev.victim)}${as ? `, disguised as ${withArticle(as.name)}` : ''}`;
         ui.feed(ev.by ? `${this.nameOf(ev.by)} caught ${what}` : `${what}, was caught out`);
         break;
       }

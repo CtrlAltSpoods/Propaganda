@@ -204,7 +204,8 @@ function updateScreen(): void {
   if (!me) next = 'title';
   else if (!room) next = 'home';
   else if (room.phase === 'lobby') next = 'lobby';
-  else if (!game.ready) next = room.phase === 'matchEnd' ? 'lobby' : 'loading';
+  // Whoever loads first waits on the loading screen until the round begins.
+  else if (!game.ready || game.currentPhase === 'loading') next = room.phase === 'matchEnd' ? 'lobby' : 'loading';
   else next = 'game';
 
   if (next !== screen) {

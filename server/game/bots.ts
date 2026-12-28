@@ -552,7 +552,8 @@ class HunterMind {
       if (moving) { s.sure = true; s.level = 9; }
       else if (odd) {
         const hot = this.clue && hdist(this.clue.pos, pos) < 7 ? 3 : 1;
-        s.level += elapsed * this.skill * 0.7 * hot * (d < 5 ? 1 : 5 / d);
+        // Bots know the layout by heart, so they must be slow to notice. Higher and hunters win nearly always.
+        s.level += elapsed * this.skill * 0.1 * hot * (d < 5 ? 1 : 5 / d);
       }
     };
 
@@ -570,7 +571,7 @@ class HunterMind {
     const careful = view.hp <= WRONG_HIT_COST * 3;
     let best: Suspect | null = null, bestScore = -Infinity;
     for (const s of this.suspects.values()) {
-      if (now - s.seenAt > 6000 && !s.sure) { this.suspects.delete(s.key); continue; }
+      if (now - s.seenAt > 6000 && !s.sure) continue; // out of sight, but the doubt stays
       if (s.level < 1 || (careful && !s.sure)) continue;
       const score = (s.sure ? 30 : 0) - hdist(s.pos, me) - (now - s.seenAt) / 500 + (s === this.target ? 4 : 0);
       if (score > bestScore) { best = s; bestScore = score; }
