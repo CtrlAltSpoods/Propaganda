@@ -1,5 +1,6 @@
 import { MAX_CHAT } from '../../shared/constants.ts';
 import type { Ctx } from './context.ts';
+import { startsWithTouch } from './device.ts';
 import { h } from './dom.ts';
 
 const KEEP = 60;
@@ -12,7 +13,7 @@ export function chatLog(ctx: Ctx) {
     const log = h('div', { class: 'chat-log', role: 'log', 'aria-label': 'Chat' });
     const input = h('input', {
       type: 'text', maxlength: MAX_CHAT, autocomplete: 'off', 'aria-label': 'Message',
-      placeholder: inGame ? 'Enter to send, Esc to close' : 'Say something',
+      placeholder: inGame && !startsWithTouch() ? 'Enter to send, Esc to close' : 'Say something', enterkeyhint: 'send',
       onkeydown: (e: KeyboardEvent) => {
         // Typing must never steer the player. Key releases still pass, or a key held down before typing would stick.
         e.stopPropagation();

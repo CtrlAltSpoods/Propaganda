@@ -5,7 +5,8 @@ import type { Identity, MapSummary, RoomState, RoomSummary } from '../shared/typ
 import { createAudio } from './audio/index.ts';
 import type { ClientSettings, UiActions, UiState } from './contracts.ts';
 import { Game } from './game/game.ts';
-import { createInput } from './game/input.ts';
+import { createInput, type Action } from './game/input.ts';
+import { createTouchControls } from './game/touch.ts';
 import { createMapLoader } from './game/maps.ts';
 import { loadSettings, sanitiseSettings, saveSettings } from './game/settings.ts';
 import { api, mapFileUrl } from './net/api.ts';
@@ -37,6 +38,7 @@ let result: UiState['result'] = null;
 let wantRoom: string | null = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? null;
 let showcased: string | null = null;
 let music: 'menu' | 'hiding' | 'hunting' | 'none' | null = null;
+let toldToTurn = false;
 
 // ----------------------------------------------------------------- modules
 
@@ -140,36 +142,43 @@ const actions: UiActions = {
 
 const ui = createUi(root, actions, audio);
 
+function onAction(action: Action): void {
+  switch (action.a) {
+    case 'scoreboard':
+      if (room && scoreboardOpen !== action.open) {
+        scoreboardOpen = action.open;
+        ui.set({ scoreboardOpen });
+      }
+      return;
+    case 'menu':
+      if (chatOpen) setChatOpen(false);
+      else if (screen === 'game') {
+        if (menuOpen) actions.resume();
+        else setMenu(true);
+      }
+      return;
+    case 'chat':
+      // The key only arrives here while chat is shut; the on-screen button also puts it away.
+      if (room) setChatOpen(!chatOpen);
+      return;
+    default:
+      game.action(action);
+  }
+}
+
+// On-screen controls for phones and tablets. They sit under the interface, so they are made after it.
+const touch = createTouchControls({ root, onAction, closeChat: () => setChatOpen(false) });
+
 const input = createInput({
   canvas,
+  touch,
   active: () => screen === 'game' && !menuOpen && !chatOpen,
   onLockChange(locked) {
     // Esc gives the pointer back; unless the player was only typing, that means the menu.
     if (locked) setMenu(false);
     else if (screen === 'game' && !chatOpen) setMenu(true);
   },
-  onAction(action) {
-    switch (action.a) {
-      case 'scoreboard':
-        if (room && scoreboardOpen !== action.open) {
-          scoreboardOpen = action.open;
-          ui.set({ scoreboardOpen });
-        }
-        return;
-      case 'menu':
-        if (chatOpen) setChatOpen(false);
-        else if (screen === 'game') {
-          if (menuOpen) actions.resume();
-          else setMenu(true);
-        }
-        return;
-      case 'chat':
-        if (room) setChatOpen(true);
-        return;
-      default:
-        game.action(action);
-    }
-  },
+  onAction,
 });
 
 const loadMap = createMapLoader((id) => maps.find((m) => m.id === id)?.name ?? room?.mapName ?? 'Imported map');
@@ -225,6 +234,10 @@ function updateScreen(): void {
     if (next !== 'game' && next !== 'loading') input.releaseLock();
     if (next !== 'game' && next !== 'lobby') setChatOpen(false);
     ui.set({ screen, ...(next !== 'game' && { hud: null }) });
+    if (next === 'game' && touch.on && !toldToTurn && innerHeight > innerWidth && innerWidth < 600) {
+      toldToTurn = true;
+      ui.toast('Turn your phone sideways for a wider view.');
+    }
   }
 
   if (screen === 'game') {
@@ -407,7 +420,13 @@ ui.set({
 const unlock = () => audio.unlock();
 window.addEventListener('pointerdown', unlock, { once: true });
 window.addEventListener('keydown', unlock, { once: true });
+// Phones only let sound begin when a finger is lifted, not when it lands.
+window.addEventListener('touchend', unlock, { passive: true });
+window.addEventListener('click', unlock, { passive: true });
 window.addEventListener('resize', () => renderer.resize());
+// Turning a phone, or its browser bars sliding away, does not always count as a resize.
+window.visualViewport?.addEventListener('resize', () => renderer.resize());
+window.addEventListener('orientationchange', () => setTimeout(() => renderer.resize(), 300));
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && screen === 'home') void refreshRooms();
 });
@@ -421,6 +440,7 @@ function tick(time: number): void {
   const dt = Math.min(0.1, Math.max(0, (time - last) / 1000));
   last = time;
   const hud = screen === 'game' ? game.frame(dt) : null;
+  touch.draw(hud, { menuOpen, chatOpen, scoreboardOpen, over: result !== null });
   if (hud) ui.set({ hud });
   else renderer.renderIdle(dt);
 }

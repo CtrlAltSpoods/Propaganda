@@ -1,5 +1,6 @@
-/** Keyboard, mouse and pointer lock. */
+/** Keyboard, mouse and pointer lock, joined with the on-screen controls where a finger is in charge. */
 import { Button } from '../../shared/types.ts';
+import type { TouchControls } from './touch.ts';
 
 export type Action =
   | { a: 'fire' } // left mouse button
@@ -15,6 +16,8 @@ export type Action =
 export interface InputOptions {
   /** Element that takes the pointer. */
   canvas: HTMLCanvasElement;
+  /** On-screen controls. While they are in charge the pointer is never asked for. */
+  touch?: TouchControls;
   /** True while game keys should act: in a round, with no menu or chat open. */
   active(): boolean;
   onAction(action: Action): void;
@@ -22,8 +25,9 @@ export interface InputOptions {
 }
 
 export interface Input {
+  /** The view has the player's hands: the pointer is held, or the on-screen controls are in charge. */
   readonly locked: boolean;
-  /** Left mouse button is held. */
+  /** Left mouse button, or the on-screen stamp button, is held. */
   readonly firing: boolean;
   /** Movement keys as an InputCmd would carry them. */
   move(): { mx: number; mz: number; buttons: number };
@@ -43,6 +47,7 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 export function createInput(opts: InputOptions): Input {
+  const { touch } = opts;
   const keys = new Set<string>();
   let locked = false;
   let firing = false;
@@ -50,7 +55,7 @@ export function createInput(opts: InputOptions): Input {
   let lockLostAt = -1e9;
 
   const requestLock = () => {
-    if (locked) return;
+    if (locked || touch?.on) return;
     try {
       // Browsers refuse for a moment after Esc; the next click tries again.
       const p = opts.canvas.requestPointerLock() as unknown;
@@ -61,6 +66,10 @@ export function createInput(opts: InputOptions): Input {
   };
 
   const down = (code: string) => keys.has(code);
+  const keyButtons = () =>
+    (down('Space') ? Button.Jump : 0) |
+    (down('ShiftLeft') || down('ShiftRight') ? Button.Sprint : 0) |
+    (down('KeyC') ? Button.Crouch : 0);
 
   document.addEventListener('pointerlockchange', () => {
     locked = document.pointerLockElement === opts.canvas;
@@ -69,6 +78,8 @@ export function createInput(opts: InputOptions): Input {
       lockLostAt = performance.now();
     }
     dx = dy = 0;
+    // A finger on the view lets the pointer go; that is not a request for the menu.
+    if (!locked && touch?.on) return;
     opts.onLockChange(locked);
   });
 
@@ -80,7 +91,7 @@ export function createInput(opts: InputOptions): Input {
   window.addEventListener('keydown', (ev) => {
     if (ev.code === 'Escape') {
       // Esc with the pointer held is taken by the browser and arrives as a lock change.
-      if (!locked && performance.now() - lockLostAt > 200) opts.onAction({ a: 'menu' });
+      if ((!locked || touch?.on) && performance.now() - lockLostAt > 200) opts.onAction({ a: 'menu' });
       return;
     }
     if (isTyping(ev.target) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -120,7 +131,8 @@ export function createInput(opts: InputOptions): Input {
   });
 
   document.addEventListener('mousedown', (ev) => {
-    if (ev.button !== 0) return;
+    // Phones follow every tap with a made-up mouse press; the pad has dealt with the tap already.
+    if (ev.button !== 0 || touch?.on) return;
     if (!locked) {
       // A click on the view (not on a button or field) takes the pointer.
       const onControl = ev.target instanceof Element && ev.target.closest(CLICKABLE) !== null;
@@ -146,28 +158,33 @@ export function createInput(opts: InputOptions): Input {
 
   return {
     get locked() {
-      return locked;
+      return locked || touch?.on === true;
     },
     get firing() {
-      return firing && locked;
+      return (firing && locked) || touch?.firing === true;
     },
     move() {
       if (!opts.active()) return { mx: 0, mz: 0, buttons: 0 };
+      const pad = touch?.on ? touch.move() : null;
+      // A keyboard still works beside the pad, as on a tablet with one attached.
+      const buttons = keyButtons() | (pad?.buttons ?? 0);
+      if (pad && (pad.mx !== 0 || pad.mz !== 0)) return { mx: pad.mx, mz: pad.mz, buttons };
       const mx = (down('KeyD') || down('ArrowRight') ? 1 : 0) - (down('KeyA') || down('ArrowLeft') ? 1 : 0);
       const mz = (down('KeyW') || down('ArrowUp') ? 1 : 0) - (down('KeyS') || down('ArrowDown') ? 1 : 0);
-      const buttons =
-        (down('Space') ? Button.Jump : 0) |
-        (down('ShiftLeft') || down('ShiftRight') ? Button.Sprint : 0) |
-        (down('KeyC') ? Button.Crouch : 0);
       return { mx, mz, buttons };
     },
     takeLook() {
       const out = { dx, dy };
       dx = dy = 0;
+      if (touch?.on) {
+        const pad = touch.takeLook();
+        out.dx += pad.dx;
+        out.dy += pad.dy;
+      }
       return out;
     },
     takeWheel() {
-      const out = wheel;
+      const out = wheel + (touch?.on ? touch.takeWheel() : 0);
       wheel = 0;
       return out;
     },

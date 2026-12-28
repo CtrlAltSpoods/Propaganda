@@ -4,7 +4,7 @@ import { wordmark } from './brand.ts';
 import type { Ctx, View } from './context.ts';
 import { attr, button, disable, h, keyed, show, text } from './dom.ts';
 import { PHASE_TEXT, plural, roomCode } from './format.ts';
-import { HELP } from './keys.ts';
+import { HELP, TOUCH_HELP } from './keys.ts';
 import { mapLibrary } from './maps.ts';
 
 export function avatar(url: string | null, name: string): HTMLElement {
@@ -17,8 +17,14 @@ export function avatar(url: string | null, name: string): HTMLElement {
 const keyRows = (rows: readonly (readonly [string, string])[]) =>
   h('dl', { class: 'keys' }, ...rows.map(([k, what]) => h('div', {}, h('dt', {}, h('kbd', {}, k)), h('dd', {}, what))));
 
+/** How to be rid of the browser's bars on an iPhone or iPad, where a page may not ask for the whole screen. */
+export const HOME_SCREEN = 'For a full screen on iPhone or iPad, tap Share, then Add to Home Screen, and start the game from its new icon.';
+
 export function helpText(): HTMLElement {
   return h('div', { class: 'help' },
+    h('section', { class: 'for-touch touch-help' }, h('h3', {}, 'On a touch screen'),
+      h('ul', {}, ...TOUCH_HELP.map((line) => h('li', {}, line))),
+      h('p', { class: 'hint' }, HOME_SCREEN)),
     h('section', { class: 'side-prop' }, h('h3', {}, 'Props'),
       h('p', {}, 'Turn into an object, find a spot where it belongs, and keep still. Outlast the clock and your side wins. Taunting earns points, but it can be heard.'), keyRows(HELP.prop)),
     h('section', { class: 'side-hunter' }, h('h3', {}, 'Hunters'),

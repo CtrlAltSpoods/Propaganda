@@ -66,6 +66,9 @@ export function keyed<T>(box: HTMLElement, key: (item: T) => string, make: (item
   };
 }
 
+/** A key name for those at a keyboard, with what to do instead on a touch screen. Styles show one of the two. */
+export const keyOr = (key: string, touch: string) => [h('kbd', { class: 'for-keys' }, key), h('kbd', { class: 'for-touch' }, touch)];
+
 export const button = (label: string, onclick: () => void, cls = '') => h('button', { type: 'button', class: `btn ${cls}`, onclick }, label);
 
 /** Runs a promise for a button: disabled while it runs, message on failure. */

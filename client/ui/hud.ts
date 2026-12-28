@@ -9,7 +9,8 @@ import type { Hud } from '../contracts.ts';
 import { leaflets } from './art.ts';
 import type { chatLog } from './chat.ts';
 import { self, type Ctx, type Slice } from './context.ts';
-import { attr, button, css, flag, h, keyed, show, text } from './dom.ts';
+import { fullscreen } from './device.ts';
+import { attr, button, css, flag, h, keyOr, keyed, show, text } from './dom.ts';
 import { clock, reasonText } from './format.ts';
 import { avatar, helpText } from './home.ts';
 import { propIcon } from './icons.ts';
@@ -54,8 +55,8 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
   const cross = h('div', { class: 'cross', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('b'));
   const mark = h('div', { class: 'mark', 'aria-hidden': 'true' }, h('i'), h('i'));
   const wrong = h('p', { class: 'wrong' }, `Innocent. ${WRONG_HIT_COST} health lost`);
-  const target = h('span'), prompt = h('p', { class: 'prompt' }, h('kbd', {}, KEYS.disguise), target);
-  const watched = h('span'), watching = h('p', { class: 'watching' }, watched, h('kbd', {}, KEYS.next), 'Next player');
+  const target = h('span'), prompt = h('p', { class: 'prompt' }, h('kbd', { class: 'for-keys' }, KEYS.disguise), target);
+  const watched = h('span'), watching = h('p', { class: 'watching' }, watched, ...keyOr(KEYS.next, 'Tap'), 'Next player');
   const focus = button('Click to play', ctx.actions.resume, 'black huge focus-button');
 
   // ---- covers
@@ -64,7 +65,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
   const waitTime = h('strong', { class: 'wait-time' });
   const blindfold = h('div', { class: 'blindfold' }, h('div', {}, h('h2', {}, 'No peeking'), waitTime,
     h('p', {}, 'The props are hiding. When the blindfold comes off, stamp whatever does not belong.'),
-    h('p', {}, `Each innocent object costs you ${WRONG_HIT_COST} health. `, h('kbd', {}, KEYS.megaphone), ' makes nearby props give themselves away.')));
+    h('p', {}, `Each innocent object costs you ${WRONG_HIT_COST} health. `, ...keyOr(KEYS.megaphone, 'Megaphone'), ' makes nearby props give themselves away.')));
   const flash = h('div', { class: 'flash', 'aria-hidden': 'true' });
 
   // ---- feed, meters, connection
@@ -100,9 +101,14 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
 
   // ---- pause menu
   const pauseHelp = h('div', { class: 'pause-help' }, helpText());
+  // Not on an iPhone, which lets no page fill the screen; there the Home Screen is the way, as the help says.
+  const full = button('Full screen', () => fullscreen.toggle(), 'plain');
+  const drawFull = () => text(full, fullscreen.active ? 'Leave full screen' : 'Full screen');
+  show(full, fullscreen.supported);
+  fullscreen.onChange(drawFull);
   const pause = h('div', { class: 'pause', 'data-no-lock': true }, h('div', { class: 'sheet pause-sheet' },
     h('nav', { 'aria-label': 'Menu' }, h('h2', {}, 'Menu'),
-      button('Back to the game', ctx.actions.resume, 'primary'), button('Settings', ctx.openSettings, 'navy'), button('Leave match', ctx.actions.leaveRoom, 'plain'),
+      button('Back to the game', ctx.actions.resume, 'primary'), button('Settings', ctx.openSettings, 'navy'), full, button('Leave match', ctx.actions.leaveRoom, 'plain'),
       h('p', { class: 'hint' }, 'The round carries on while this is open.')),
     pauseHelp));
 

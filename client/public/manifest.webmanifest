@@ -1,0 +1,16 @@
+{
+  "name": "Propergander",
+  "short_name": "Propergander",
+  "description": "A multiplayer prop hunt in your browser. Half of you hide as furniture. Trust no chair.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#d6332a",
+  "theme_color": "#d6332a",
+  "icons": [
+    { "src": "/propergander-icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
