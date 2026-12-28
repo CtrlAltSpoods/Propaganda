@@ -1,5 +1,5 @@
 /**
- * Plays bot-only rounds on every built-in map with the real physics, faster
+ * Plays bot-only rounds on every built-in and packed map with the real physics, faster
  * than real time, and checks that spawns and props can be reached.
  *
  *   npx tsx tools/playtest-bots.ts [map id] [rounds] [bots]
@@ -7,10 +7,10 @@
 import { EventEmitter } from 'node:events';
 import type { WebSocket } from 'ws';
 import { DISGUISE_RANGE, PERSON, SETTING_LIMITS } from '../shared/constants.ts';
-import { activeProps, BUILTIN_MAPS } from '../shared/maps/index.ts';
+import { activeProps } from '../shared/maps/index.ts';
 import { createCollisionWorld } from '../shared/physics/index.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
-import type { MapDef, Vec3 } from '../shared/types.ts';
+import type { LoadedMap, Vec3 } from '../shared/types.ts';
 import type { Logger } from '../server/contracts.ts';
 import { buildNav } from '../server/game/bots.ts';
 import { createHub } from '../server/game/hub.ts';
@@ -38,8 +38,8 @@ class Socket extends EventEmitter {
   ping() { this.emit('pong'); }
 }
 
-function audit(map: MapDef): void {
-  const loaded = { def: map };
+function audit(loaded: LoadedMap): void {
+  const map = loaded.def;
   const everything = map.props.map((p, index) => ({ ...p, index }));
   let t = performance.now();
   const world = createCollisionWorld(loaded, everything);
@@ -74,14 +74,13 @@ function audit(map: MapDef): void {
   console.log(`  props out of reach on foot: ${unreachable.length ? unreachable.join('; ') : 'none'} (of ${map.props.length})`);
 }
 
-async function play(map: MapDef): Promise<void> {
+async function play({ def: map }: LoadedMap): Promise<void> {
   let now = 1_000_000;
   let seed = 12345;
   const rng = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  const maps = await createMapStore({ dir: 'data/maps', log });
   const hub = createHub({ maps, log, now: () => now, rng, manualTick: true });
   const ws = new Socket();
   const say = (msg: ClientMsg) => ws.emit('message', Buffer.from(JSON.stringify(msg)), false);
@@ -158,9 +157,11 @@ async function play(map: MapDef): Promise<void> {
   console.log(`  ${Object.entries(tally).map(([k, v]) => `${k} ${v}`).join(', ')}`);
 }
 
-for (const map of BUILTIN_MAPS) {
-  if (only && only !== 'all' && map.id !== only) continue;
-  console.log(`${map.name} (${map.id})`);
+const maps = await createMapStore({ dir: 'data/maps', packsDir: 'packs', log });
+for (const { id, name, imported } of maps.list()) {
+  if (imported || (only && only !== 'all' && id !== only)) continue;
+  console.log(`${name} (${id})`);
+  const map = (await maps.get(id))!;
   audit(map);
   await play(map);
 }

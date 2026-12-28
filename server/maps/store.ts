@@ -10,6 +10,7 @@ import { cleanText, MapImportError } from '../../shared/maps/glb.ts';
 import { BUILTIN_MAPS, builtinMap, summarise } from '../../shared/maps/index.ts';
 import type { LoadedMap, MapSummary, PropChoices } from '../../shared/types.ts';
 import type { Logger, MapStore } from '../contracts.ts';
+import { loadPackedMaps } from './packs.ts';
 import type { ParseJob, ParseResult } from './worker.ts';
 
 export const STORE_LIMITS = {
@@ -37,11 +38,14 @@ interface Saved {
   propChoices?: PropChoices;
 }
 
-export async function createMapStore(opts: { dir: string; log: Logger }): Promise<MapStore> {
+/** `packsDir` holds the maps that ship as baked files; without it there are none. */
+export async function createMapStore(opts: { dir: string; log: Logger; packsDir?: string }): Promise<MapStore> {
   const dir = resolve(opts.dir);
   const { log } = opts;
   await mkdir(dir, { recursive: true });
   const saved = await readSaved(dir, log);
+  // Kept in memory for good: there are few, and any room may pick one.
+  const packed = opts.packsDir ? await loadPackedMaps(resolve(opts.packsDir), log, parseInWorker) : new Map<string, never>();
   const glbFile = (id: string) => join(dir, `${id}.glb`);
   const jsonFile = (id: string) => join(dir, `${id}.json`);
 
@@ -153,12 +157,15 @@ export async function createMapStore(opts: { dir: string; log: Logger }): Promis
   return {
     list: () => [
       ...BUILTIN_MAPS.map((m) => summarise(m)),
+      ...[...packed.values()].map((p) => p.summary),
       ...[...saved.values()].sort((a, b) => b.createdAt - a.createdAt).map((s) => s.summary),
     ],
-    has: (id) => builtinMap(id) !== null || saved.has(id),
+    has: (id) => builtinMap(id) !== null || packed.has(id) || saved.has(id),
     get: async (id) => {
       const def = builtinMap(id);
       if (def) return { def };
+      const pack = packed.get(id);
+      if (pack) return pack.map;
       const entry = saved.get(id);
       if (!entry) return null;
       const ready = cache.get(id);

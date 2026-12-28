@@ -1,0 +1,37 @@
+# Shows that the packs can be baked on Linux. Bakes and checks only: it may read
+# the repository and nothing else, and it keeps, uploads and publishes nothing.
+name: Bake check
+
+on:
+  push:
+    branches: [part/packs]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bake-check
+  cancel-in-progress: true
+
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        pack: [people, room]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm ci
+      - name: Bake
+        shell: bash
+        run: npm run packs:bake ${{ matrix.pack }} 2>&1 | grep --line-buffered -vE '^(Slice|basis_|Mode|Total)'
+      - name: Sources are still the recorded ones
+        run: git diff --exit-code tools/realistic/sources.lock.json docs/ASSETS.md
+      - name: Bots play on it
+        if: matrix.pack == 'room'
+        run: npx tsx tools/playtest-bots.ts realistic-room 1 4

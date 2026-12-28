@@ -1,5 +1,6 @@
 // Joins the renderer, interface, sound and network into the running client.
 import { BUILTIN_MAPS, builtinMap } from '../shared/maps/index.ts';
+import { isImportId } from '../shared/packs.ts';
 import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
 import type { Identity, MapSummary, RoomState, RoomSummary } from '../shared/types.ts';
 import { createAudio } from './audio/index.ts';
@@ -10,6 +11,7 @@ import { createTouchControls } from './game/touch.ts';
 import { createMapLoader } from './game/maps.ts';
 import { loadSettings, sanitiseSettings, saveSettings } from './game/settings.ts';
 import { api, mapFileUrl } from './net/api.ts';
+import { wantsLite } from './net/packs.ts';
 import { ServerClock } from './net/clock.ts';
 import { createConnection } from './net/connection.ts';
 import { createRenderer } from './render/index.ts';
@@ -132,6 +134,8 @@ const actions: UiActions = {
     saveSettings(settings);
     applySettings();
     ui.set({ settings });
+    // Another quality may want the other version of a packed map.
+    if (patch.quality && room?.phase === 'lobby' && !isImportId(room.settings.mapId)) mapLoader.prefetch(room.settings.mapId);
   },
   resume() {
     setMenu(false);
@@ -181,14 +185,18 @@ const input = createInput({
   onAction,
 });
 
-const loadMap = createMapLoader((id) => maps.find((m) => m.id === id)?.name ?? room?.mapName ?? 'Imported map');
+const mapLoader = createMapLoader({
+  nameOf: (id) => maps.find((m) => m.id === id)?.name ?? room?.mapName ?? 'Imported map',
+  lite: () => wantsLite(settings.quality),
+  onDownload: (download) => ui.set({ download }),
+});
 
 const game = new Game({
   renderer, audio, ui, input, clock, send,
   settings: () => settings,
   selfId: () => selfId,
   room: () => room,
-  loadMap,
+  loadMap: mapLoader.load,
 });
 usePropIcons((id) => renderer.propIcon(game.currentMap, id));
 
@@ -274,12 +282,9 @@ function setRoom(next: RoomState | null): void {
       ui.set({ result });
     }
     ui.set({ room: next });
-    // Imported maps can be large: fetch them while everyone is still in the lobby.
+    // Imported and packed maps can be large: fetch them while everyone is still in the lobby.
     const { mapId } = next.settings;
-    if (next.phase === 'lobby' && mapId !== had?.settings.mapId && !builtinMap(mapId)) {
-      // If the choices change before the round, the round's own ones are read again then.
-      api.propChoices(mapId).then((choices) => loadMap(mapId, choices)).catch(() => {});
-    }
+    if (next.phase === 'lobby' && mapId !== had?.settings.mapId) mapLoader.prefetch(mapId);
     if (had?.code !== next.code) history.replaceState(null, '', `${location.pathname}?room=${encodeURIComponent(next.code)}`);
   }
   updateScreen();

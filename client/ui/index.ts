@@ -13,7 +13,7 @@ import './styles.css';
 export { usePropIcons } from './icons.ts';
 
 const initial = (): UiState => ({
-  screen: 'boot', connection: 'offline', me: null, discordEnabled: false, rooms: [], maps: [], room: null, hud: null,
+  screen: 'boot', connection: 'offline', me: null, discordEnabled: false, rooms: [], maps: [], room: null, download: null, hud: null,
   scoreboardOpen: false, menuOpen: false, chatOpen: false, result: null,
   settings: { sensitivity: 1, invertY: false, fov: 75, quality: 'medium', master: 0.8, sfx: 0.8, music: 0.5, showFps: false },
 });
