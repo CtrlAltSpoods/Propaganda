@@ -76,6 +76,11 @@ const SCENES: Record<string, string> = {
     <path fill="${INK.navy}" d="M20 96h56v16H20zM24 80h48v18H24zM22 112h6v16h-6zM68 112h6v16h-6z"/><path fill="${INK.brown}" d="M272 76h5v44h-5zM262 120h25v8h-25z"/><path fill="${INK.mustard}" d="m262 50h25l10 28h-45z"/>
     <path fill="${INK.navy}" d="M88 152v12a72 14 0 0 0 144 0v-12z"/><ellipse cx="160" cy="152" rx="72" ry="14" fill="${INK.red}"/><ellipse cx="160" cy="146" rx="60" ry="11" fill="${INK.mustard}"/>
     <path fill="${INK.brown}" d="M122 14h10v132h-10zM188 14h10v132h-10zM132 20h56v13h-56zM132 44h56v11h-56z"/><path fill="${INK.darkBrown}" d="M114 92h10v60h-10zM196 92h10v60h-10zM114 92h92v10h-92z"/><path fill="${INK.red}" d="M124 74h72l12 18h-96z"/>`,
+  resort: `<path fill="${INK.orange}" d="M0 0h320v180H0z"/><circle cx="84" cy="92" r="42" fill="${INK.red}"/><path fill="${INK.teal}" d="M0 98h320v40H0z"/><path fill="${INK.sky}" d="M52 106h64v4H52zM62 116h44v4H62zM72 126h24v4H72z"/>
+    <path fill="${INK.mustard}" d="M0 144c80-16 210-16 320-6v42H0z"/><path fill="none" stroke="${INK.navy}" stroke-width="7" d="m228 74-30 76M228 74l30 76"/>
+    <circle cx="228" cy="74" r="50" fill="none" stroke="${INK.navy}" stroke-width="6"/><path stroke="${INK.navy}" stroke-width="3" d="M228 74L274 93M228 74L247 120M228 74L209 120M228 74L182 93M228 74L182 55M228 74L209 28M228 74L247 28M228 74L274 55"/><circle cx="228" cy="74" r="8" fill="${INK.cream}"/><path fill="${INK.red}" d="M267 91h14v11h-14z"/><path fill="${INK.mustard}" d="M240 118h14v11h-14z"/><path fill="${INK.cream}" d="M202 118h14v11h-14z"/><path fill="${INK.teal}" d="M175 91h14v11h-14z"/><path fill="${INK.red}" d="M175 53h14v11h-14z"/><path fill="${INK.mustard}" d="M202 26h14v11h-14z"/><path fill="${INK.cream}" d="M240 26h14v11h-14z"/><path fill="${INK.teal}" d="M267 53h14v11h-14z"/>
+    <path fill="${INK.brown}" d="M66 116h5v52h-5z"/><path fill="${INK.cream}" d="M24 126c6-34 82-34 88 0z"/><path fill="${INK.red}" d="M24 126c3-17 19-25 32-26-7 8-10 16-10 26zM68 100c-9 6-10 16-10 26h20c0-10-1-20-10-26zM112 126c-3-17-19-25-32-26 7 8 10 16 10 26z"/>
+    <path fill="${INK.navy}" d="M96 158h44l18-16 5 5-20 18v7h-6v-7h-30v7h-6z"/>`,
 };
 
 /**
