@@ -30,7 +30,7 @@ async function scanned(b: Builder): Promise<(id: SurfaceId) => Material> {
     const s = SURFACES[id];
     made.set(id, s.scan
       ? b.surface(id, await texture(s.scan), { tint: s.tint, ...(s.roughness !== undefined && { roughness: s.roughness }) })
-      : b.plain(id, s.tint, { alpha: 0.16, roughness: s.roughness ?? 0.05 }));
+      : b.plain(id, s.tint, { roughness: s.roughness ?? 0.8, ...(id === 'glass' && { alpha: 0.16 }) }));
   }
   return (id) => made.get(id)!;
 }
