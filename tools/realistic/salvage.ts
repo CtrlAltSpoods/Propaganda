@@ -97,7 +97,7 @@ async function scanned(b: Builder): Promise<(id: Surf) => Material> {
       : b.plain(id, s.flat, { roughness: s.roughness ?? 0.8, ...(s.alpha !== undefined && { alpha: s.alpha }) });
     if (s.metal !== undefined) m.setMetallicFactor(s.metal);
     if (s.glow) m.setEmissiveFactor(s.glow);
-    if (id === 'water') m.setNormalTexture(picture('ripples', await ripples()));
+    if (id === 'water') m.setNormalTexture(picture('ripples', await ripples()).setExtras({ smooth: true }));
     if (id === 'letters') m.setBaseColorTexture(picture('letters', await lettering())).setAlphaMode('MASK').setAlphaCutoff(0.5);
     made.set(id, m);
   }

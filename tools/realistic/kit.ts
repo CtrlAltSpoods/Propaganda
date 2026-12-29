@@ -488,16 +488,17 @@ export async function compress(io: NodeIO, source: Document, v: Variant | null, 
     // Block compression needs sides that are multiples of four; scans are powers of two already.
     const fit = (n: number) => Math.max(4, Math.round((n * side) / Math.max(meta.width!, meta.height!) / 4) * 4);
     const png = await sharp(image).resize(fit(meta.width!), fit(meta.height!), { kernel: 'lanczos3' }).png().toBuffer();
-    const uastc = normal && v.sharpNormals;
+    // The coarse form cuts the smooth ripples of shining water into visible blocks, so a picture marked `smooth` never takes it.
+    const smooth = !!texture.getExtras().smooth, uastc = smooth || (normal && v.sharpNormals);
     // Encoding is the slow part of a bake, so a picture that was encoded before is taken from the cache.
-    const kept = join(CACHE, 'ktx2', `${createHash('sha256').update(png).update(JSON.stringify([uastc, v.quality, normal, colour])).digest('hex').slice(0, 24)}.ktx2`);
+    const kept = join(CACHE, 'ktx2', `${createHash('sha256').update(png).update(JSON.stringify([uastc, v.quality, normal, colour, ...(smooth ? ['smooth'] : [])])).digest('hex').slice(0, 24)}.ktx2`);
     const out = existsSync(kept) ? new Uint8Array(readFileSync(kept)) : await encodeToKTX2(new Uint8Array(png), {
       isUASTC: uastc,
       enableDebug: false,
       qualityLevel: v.quality,
       compressionLevel: 2,
       uastcLDRQualityLevel: 2,
-      enableRDO: uastc,
+      enableRDO: uastc && !smooth,
       rdoQualityLevel: 1.5,
       needSupercompression: uastc,
       isNormalMap: normal,
