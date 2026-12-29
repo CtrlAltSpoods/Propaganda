@@ -8,7 +8,8 @@
 // Saves screenshots. Exits 1 on problems.
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { chromium, type Page } from 'playwright-core';
+import type { Page } from 'playwright-core';
+import { launchChrome } from './chrome.ts';
 
 const base = process.env.URL ?? 'http://localhost:3000';
 const out = resolve(process.argv[2] ?? 'test-output');
@@ -19,14 +20,10 @@ const began = Date.now();
 const issues: string[] = [];
 const log = (...a: unknown[]) => console.log(((Date.now() - began) / 1000).toFixed(1).padStart(6), ...a);
 
-const browser = await chromium.launch({
-  channel: 'chrome', headless: true,
-  args: [
-    '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist',
-    // A microphone that beeps about once a second, and no question about using it.
-    '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required',
-  ],
-});
+const browser = await launchChrome([
+  // A microphone that beeps about once a second, and no question about using it.
+  '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required',
+]);
 
 async function player(name: string, path = '/'): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
