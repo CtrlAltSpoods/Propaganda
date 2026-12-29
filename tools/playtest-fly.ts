@@ -189,14 +189,20 @@ try {
   // Tags on cameras show from close by only, so one is held in front of the prop that watches.
   const stand = self(third).move.pos, yaw = third.sent.filter((m) => m.t === 'input').at(-1).cmds.at(-1).yaw;
   const near = [stand[0] - Math.sin(yaw) * 3, stand[1] + 1.7, stand[2] - Math.cos(yaw) * 3];
+  // Only a tag that appears anew is noticed, so a camera already close by goes to the far corner of the map first.
+  const away = far(cam(keys), stand);
   const met = await since(third, async () => {
+    for (let i = 0; i < 5; i++) {
+      await say(keys, { t: 'camera', pos: [stand[0] > 0 ? -999 : 999, 999, stand[2] > 0 ? -999 : 999], yaw, pitch: 0 });
+      await keys.page.waitForTimeout(60);
+    }
     for (let i = 0; i < 12; i++) {
       await say(keys, { t: 'camera', pos: near, yaw, pitch: 0 });
       if (i === 9) await shot(third, 'names-off-camera');
       await keys.page.waitForTimeout(60);
     }
   });
-  check(`a camera that comes near meanwhile still carries its name (${met.join(', ')})`, met.length > 0 && met.every((n) => n === keys.name));
+  check(`a camera that comes near meanwhile still carries its name (${met.join(', ')}; it came from ${away.toFixed(1)} m)`, met.length > 0 && met.every((n) => n === keys.name));
   await hunter.page.locator('.blindfold').waitFor({ state: 'hidden', timeout: 40_000 });
   await hunter.page.waitForTimeout(500);
   check('the hunter has never been sent a camera', hunter.got.filter((m) => m.t === 'snap').every((m) => m.cameras.length === 0));
