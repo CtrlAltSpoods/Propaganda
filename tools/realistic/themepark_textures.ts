@@ -111,6 +111,98 @@ export function ragged(path: string, kind: string, tint: V3 = [1, 1, 1], fine = 
   });
 }
 
+type Cut = [left: number, top: number, right: number, bottom: number];
+interface Leaflet { x: number; y: number; long: number; turn: number; shade: number; from: number }
+
+/** Lays cut-outs over each other, darkest and furthest back first. Each hangs by the bottom middle of its picture. */
+async function layered(source: Buffer, cuts: Cut[], leaflets: Leaflet[], width: number, height: number, under?: string): Promise<{ input: Buffer; raw: { width: number; height: number; channels: 4 } }> {
+  const meta = await sharp(source).metadata(), pad = 400;
+  const parts = await Promise.all(cuts.map((c) => sharp(source).extract({ left: Math.round(c[0] * meta.width), top: Math.round(c[1] * meta.height), width: Math.round((c[2] - c[0]) * meta.width), height: Math.round((c[3] - c[1]) * meta.height) })
+    // The scan's cut-out is smudged between the leaves; only what is plainly leaf is kept.
+    .png().toBuffer().then(async (b) => {
+      const { data, info } = await sharp(b).raw().toBuffer({ resolveWithObject: true });
+      for (let i = 3; i < data.length; i += 4) data[i] = 255 * smooth(110, 200, data[i]!);
+      return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+    })));
+  const layers = await Promise.all(leaflets.map(async (l) => {
+    const one = await sharp(parts[l.from % parts.length]!).resize({ height: Math.round(l.long) }).modulate({ brightness: l.shade, saturation: 0.8 + 0.25 * l.shade }).png().toBuffer();
+    const size = await sharp(one).metadata(), rad = (l.turn * Math.PI) / 180;
+    const turned = await sharp(one).rotate(l.turn, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer({ resolveWithObject: true });
+    return { input: turned.data, left: Math.round(l.x + pad + (Math.sin(rad) * size.height) / 2 - turned.info.width / 2), top: Math.round(l.y + pad - (Math.cos(rad) * size.height) / 2 - turned.info.height / 2) };
+  }));
+  const all = await sharp({ create: { width: width + pad * 2, height: height + pad * 2, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([...(under ? [{ input: Buffer.from(under), left: pad, top: pad }] : []), ...layers]).png().toBuffer();
+  return { input: await sharp(all).extract({ left: pad, top: pad, width, height }).raw().toBuffer(), raw: { width, height, channels: 4 } };
+}
+
+/** What cannot be seen takes the leaves' own colour, or it would show as a dark rim at a distance. */
+async function rimmed(picture: Buffer): Promise<Buffer> {
+  const { data, info } = await sharp(picture).ensureAlpha().raw().toBuffer({ resolveWithObject: true }), mean = [0, 0, 0];
+  let n = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 200) { n++; for (let k = 0; k < 3; k++) mean[k]! += data[i + k]!; }
+  for (let i = 0; i < data.length; i += 4) { const a = data[i + 3]! / 255; if (a < 0.9) for (let k = 0; k < 3; k++) data[i + k] = data[i + k]! * a + (mean[k]! / n) * (1 - a); }
+  return png(data, info.width, info.height, 4);
+}
+
+/** Two boughs in full leaf side by side, stalks at the bottom, put together from one scanned sprig. */
+export function boughs(source: Buffer, sprig: Cut, rng: () => number): Promise<Buffer> {
+  return once('boughs', [createHash('sha256').update(source).digest('hex').slice(0, 12), sprig, 5], async () => {
+    const W = 512, H = 1024, r = (a: number, b: number) => a + rng() * (b - a);
+    const cells = [];
+    for (let c = 0; c < 2; c++) {
+      const list: Leaflet[] = [], twigs: string[] = [];
+      const mid = (t: number) => [W / 2 + Math.sin(t * 2.4 + c * 2) * 26, H - 10 - t * (H - 330)] as const;
+      twigs.push(`<path d="M${Array.from({ length: 11 }, (_, i) => mid(i / 10).map((v) => v.toFixed(1)).join(' ')).join('L')}" stroke-width="9"/>`);
+      for (let i = 0; i < 15; i++) {
+        const t = 0.1 + (i / 14) * 0.86, side = i % 2 ? 1 : -1, [x, y] = mid(t), reach = r(60, 130) * Math.sin(Math.PI * (0.22 + t * 0.62)), a = side * r(48, 72) * (1 - t * 0.45);
+        const ex = x + Math.sin((a * Math.PI) / 180) * reach, ey = y - Math.cos((a * Math.PI) / 180) * reach;
+        twigs.push(`<path d="M${x.toFixed(1)} ${y.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}" stroke-width="4"/>`);
+        for (const [q, w] of [[0.35, 0.62], [1, 1]] as const) list.push({ x: x + (ex - x) * q, y: y + (ey - y) * q, long: r(190, 270) * (1 - 0.25 * t), turn: a * (q === 1 ? 1 : -0.4) + r(-22, 22), shade: w * r(0.75, 1.15), from: 0 });
+      }
+      list.push({ x: mid(1)[0], y: mid(1)[1], long: 290, turn: r(-8, 8), shade: 1.05, from: 0 });
+      list.sort((a, b) => a.shade - b.shade);
+      cells.push({ ...(await layered(source, [sprig], list, W, H, `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><g fill="none" stroke="#4b4030" stroke-linecap="round">${twigs.join('')}</g></svg>`)), left: c * W, top: 0 });
+    }
+    return rimmed(await sharp({ create: { width: W * 2, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(cells).png().toBuffer());
+  });
+}
+
+/** Two patches of ivy above, and below them tall dry grass gone to seed. */
+export function cover(source: Buffer, leaves: { r: Cut; turn: number }[], rng: () => number): Promise<Buffer> {
+  return once('cover', [createHash('sha256').update(source).digest('hex').slice(0, 12), leaves, 5], async () => {
+    const S = 512, r = (a: number, b: number) => a + rng() * (b - a), upright = leaves.filter((l) => l.turn === 0).map((l) => l.r), lying = leaves.filter((l) => l.turn === 1).map((l) => l.r);
+    // Leaves photographed with the tip to the left are stood up first.
+    const meta = await sharp(source).metadata(), stood: { input: Buffer; left: number; top: number }[] = [], cuts: Cut[] = [...upright];
+    const sheet = 2048;
+    let at = 0;
+    for (const c of lying) {
+      const one = await sharp(source).extract({ left: Math.round(c[0] * meta.width), top: Math.round(c[1] * meta.height), width: Math.round((c[2] - c[0]) * meta.width), height: Math.round((c[3] - c[1]) * meta.height) }).rotate(90).png().toBuffer({ resolveWithObject: true });
+      stood.push({ input: one.data, left: at, top: 1024 });
+      cuts.push([at / sheet, 1024 / sheet, (at + one.info.width) / sheet, (1024 + one.info.height) / sheet]);
+      at += one.info.width + 4;
+    }
+    const wide = await sharp({ create: { width: sheet, height: sheet, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: await sharp(source).resize(1024, 1024).png().toBuffer(), left: 0, top: 0 }, ...stood]).png().toBuffer();
+    const all: Cut[] = cuts.map((c, i) => (i < upright.length ? (c.map((v) => v / 2) as Cut) : c));
+    const cells = [];
+    for (let k = 0; k < 2; k++) {
+      const list = Array.from({ length: 74 - k * 26 }, (_, i): Leaflet => {
+        const a = r(0, Math.PI * 2), d = Math.sqrt(rng()) * (1 - 0.2 * Math.abs(Math.sin(a * 2.5 + k))) * 205;
+        return { x: S / 2 + Math.cos(a) * d, y: S / 2 + Math.sin(a) * d - 30, long: r(62, 104), turn: 180 + r(-75, 75), shade: 0.45 + 0.6 * (i / 74) + r(-0.08, 0.08), from: i };
+      });
+      cells.push({ ...(await layered(wide, all, list, S, S)), left: k * S, top: 0 });
+    }
+    const blades = Array.from({ length: 190 }, (_, i) => {
+      const x = 512 + (rng() + rng() + rng() - 1.5) * 560, h = r(220, 490) * (1 - 0.45 * Math.abs(x - 512) / 512), lean = r(-150, 150) + (x - 512) * 0.18, w = r(2.2, 5), back = i / 190;
+      const hue = rng() < 0.62 ? [r(150, 205), r(128, 170), r(72, 104)] : [r(82, 120), r(104, 134), r(48, 66)], k = 0.5 + 0.55 * back, c = `rgb(${hue.map((v) => Math.round(v * k)).join(',')})`;
+      const tx = Math.min(1018, Math.max(6, x + lean)), ty = 512 - h, q = `${(x + lean * 0.25).toFixed(1)} ${(512 - h * 0.62).toFixed(1)}`;
+      const seed = rng() < 0.28 && h > 260 ? Array.from({ length: 9 }, (_, s) => `<ellipse cx="${(tx - lean * 0.045 * s + (s % 2 ? 4 : -4)).toFixed(1)}" cy="${(ty + s * 8).toFixed(1)}" rx="2.6" ry="6" fill="${c}"/>`).join('') : '';
+      return `<path fill="${c}" d="M${(x - w).toFixed(1)} 512Q${q} ${tx.toFixed(1)} ${ty.toFixed(1)}Q${(x + lean * 0.25 + w * 1.5).toFixed(1)} ${(512 - h * 0.6).toFixed(1)} ${(x + w).toFixed(1)} 512Z"/>${seed}`;
+    }).join('');
+    cells.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="512">${blades}</svg>`), left: 0, top: S });
+    return rimmed(await sharp({ create: { width: S * 2, height: S * 2, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(cells).png().toBuffer());
+  });
+}
+
 // ------------------------------------------------------------- lettering
 
 type Stroke = [number, number][];

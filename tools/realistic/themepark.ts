@@ -19,12 +19,13 @@ import { EXTMeshGPUInstancing, KHRMaterialsUnlit, KHRTextureTransform } from '@g
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import sharp from 'sharp';
 import { hdri, model, modelMap, PACKS, texture } from './fetch.ts';
+import { createRng } from '../../shared/rng.ts';
 import { Builder, compress, createIo, type V3, writeVariant } from './kit.ts';
 import { clearance, Mesher, smooth } from './park_mesh.ts';
-import { type Growing, type LeafPicture, plantAll, type PlantKind, standing } from './park_plants.ts';
+import { type Growing, type LeafPicture, NETTLES, plantAll, type PlantKind, SPRIG, standing } from './park_plants.ts';
 import { buildPark, HALF, LAMPS, type Plan, SIGNS, type SignId, SURFACE, ZONES } from './themepark_build.ts';
 import { builtMesher, cutProp, floorAt, liteTriangles, PARK_ITEMS, type ParkKey, placements } from './themepark_props.ts';
-import { cutOut, ragged, repaint, signs, sky, type Spot } from './themepark_textures.ts';
+import { boughs, cover, cutOut, ragged, repaint, signs, sky, type Spot } from './themepark_textures.ts';
 
 /** The colour everything fades to, as the sky picture has it at the horizon. */
 const MIST: V3 = [184, 189, 190];
@@ -70,7 +71,7 @@ async function materials(doc: Document, pictures: boolean): Promise<{ get: (name
   };
   if (!pictures) {
     for (const n of Object.keys(SURFACE)) plain(n, [0.6, 0.6, 0.6], 0.9);
-    for (const n of ['sprig', 'nettle', 'grassy', 'fern', 'dock', 'bark']) plain(`leaf_${n}`, [0.3, 0.5, 0.2], 0.9);
+    for (const n of ['bough', 'cover', 'nettle', 'grassy', 'fern', 'dock', 'bark']) plain(`leaf_${n}`, [0.3, 0.5, 0.2], 0.9);
     return { get: (n) => made.get(n)!, leaf: (m) => made.get(`leaf_${m}`)!, spots: blank };
   }
   const shared = new Map<string, ReturnType<Document['createTexture']>>();
@@ -126,7 +127,7 @@ async function materials(doc: Document, pictures: boolean): Promise<{ get: (name
   plain('bulb', [0.8, 0.8, 0.8], 0.4);
   plain('black', [0.9, 0.9, 0.9], 0.75);
   made.get('black')!.setBaseColorFactor([0.8, 0.8, 0.8, 1]);
-  const cut = async (name: string, id: string, map: string, find: RegExp, side: number, cutoff = 0.35, factor: V3 = [1, 1, 1]) => {
+  const cut = async (name: string, id: string, map: string, find: RegExp, side: number, cutoff = 0.35, factor: V3 = [1, 1, 1], make = async (b: Buffer) => b) => {
     const doc0 = await readIo.read(await model(id)), mats = doc0.getRoot().listMaterials();
     const src = (mats.find((m) => find.test(m.getName())) ?? mats[0]!).getBaseColorTexture()!.getImage()!;
     const m = doc.createMaterial(name).setBaseColorTexture(await put(`${name}_color`, await cutOut(Buffer.from(src), await modelMap(id, map), side), side)).setBaseColorFactor([...factor, 1])
@@ -136,7 +137,8 @@ async function materials(doc: Document, pictures: boolean): Promise<{ get: (name
   const readIo = await createIo();
   readIo.registerExtensions([KHRTextureTransform]);
   await cut('wire', 'modular_chainlink_fence', 'wire_alpha', /wire/, 512, 0.3, [0.8, 0.62, 0.5]);
-  await cut('leaf_sprig', 'tree_small_02', 'leaves_alpha', /leaves/, 1024);
+  await cut('leaf_bough', 'tree_small_02', 'leaves_alpha', /leaves/, 1024, 0.4, [1, 1, 1], (b) => boughs(b, SPRIG, createRng(21)));
+  await cut('leaf_cover', 'nettle_plant', 'Alpha', /./, 1024, 0.4, [1, 1, 1], (b) => cover(b, NETTLES, createRng(22)));
   await cut('leaf_nettle', 'nettle_plant', 'Alpha', /./, 1024);
   await cut('leaf_grassy', 'grass_medium_01', 'Alpha', /./, 1024, 0.3);
   await cut('leaf_fern', 'fern_02', 'Alpha', /./, 512);
@@ -213,7 +215,7 @@ function growth(p: Mesher, plan: Plan, props: Built['props']): Growing[] {
   return out;
 }
 
-export async function buildThemepark(io: NodeIO, pictures = true): Promise<Built> {
+export async function buildThemepark(io: NodeIO, pictures = true, lite = false): Promise<Built> {
   const b = new Builder(io, 'Everjoy Park'), doc = b.doc;
   const mats = await materials(doc, pictures), p = new Mesher(SURFACE);
   const plan = buildPark(p, mats.spots);
@@ -258,7 +260,7 @@ export async function buildThemepark(io: NodeIO, pictures = true): Promise<Built
   for (const s of sizes.values()) for (const n of s.parts ?? []) n.dispose();
 
   p.flush(doc, b.scene, mats.get);
-  const grown = plantAll(doc, b.scene, growth(p, plan, props), mats.leaf);
+  const grown = plantAll(doc, b.scene, growth(p, plan, props), mats.leaf, lite);
   console.log(`  ${p.triangles()} triangles of park, ${Math.round(grown.triangles)} of plants in ${grown.copies} copies`);
 
   if (pictures) {
@@ -322,7 +324,8 @@ export async function bakeThemepark(out: string, draft = false): Promise<void> {
   }
   const desktop = await writeVariant(io, doc, join(out, 'map.glb'), { textureSize: 1024, quality: 190, sharpNormals: false });
   console.log(`desktop ${mb(desktop.bytes)} (textures ${mb(desktop.textures)})`);
-  const small = await writeVariant(io, doc, join(out, 'map.lite.glb'), { textureSize: 512, quality: 120, sharpNormals: false, budget: liteTriangles });
+  // Phones get the same plants in the same places, each drawn with far fewer leaves.
+  const small = await writeVariant(io, (await buildThemepark(io, true, true)).doc, join(out, 'map.lite.glb'), { textureSize: 512, quality: 120, sharpNormals: false, budget: liteTriangles });
   console.log(`lite ${mb(small.bytes)} (textures ${mb(small.textures)})`);
 }
 

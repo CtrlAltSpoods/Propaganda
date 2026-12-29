@@ -10,22 +10,23 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { createRng } from '../../shared/rng.ts';
 import type { V3 } from './kit.ts';
 
-export type LeafPicture = 'sprig' | 'nettle' | 'grassy' | 'fern' | 'dock' | 'bark';
+export type LeafPicture = 'bough' | 'cover' | 'nettle' | 'grassy' | 'fern' | 'dock' | 'bark';
 type Rect = [number, number, number, number];
 
 interface Shape { mat: LeafPicture; pos: number[]; nor: number[]; uv: number[]; col: number[]; idx: number[] }
 
 /** Leaves in the pictures: left, top, right, bottom, 0 to 1, stalk at the bottom unless noted. */
-const NETTLES: { r: Rect; turn: number }[] = [
+export const NETTLES: { r: Rect; turn: number }[] = [
   // `turn` is the way the leaf's tip points in the picture, in quarter turns from up.
   { r: [0.02, 0.05, 0.19, 0.23], turn: 1 }, { r: [0.33, 0.14, 0.56, 0.35], turn: 1 }, { r: [0.02, 0.31, 0.22, 0.47], turn: 1 },
   { r: [0.01, 0.56, 0.2, 0.72], turn: 1 }, { r: [0.37, 0.62, 0.59, 0.86], turn: 0 }, { r: [0.02, 0.74, 0.19, 0.88], turn: 1 }, { r: [0.5, 0.37, 0.66, 0.56], turn: 3 },
 ];
-const SPRIG: Rect = [0.545, 0.03, 0.845, 0.665];
+export const SPRIG: Rect = [0.545, 0.03, 0.845, 0.665];
 const TUFTS: Rect[] = [[0.195, 0.745, 0.48, 0.885], [0.59, 0.755, 0.82, 0.87], [0.23, 0.88, 0.5, 0.995], [0.57, 0.88, 0.79, 0.995], [0.02, 0.88, 0.2, 0.99]];
-const BLADES: Rect = [0.735, 0.17, 0.895, 0.6];
 const FRONDS: Rect[] = [[0.08, 0.1, 0.25, 0.95], [0.31, 0.01, 0.46, 0.77], [0.71, 0.1, 0.87, 0.93]];
 const DOCKS: { r: Rect; turn: number }[] = [{ r: [0.22, 0.01, 0.7, 0.3], turn: 3 }, { r: [0.14, 0.48, 0.69, 0.79], turn: 3 }, { r: [0.34, 0.75, 0.92, 1], turn: 3 }, { r: [0.02, 0.1, 0.25, 0.58], turn: 0 }];
+/** In the two pictures put together for the park: boughs in leaf, patches of ivy, dry grass. */
+const BOUGHS: Rect[] = [[0, 0, 0.5, 1], [0.5, 0, 1, 1]], IVIES: Rect[] = [[0, 0, 0.5, 0.5], [0.5, 0, 1, 0.5]], HAY: Rect = [0, 0.5, 1, 0.995];
 const TWIGS: Rect[] = [[0.02, 0.4, 0.27, 0.88], [0.29, 0.5, 0.5, 1]];
 
 class Plant {
@@ -95,55 +96,60 @@ const UP = new Vector3(0, 1, 0);
 const around = (a: number, tilt = 0) => new Vector3(Math.sin(a) * Math.cos(tilt), Math.sin(tilt), Math.cos(a) * Math.cos(tilt));
 const TAU = Math.PI * 2;
 
-function tuft(seed: number, tall: boolean): Plant {
-  const p = new Plant(seed), n = tall ? 4 : 3;
+/** `lite` is the phones' version of a plant: the same shape in far fewer, larger leaves. */
+function tuft(seed: number, tall: boolean, lite: boolean): Plant {
+  const p = new Plant(seed), n = lite ? 2 : 3;
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI + p.rand(-0.3, 0.3), across = around(a), off = new Vector3(p.rand(-0.1, 0.1), -0.03, p.rand(-0.1, 0.1));
-    const k = p.rand(0.75, 1), tint: V3 = tall ? [k * 0.95, k * 0.82, k * 0.55] : [k * 0.8, k * 0.92, k * 0.55];
-    if (tall) p.leaf('grassy', off, UP.clone().add(around(a + 1.5).multiplyScalar(p.rand(-0.25, 0.25))), across, p.rand(0.6, 0.95), p.rand(0.3, 0.42), BLADES, { soft: UP, tint });
-    else p.leaf('grassy', off, UP.clone().add(around(a + 1.5).multiplyScalar(p.rand(-0.3, 0.3))), across, p.rand(0.26, 0.42), p.rand(0.6, 0.85), TUFTS[Math.floor(p.rng() * TUFTS.length)]!, { soft: UP, tint });
+    const a = (i / n) * Math.PI + p.rand(-0.3, 0.3), across = around(a), off = new Vector3(p.rand(-0.08, 0.08), -0.03, p.rand(-0.08, 0.08)), lean = UP.clone().add(around(a + 1.5).multiplyScalar(p.rand(-0.22, 0.22)));
+    const k = p.rand(0.75, 1), tint: V3 = tall ? [k, k * 0.95, k * 0.82] : [k * 0.8, k * 0.92, k * 0.55];
+    if (tall) p.leaf('cover', off, lean, across, p.rand(0.62, 0.9), p.rand(0.95, 1.25), HAY, { soft: UP, tint });
+    else p.leaf('grassy', off, lean, across, p.rand(0.26, 0.42), p.rand(0.6, 0.85), TUFTS[Math.floor(p.rng() * TUFTS.length)]!, { soft: UP, tint });
   }
   return p;
 }
 
-function nettle(seed: number): Plant {
-  const p = new Plant(seed);
-  for (let q = 0; q < 3; q++) {
+function nettle(seed: number, lite: boolean): Plant {
+  const p = new Plant(seed), tiers = lite ? 4 : 6;
+  for (let q = 0; q < (lite ? 2 : 3); q++) {
     const root = new Vector3(p.rand(-0.16, 0.16), -0.02, p.rand(-0.16, 0.16)), h = p.rand(0.55, 1), lean = around(p.rand(0, TAU)).multiplyScalar(p.rand(0.02, 0.14));
     const at = (t: number) => root.clone().add(new Vector3(lean.x * t * t, h * t, lean.z * t * t));
-    p.stem([at(0), at(0.5), at(1)], 0.009, 0.004, 3, [0.3, 0.36, 0.18]);
-    for (let i = 0; i < 6; i++) for (const s of [0, Math.PI]) {
-      const t = 0.18 + i * 0.16, a = i * 1.57 + s + q, l = 0.24 * (1.15 - t * 0.7), r = NETTLES[Math.floor(p.rng() * NETTLES.length)]!;
-      p.leaf('nettle', at(t), around(a, 0.25), around(a + Math.PI / 2), l, l * 0.85, r.r, { turn: r.turn, droop: 0.5, parts: 2, soft: UP, tint: [0.85, 0.95, 0.8] });
+    p.stem([at(0), at(1)], 0.008, 0.003, 3, [0.5, 0.6, 0.3]);
+    for (let i = 0; i < tiers; i++) for (const s of [0, Math.PI]) {
+      const t = 0.18 + (i / (tiers - 1)) * 0.8, a = i * 1.57 + s + q, l = 0.24 * (1.15 - t * 0.7), r = NETTLES[Math.floor(p.rng() * NETTLES.length)]!;
+      p.leaf('nettle', at(t), around(a, 0.25), around(a + Math.PI / 2), l, l * 0.85, r.r, { turn: r.turn, droop: 0.5, parts: lite ? 1 : 2, soft: UP, tint: [0.85, 0.95, 0.8] });
     }
   }
   return p;
 }
 
-function fern(seed: number): Plant {
-  const p = new Plant(seed);
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * TAU + p.rand(-0.25, 0.25), l = p.rand(0.5, 0.85), brown = p.rng() < 0.25;
-    p.leaf('fern', new Vector3(0, 0, 0), around(a, p.rand(0.7, 1.1)), around(a + Math.PI / 2), l, l * 0.24, FRONDS[i % 3]!, { droop: p.rand(0.5, 0.85), parts: 3, soft: UP, tint: brown ? [1, 0.62, 0.32] : [0.8, 0.9, 0.7] });
+function fern(seed: number, lite: boolean): Plant {
+  const p = new Plant(seed), n = lite ? 6 : 9;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU + p.rand(-0.25, 0.25), l = p.rand(0.5, 0.85), brown = p.rng() < 0.25;
+    p.leaf('fern', new Vector3(0, 0, 0), around(a, p.rand(0.7, 1.1)), around(a + Math.PI / 2), l, l * 0.24, FRONDS[i % 3]!, { droop: p.rand(0.5, 0.85), parts: lite ? 2 : 3, soft: UP, tint: brown ? [1, 0.62, 0.32] : [0.8, 0.9, 0.7] });
   }
   return p;
 }
 
-function dock(seed: number): Plant {
+function dock(seed: number, lite: boolean): Plant {
   const p = new Plant(seed);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * TAU + p.rand(-0.3, 0.3), r = DOCKS[Math.floor(p.rng() * DOCKS.length)]!, l = p.rand(0.24, 0.42);
-    p.leaf('dock', new Vector3(0, 0, 0), around(a, p.rand(0.35, 1)), around(a + Math.PI / 2), l, l * 0.52, r.r, { turn: r.turn, droop: 0.55, parts: 2, soft: UP, tint: [0.8, 0.85, 0.7] });
+    p.leaf('dock', new Vector3(0, 0, 0), around(a, p.rand(0.35, 1)), around(a + Math.PI / 2), l, l * 0.52, r.r, { turn: r.turn, droop: 0.55, parts: lite ? 1 : 2, soft: UP, tint: [0.8, 0.85, 0.7] });
   }
   return p;
 }
 
-/** Leaves lying against something: the patch faces +Z and is about a metre across. */
-function ivy(seed: number, round: boolean): Plant {
-  const p = new Plant(seed), n = round ? 26 : 58;
+/** Leaves lying against something: a picture of many facing +Z, about a metre across, with some that stand off it. */
+function ivy(seed: number, round: boolean, lite: boolean, thin = false): Plant {
+  const p = new Plant(seed), n = round ? (lite ? 9 : 26) : lite ? 3 : 16, out0 = new Vector3(0, 0, 1);
+  if (!round) for (let i = 0; i < (lite ? 1 : 2); i++) {
+    const a = p.rand(-0.4, 0.4) + i * 1.9, grow = new Vector3(Math.sin(a), Math.cos(a), i * 0.06), k = i ? 0.8 : 0.62;
+    p.leaf('cover', grow.clone().multiplyScalar(-0.55).add(new Vector3(0, 0, 0.015 + i * 0.03)), grow, new Vector3(Math.cos(a), -Math.sin(a), 0.05), 1.1, 1.1, IVIES[thin ? 1 : i]!, { soft: out0.clone().add(UP), tint: [k * 0.8, k, k * 0.74] });
+  }
   for (let i = 0; i < n; i++) {
-    const a = p.rand(0, TAU), d = Math.sqrt(p.rng()) * 0.5, s = round ? p.rand(0.07, 0.12) : p.rand(0.09, 0.16), r = NETTLES[Math.floor(p.rng() * NETTLES.length)]!;
-    let at = new Vector3(Math.cos(a) * d, Math.sin(a) * d, p.rand(0.015, 0.09)), out = new Vector3(0, 0, 1);
+    const a = p.rand(0, TAU), d = Math.sqrt(p.rng()) * 0.46, s = (round ? p.rand(0.07, 0.12) : p.rand(0.09, 0.15)) * (lite ? 1.5 : 1), r = NETTLES[Math.floor(p.rng() * NETTLES.length)]!;
+    let at = new Vector3(Math.cos(a) * d, Math.sin(a) * d, p.rand(0.04, 0.1)), out = new Vector3(0, 0, 1);
     if (round) {
       // Wrapped about a post along Y.
       const t = p.rand(0, TAU);
@@ -152,51 +158,52 @@ function ivy(seed: number, round: boolean): Plant {
     }
     const side = new Vector3().crossVectors(UP, out), hang = p.rand(-1.1, 1.1);
     const grow = UP.clone().multiplyScalar(-Math.cos(hang)).addScaledVector(side, Math.sin(hang)).addScaledVector(out, p.rand(0.15, 0.7));
-    const k = p.rand(0.42, 0.85), old = p.rng() < 0.1;
+    const k = p.rand(0.5, 0.9), old = p.rng() < 0.1;
     p.leaf('nettle', at, grow, side.clone().multiplyScalar(Math.cos(hang)).addScaledVector(UP, Math.sin(hang)), s, s * 0.95, r.r, { turn: r.turn, soft: out.clone().add(UP), tint: old ? [k * 1.2, k * 0.7, k * 0.4] : [k * 0.75, k, k * 0.72] });
   }
   return p;
 }
 
-function shrub(seed: number, bare: number): Plant {
-  const p = new Plant(seed);
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * TAU + p.rand(-0.3, 0.3), tilt = p.rand(0.45, 1.35), l = p.rand(0.7, 1.35), d = around(a, tilt);
+function shrub(seed: number, bare: number, lite: boolean): Plant {
+  const p = new Plant(seed), n = lite ? 6 : 9;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU + p.rand(-0.3, 0.3), tilt = p.rand(0.45, 1.35), l = p.rand(0.7, 1.35), d = around(a, tilt);
     const at = (t: number) => { const q = d.clone().multiplyScalar(l * t); q.y -= 0.22 * t * t * l; return q; };
-    p.stem([at(0), at(0.5), at(1)], 0.018, 0.006, 3, [0.5, 0.42, 0.34]);
-    const twig = TWIGS[i % 2]!;
-    p.leaf('bark', at(0.35), d, around(a + p.rand(0.6, 2.4)), l * 0.75, l * 0.5, twig, { soft: UP, tint: [0.6, 0.52, 0.46] });
-    for (let k = 0; k < 6; k++) {
-      if (p.rng() < bare) continue;
-      const t = 0.3 + k * 0.14, b = a + p.rand(-1.3, 1.3), q = at(Math.min(1, t)), s = p.rand(0.34, 0.55), v = p.rand(0.55, 1);
-      p.leaf('sprig', q, around(b, p.rand(-0.1, 0.9)), around(b + Math.PI / 2 + p.rand(-0.6, 0.6)), s, s * 0.47, SPRIG, { droop: 0.25, soft: q.clone().normalize().add(UP), tint: p.rng() < 0.12 ? [v * 1.2, v * 0.75, v * 0.35] : [v * 0.72, v * 0.88, v * 0.6] });
+    if (!lite || i % 2) p.stem(lite ? [at(0), at(1)] : [at(0), at(0.5), at(1)], 0.018, 0.006, 3, [0.5, 0.42, 0.34]);
+    if (!lite) p.leaf('bark', at(0.35), d, around(a + p.rand(0.6, 2.4)), l * 0.75, l * 0.5, TWIGS[i % 2]!, { soft: UP, tint: [0.6, 0.52, 0.46] });
+    for (let k = 0; k < 3; k++) {
+      const skip = p.rng() < bare, b = a + p.rand(-1.1, 1.1), q = at(0.12 + k * 0.28), s = p.rand(0.6, 0.95), v = p.rand(0.6, 1), up = p.rand(0.1, 1.1), roll = p.rand(-0.6, 0.6), old = p.rng() < 0.12;
+      if (skip || (lite && k === 1)) continue;
+      p.leaf('bough', q, around(b, up), around(b + Math.PI / 2, roll), s, s * 0.55, BOUGHS[k % 2]!, { droop: 0.25, parts: lite ? 1 : 2, soft: q.clone().normalize().add(UP), tint: old ? [v * 1.2, v * 0.75, v * 0.35] : [v * 0.72, v * 0.88, v * 0.6] });
     }
   }
   return p;
 }
 
-/** A tree with its foot at the origin, about `h` tall. `leaves` thins its crown, for one that has nearly shed. */
-function tree(seed: number, h: number, leaves: number, sides: number): Plant {
-  const p = new Plant(seed), bark: V3 = [0.62, 0.58, 0.52], crown = new Vector3(0, h * 0.66, 0);
+/** A tree with its foot at the origin, about `h` tall. `leaves` is how many boughs hang on each limb. */
+function tree(seed: number, h: number, leaves: number, sides: number, lite: boolean): Plant {
+  const p = new Plant(seed), bark: V3 = [0.62, 0.58, 0.52], crown = new Vector3(0, h * 0.62, 0);
   const grow = (from: Vector3, dir: Vector3, len: number, r: number, depth: number): void => {
-    const bend = new Vector3(p.rand(-0.3, 0.3), 0.18, p.rand(-0.3, 0.3)), pts: Vector3[] = [], n = depth === 0 ? 5 : 3;
+    const bend = new Vector3(p.rand(-0.3, 0.3), 0.18, p.rand(-0.3, 0.3)), pts: Vector3[] = [], n = depth === 0 ? 5 : 2;
     for (let i = 0; i <= n; i++) { const t = i / n; pts.push(from.clone().addScaledVector(dir, len * t).addScaledVector(bend, len * 0.35 * t * t)); }
-    p.stem(pts, r, r * (depth === 0 ? 0.42 : 0.3), Math.max(3, sides - depth * 2), bark);
+    if (!lite || depth < 2) p.stem(pts, r, r * (depth === 0 ? 0.42 : 0.3), Math.max(3, sides - depth * 2 - (lite ? 2 : 0)), bark);
     const at = (t: number) => { const f = t * n, i = Math.min(n - 1, Math.floor(f)); return pts[i]!.clone().lerp(pts[i + 1]!, f - i); };
     if (depth < 2) {
-      const many = depth === 0 ? 9 : 4;
+      const many = depth === 0 ? 10 : 3;
       for (let i = 0; i < many; i++) {
-        const t = depth === 0 ? 0.32 + (0.68 * (i + 0.6)) / many : 0.35 + (0.65 * (i + 0.5)) / many, a = i * 2.4 + p.rand(-0.4, 0.4);
-        const d = depth === 0 ? around(a, p.rand(0.25, 0.75)) : dir.clone().add(around(a, p.rand(-0.2, 0.7)).multiplyScalar(1.1)).normalize();
+        const t = depth === 0 ? 0.3 + (0.7 * (i + 0.6)) / many : 0.3 + (0.7 * (i + 0.5)) / many, a = i * 2.4 + p.rand(-0.4, 0.4);
+        const d = depth === 0 ? around(a, p.rand(0.2, 0.7)) : dir.clone().add(around(a, p.rand(-0.2, 0.7)).multiplyScalar(1.1)).normalize();
         grow(at(t), d, len * (depth === 0 ? 0.42 * (1.25 - t * 0.6) : 0.55), r * (depth === 0 ? 0.36 : 0.45), depth + 1);
       }
     }
-    if (depth > 0) {
-      const many = Math.round((depth === 1 ? 5 : 6) * leaves + p.rng());
-      for (let i = 0; i < many; i++) {
-        const q = at(p.rand(0.25, 1)), a = p.rand(0, TAU), s = h * p.rand(0.075, 0.13), v = p.rand(0.5, 1), light = q.clone().sub(crown).normalize().add(UP.clone().multiplyScalar(0.6));
-        p.leaf('sprig', q, dir.clone().multiplyScalar(0.5).add(around(a, p.rand(-0.5, 0.6))), around(a + 1.57, p.rand(-0.6, 0.6)), s, s * 0.62, SPRIG, { droop: 0.2, soft: light, tint: p.rng() < 0.18 ? [v * 1.15, v * 0.78, v * 0.36] : [v * 0.7, v * 0.84, v * 0.55] });
-      }
+    if (depth === 0) return;
+    const many = Math.round((depth === 1 ? 3 : 4) * leaves);
+    for (let i = 0; i < many; i++) {
+      // The last one carries on where the branch ends, so that no branch ends bare.
+      const end = i === many - 1, q = at(end ? 0.92 : p.rand(0.2, 0.9)), a = p.rand(0, TAU), s = h * p.rand(0.12, 0.185) * (lite ? 1.25 : 1), v = p.rand(0.55, 1), light = q.clone().sub(crown).normalize().add(UP.clone().multiplyScalar(0.6));
+      const way = dir.clone().multiplyScalar(end ? 1.6 : 0.5).add(around(a, p.rand(-0.5, 0.5))), roll = around(a + 1.57, p.rand(-0.7, 0.7)), old = p.rng() < 0.12;
+      if (lite && !end && i % 2) continue;
+      p.leaf('bough', q, way, roll, s, s * 0.6, BOUGHS[i % 2]!, { droop: 0.22, parts: lite ? 1 : 2, soft: light, tint: old ? [v * 1.1, v * 0.8, v * 0.42] : [v * 0.72, v * 0.84, v * 0.58] });
     }
   };
   grow(new Vector3(0, -0.1, 0), new Vector3(p.rand(-0.06, 0.06), 1, p.rand(-0.06, 0.06)), h * 0.86, h * 0.022 + 0.03, 0);
@@ -204,9 +211,9 @@ function tree(seed: number, h: number, leaves: number, sides: number): Plant {
 }
 
 export const PLANTS = {
-  Grass: () => tuft(1, false), Grass_Low: () => tuft(5, false), Long_Grass: () => tuft(2, true), Nettles: () => nettle(3), Fern: () => fern(4), Dock: () => dock(6),
-  Ivy: () => ivy(7, false), Ivy_Sparse: () => ivy(17, false), Ivy_Post: () => ivy(8, true), Shrub: () => shrub(9, 0.1), Thicket: () => shrub(10, 0.45),
-  Tree: () => tree(11, 9.5, 0.75, 7), Tree_Thin: () => tree(12, 11.5, 0.3, 7), Tree_Far: () => tree(13, 10.5, 0.8, 4), Sapling: () => tree(14, 4.6, 0.6, 5),
+  Grass: (l: boolean) => tuft(1, false, l), Grass_Low: (l: boolean) => tuft(5, false, l), Long_Grass: (l: boolean) => tuft(2, true, l), Nettles: (l: boolean) => nettle(3, l), Fern: (l: boolean) => fern(4, l), Dock: (l: boolean) => dock(6, l),
+  Ivy: (l: boolean) => ivy(7, false, l), Ivy_Sparse: (l: boolean) => ivy(17, false, l, true), Ivy_Post: (l: boolean) => ivy(8, true, l), Shrub: (l: boolean) => shrub(9, 0.05, l), Thicket: (l: boolean) => shrub(10, 0.4, l),
+  Tree: (l: boolean) => tree(11, 9.5, 1, 7, l), Tree_Thin: (l: boolean) => tree(12, 11.5, 0.55, 7, l), Tree_Far: (l: boolean) => tree(13, 10.5, 0.6, 4, l), Sapling: (l: boolean) => tree(14, 4.6, 0.7, 5, l),
 };
 export type PlantKind = keyof typeof PLANTS;
 export interface Growing { kind: PlantKind; matrix: Matrix4 }
@@ -215,12 +222,12 @@ export const standing = (x: number, y: number, z: number, yaw: number, scale: nu
   new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(UP, yaw).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), tilt)), new Vector3(scale, scale * 1, scale));
 
 /** Puts every plant in the file: one mesh a kind, and in each stretch of the park a list of where its copies stand. */
-export function plantAll(doc: Document, scene: Scene, list: readonly Growing[], material: (m: LeafPicture) => Material, cell = 16): { triangles: number; copies: number } {
+export function plantAll(doc: Document, scene: Scene, list: readonly Growing[], material: (m: LeafPicture) => Material, lite: boolean, cell = 16): { triangles: number; copies: number } {
   const ext = doc.createExtension(EXTMeshGPUInstancing).setRequired(true), buffer = doc.getRoot().listBuffers()[0]!;
   const acc = (type: 'VEC2' | 'VEC3' | 'VEC4' | 'SCALAR', array: Float32Array<ArrayBuffer> | Uint16Array<ArrayBuffer>) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
   let triangles = 0;
   for (const kind of new Set(list.map((g) => g.kind))) {
-    const mesh = doc.createMesh(`NOCOL_${kind}`), plant = PLANTS[kind]();
+    const mesh = doc.createMesh(`NOCOL_${kind}`), plant = PLANTS[kind](lite);
     let each = 0;
     for (const s of plant.shapes.values()) {
       each += s.idx.length / 3;
