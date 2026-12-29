@@ -97,6 +97,14 @@ const SCENES: Record<string, string> = {
     <path fill="${INK.brown}" d="M159 0h2v16h-2z"/><path fill="${INK.brown}" d="M136 22c0-10 48-10 48 0l-8 8h-32z"/><circle cx="160" cy="34" r="5" fill="${INK.orange}"/>
     <path fill="${INK.red}" d="M258 150c0-12 34-12 34 0v8h8v18h-50v-18h8z"/><path fill="${INK.darkRed}" d="M254 172h6v8h-6zM290 172h6v8h-6z"/>
     <path fill="${INK.teal}" d="M30 152h30l4 20H26z"/><path fill="${INK.green}" d="M45 152c-14-12-12-30 0-36 12 6 14 24 0 36z"/>`,
+  roadhouse: `<path fill="${INK.orange}" d="M0 0h320v180H0z"/><path fill="${INK.mustard}" d="M0 50h320v60H0z"/><circle cx="66" cy="88" r="34" fill="${INK.cream}"/>
+    <path fill="${INK.darkRed}" d="M0 88h30l10-10h52l14 22h22l12-14h70l16 14h94v24H0z"/><path fill="${INK.red}" d="M0 104h320v76H0z"/>
+    <path fill="${INK.navy}" d="M0 152h320v28H0z"/><path fill="${INK.cream}" d="M14 164h36v4H14zM86 164h36v4H86zM158 164h36v4h-36zM230 164h36v4h-36z"/>
+    <path fill="${INK.brown}" d="m280 40 4 0 12 88h-6l-10-74-10 74h-6z"/><path fill="none" stroke="${INK.darkBrown}" stroke-width="3" d="M269 96h26M272 74h18"/><circle cx="281" cy="38" r="21" fill="none" stroke="${INK.darkBrown}" stroke-width="7" stroke-dasharray="8 4"/><circle cx="281" cy="38" r="4" fill="${INK.darkBrown}"/>
+    <path fill="${INK.tan}" d="M106 92h138v44H106z"/><path fill="${INK.brown}" d="M98 92l14-16h126l14 16z"/><path fill="${INK.darkBrown}" d="M166 104h20v32h-20zM120 104h28v16h-28zM204 104h28v16h-28z"/>
+    <path fill="${INK.cream}" d="M78 72h140v6H78z"/><path fill="${INK.darkRed}" d="M78 56h140v16H78z"/><path fill="${INK.cream}" d="M92 78h8v66h-8zM196 78h8v66h-8z"/>
+    <path fill="${INK.cream}" d="M116 108h20v38h-20z"/><path fill="${INK.navy}" d="M119 112h14v9h-14z"/><path fill="${INK.red}" d="M116 125h20v7h-20z"/><path fill="${INK.teal}" d="M160 108h20v38h-20z"/><path fill="${INK.navy}" d="M163 112h14v9h-14z"/><path fill="${INK.mustard}" d="M160 125h20v7h-20z"/>
+    <path fill="${INK.brown}" d="M8 138l10-4 12-14h28l14 14 14 3v11H8z"/><path fill="${INK.navy}" d="M24 133l9-9h9v9zM46 124h9l9 9H46z"/><circle cx="24" cy="148" r="7" fill="${INK.darkBrown}"/><circle cx="70" cy="148" r="7" fill="${INK.darkBrown}"/>`,
 };
 
 /**
