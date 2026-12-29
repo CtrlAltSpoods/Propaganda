@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getBounds, Logger, type NodeIO, type Node } from '@gltf-transform/core';
+import { getBounds, Logger, type NodeIO } from '@gltf-transform/core';
 import { dedup, flatten, join as joinPrimitives, prune, simplify, unpartition, weld } from '@gltf-transform/functions';
 import { Matrix4, Vector3 } from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
@@ -120,13 +120,12 @@ const items = {
   barrier: { asset: 'concrete_road_barrier', name: 'Concrete_Barrier', triangles: 2000, texture: 512 },
   generator: { asset: 'portable_generator', name: 'Generator', triangles: 7000, texture: 512 },
   utility: { asset: 'utility_box_01', name: 'Fuse_Cabinet', triangles: 3000, texture: 512 },
-  hydrant: { asset: 'fire_hydrant', name: 'Fire_Hydrant', triangles: 4000, texture: 512 },
-  payphone: { asset: 'korean_public_payphone_01', name: 'Payphone', error: 0.05, triangles: 5000, texture: 512, noGlass: true },
+  hydrant: { asset: 'fire_hydrant', name: 'Fire_Hydrant', pick: /aged/, triangles: 4000, texture: 512 },
   register: { asset: 'CashRegister_01', name: 'Cash_Register', triangles: 4500, texture: 512 },
   boombox: { asset: 'boombox', name: 'Boombox', triangles: 4500, texture: 512 },
   megaphone: { asset: 'Megaphone_01', name: 'Megaphone', triangles: 2500, texture: 256 },
   duck: { asset: 'rubber_duck_toy', name: 'Prize_Duck', scale: 1.6, triangles: 2500, texture: 256 },
-  elephant: { asset: 'carved_wooden_elephant', name: 'Prize_Elephant', scale: 1.9, triangles: 4000, texture: 512 },
+  elephant: { asset: 'carved_wooden_elephant', name: 'Prize_Elephant', scale: 3.6, triangles: 4000, texture: 512 },
   propane: { asset: 'propane_tank', name: 'Gas_Bottle', triangles: 3000, texture: 512 },
   toolChest: { asset: 'metal_tool_chest', name: 'Tool_Chest', triangles: 5000, texture: 512 },
   handTruck: { asset: 'hand_truck', name: 'Hand_Truck', triangles: 4500, texture: 512 },
@@ -142,8 +141,8 @@ const items = {
   floorSign: { asset: 'WetFloorSign_01', name: 'Wet_Floor_Sign', texture: 256 },
   chalkboard: { asset: 'standing_chalkboard_01', name: 'Chalkboard', triangles: 2500, texture: 512 },
   gnome: { asset: 'garden_gnome', name: 'Garden_Gnome', triangles: 4500, texture: 512 },
-  cat: { asset: 'concrete_cat_statue', name: 'Stone_Cat', triangles: 4000, texture: 512 },
-  statue: { asset: 'gothic_statue', name: 'Stone_Angel', triangles: 7000, texture: 512 },
+  cat: { asset: 'concrete_cat_statue', name: 'Stone_Cat', scale: 1.8, triangles: 4000, texture: 512 },
+  statue: { asset: 'gothic_statue', name: 'Stone_Queen', triangles: 7000, texture: 512 },
   bucket: { asset: 'wooden_bucket_01', name: 'Wooden_Bucket', triangles: 3000, texture: 512 },
   television: { asset: 'Television_01', name: 'Television', triangles: 3000, texture: 512 },
   jerrycan: { asset: 'metal_jerrycan', name: 'Jerrycan', triangles: 3000, texture: 256 },
@@ -151,6 +150,17 @@ const items = {
 
 export type ParkKey = keyof typeof items;
 export const PARK_ITEMS: Record<ParkKey, ParkItem> = items;
+
+/** How big each cut scan is, in metres: enough to build the park for its tests without the scans. The bake says so when one has changed. */
+export const SCAN_SIZES: Partial<Record<ParkKey, V3>> = {
+  whiteHorse: [1.076, 1.379, 0.698], redHorse: [1.076, 1.379, 0.698], blackHorse: [1.076, 1.379, 0.698], picnicTable: [2.236, 0.746, 3.022], bench: [1.165, 0.889, 0.497], coffeeCart: [2.167, 1.718, 1.073],
+  monobloc: [0.642, 0.88, 0.628], cafeChair: [0.574, 0.859, 0.661], cafeTable: [0.692, 0.726, 0.692], stool: [0.527, 0.442, 0.547], bin: [0.773, 0.906, 0.548], rubbish: [0.528, 0.575, 0.463], box: [0.387, 0.341, 0.516],
+  tyre: [0.6, 0.6, 0.165], barrier: [1.544, 0.83, 0.639], generator: [0.817, 0.575, 0.564], utility: [0.52, 1.12, 0.432], hydrant: [0.274, 0.799, 0.317], register: [0.6, 0.621, 0.624], boombox: [0.724, 0.47, 0.186],
+  megaphone: [0.371, 0.284, 0.227], duck: [0.342, 0.457, 0.48], elephant: [0.392, 0.347, 0.207], propane: [0.337, 0.554, 0.337], toolChest: [0.685, 0.652, 0.407], handTruck: [0.593, 1.402, 0.692], oilDrum: [0.563, 0.88, 0.563],
+  woodBarrel: [0.742, 0.87, 0.755], crate: [0.529, 0.464, 1.166], planter: [0.913, 0.425, 0.414], pot: [0.266, 0.222, 0.263], chest: [0.955, 0.616, 0.522], cannon: [1.233, 0.773, 2.299], wheelchair: [0.824, 1.103, 1.09],
+  barberChair: [0.757, 1.489, 1.328], floorSign: [0.3, 0.63, 0.359], chalkboard: [0.92, 1.509, 0.759], gnome: [0.257, 0.598, 0.209], cat: [0.275, 0.509, 0.45], statue: [1.473, 1.74, 1.564], bucket: [0.366, 0.55, 0.342],
+  television: [0.6, 0.457, 0.471], jerrycan: [0.35, 0.455, 0.172],
+};
 
 /** The budget for one model in the file for phones, by the name it has in the map. */
 export function liteTriangles(name: string): number {
@@ -229,7 +239,6 @@ export async function cutProp(io: NodeIO, key: ParkKey): Promise<string> {
 const count = (prims: { getIndices(): { getCount(): number } | null }[]) => prims.reduce((n, q) => n + (q.getIndices()?.getCount() ?? 0) / 3, 0);
 
 export const builtMesher = (): Mesher => new Mesher(SURFACE);
-export type PropNode = Node;
 
 // ------------------------------------------------------------ where they are
 
@@ -242,7 +251,7 @@ const rows: Row[] = [
   // ---- the square
   ['bench', -5.6, 15.4, 2.6], ['bench', 5.4, 15.6, -2.7], 
   ['planter', -3.4, 14.6, 0], ['planter', 3.6, 21.6, 0.1], ['planter', -3.6, 22.4, 0], ['bin', 6.4, 18.6, -1.2], ['bin', -6.6, 24.2, 0.4],
-  ['pot', 2.3, 27.1, 0], ['pot', -2.3, 27.2, 1], ['register', -4.6, 25.3, PI, 0], ['barrier', 1.4, 23.6, 0.15], ['payphone', 11.4, 27.6, PI], ['rubbish', -8, 27.6, 0.4], 
+  ['pot', 2.3, 27.1, 0], ['pot', -2.3, 27.2, 1], ['register', -4.6, 25.3, PI, 0], ['barrier', 1.4, 23.6, 0.15], ['rubbish', -8, 27.6, 0.4], 
   ['statue', -9.6, 26.8, 2.3], ['statue', 9.2, 26.6, -2.4, 'o'], ['megaphone', 4.6, 25.2, 2, 0],
   // ---- carousel: its horses are added below
   ['drum', -9.6, 8.9, 0], ['popcorn', 5.6, 9.6, -0.5], ['bin', 5.9, 1.2, -1], ['bench', -9.6, 1.6, 1.3], ['bench', 2.6, 12.4, 2.8], ['stool', 0.6, 3.8, 0.5, 'o'], ['coffeeCart', -9.4, 12.4, 2.3],
@@ -257,7 +266,7 @@ const rows: Row[] = [
   ['ghostCar', -16, -3.5, -PI / 2], ['ghostCar', -20.8, -11, PI / 2], ['chest', -21.7, -0.55, PI], ['statue', -18.4, -5.7, -0.9], ['statue', -27.2, -8.2, 0.6], ['wheelchair', -21.6, 3, 2.2], ['barberChair', -18.1, 3, -2.2], ['chest', -26.2, -13, 0.2],
   ['woodBarrel', -18, -13, 0], ['crate', -21.8, -7.8, 0.2], ['television', -23.3, -6.1, -0.6], ['statue', -27.8, -2.1, 0.3], ['cat', -30, -2, PI / 2, 0.74], ['cat', -30.1, -5.7, PI / 2, 0.74], ['barberChair', -30, 3, 2.1, 'o'], ['whiteHorse', -27.6, -12.6, 0.8],
   // ---- yard
-  ['generator', -24.6, -26.2, 0], ['toolChest', -28.8, -22.2, PI / 2], ['toolChest', -23.7, -22.2, -PI / 2, 'o'], ['tyre', -29.2, -24.4, 0], ['tyre', -29.2, -24.4, 0.6, 0.2], ['propane', -29.5, -25.4, 0], ['jerrycan', -26, -26.5, 0.4, 0.94], ['boombox', -28.4, -26.5, 0.1, 0.94], ['handTruck', -23.6, -25.4, -PI / 2],
+  ['generator', -24.6, -26.2, 0], ['toolChest', -28.8, -22.2, PI / 2], ['toolChest', -23.7, -22.2, -PI / 2, 'o'], ['tyre', -29.2, -24.4, 0], ['propane', -29.5, -25.4, 0], ['jerrycan', -26, -26.5, 0.4, 0.94], ['boombox', -28.4, -26.5, 0.1, 0.94], ['handTruck', -23.6, -25.4, -PI / 2],
   ['oilDrum', -22, -21.4, 0], ['oilDrum', -21.3, -20.9, 1], ['oilDrum', -21.9, -20.4, 2, 'o'], ['redDodgem', -19.6, -26.9, 0.1], ['crate', -19.8, -24.6, 0.4], ['redHorse', -22.2, -17.6, 2.1], ['utility', -17.2, -22.6, -PI / 2], ['barrier', -18.4, -16.4, 0.3], ['tyre', -24.8, -16.2, 0],
   // ---- wheel
   ['bin', -9.6, -9, 0.5], ['bench', -11.2, -12.6, PI / 2], ['chalkboard', 5, -4.4, 0.3], ['monobloc', 0.6, -7.2, 0.6], ['utility', -9.8, -15.6, 0.1], ['hydrant', 5.4, -14.6, 0], ['barrier', -12.4, -8.4, 1.2, 'o'], ['rubbish', -10, -18.8, 0],

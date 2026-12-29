@@ -55,14 +55,16 @@ export interface Zone { id: string; kind: string; min: V3; max: V3 }
 
 /** Rooms and stretches of the park, each lit by what surrounds it. */
 export const ZONES: Zone[] = [
-  { id: 'midway', kind: 'open', min: [-33, -1, 4.2], max: [-19, 14, 30] },
-  { id: 'carousel', kind: 'open', min: [-15, -1, -6], max: [7, 14, 12] },
+  { id: 'midway', kind: 'open', min: [-33, -1, 4], max: [-19, 14, 30] },
+  { id: 'carousel', kind: 'open', min: [-13.6, -1, -6], max: [7, 14, 12] },
+  // The ghost train's front has its own light, or the dark behind the wall would show through it.
+  { id: 'ghost_front', kind: 'open', min: [-17.05, -1, -14], max: [-15.4, 14, 4] },
   { id: 'entrance', kind: 'open', min: [-15, -1, 16], max: [7, 14, 30] },
   { id: 'dodgems', kind: 'open', min: [11, -1, -6], max: [33, 14, 12] },
   { id: 'skelter', kind: 'open', min: [11, -1, 16], max: [33, 30, 30] },
-  { id: 'wheel', kind: 'open', min: [-15, -1, -30], max: [7, 14, -10] },
+  { id: 'wheel', kind: 'open', min: [-13.6, -1, -30], max: [7, 14, -10] },
   { id: 'coaster', kind: 'open', min: [11, -1, -30], max: [33, 14, -10] },
-  { id: 'yard', kind: 'open', min: [-33, -1, -20.8], max: [-19, 14, -14.2] },
+  { id: 'yard', kind: 'open', min: [-33, -1, -20.8], max: [-19, 14, -14] },
   { id: 'yard_end', kind: 'open', min: [-22.8, -1, -30], max: [-19, 14, -21.2] },
   { id: 'ghost_foyer', kind: 'room', min: [-22.4, 0, -6.9], max: [-17.2, 3.2, -0.1] },
   { id: 'ghost_parlour', kind: 'room', min: [-22.4, 0, 0.1], max: [-17.2, 3.2, 3.8] },
@@ -74,13 +76,13 @@ export const ZONES: Zone[] = [
 ];
 
 export const LAMPS: { pos: V3; color: V3; intensity: number; range: number }[] = [
-  { pos: [-19.8, 2.5, -3.6], color: [1, 0.62, 0.3], intensity: 5, range: 8 },
-  { pos: [-20, 2.5, 2], color: [1, 0.55, 0.28], intensity: 4, range: 7 },
-  { pos: [-24.6, 2.5, -8.8], color: [0.45, 1, 0.55], intensity: 4.5, range: 8 },
-  { pos: [-19.6, 2.5, -10.6], color: [1, 0.66, 0.36], intensity: 5, range: 8 },
-  { pos: [-27, 2.5, -4], color: [0.75, 0.4, 1], intensity: 6, range: 8 },
-  { pos: [-26.6, 2.5, 1.5], color: [1, 0.72, 0.42], intensity: 5, range: 8 },
-  { pos: [-26.5, 2.6, -24], color: [1, 0.74, 0.45], intensity: 9, range: 10 },
+  { pos: [-19.8, 2.5, -3.6], color: [1, 0.62, 0.3], intensity: 16, range: 11 },
+  { pos: [-20, 2.5, 2], color: [1, 0.55, 0.28], intensity: 13, range: 10 },
+  { pos: [-24.6, 2.5, -8.8], color: [0.45, 1, 0.55], intensity: 14, range: 11 },
+  { pos: [-19.6, 2.5, -10.6], color: [1, 0.66, 0.36], intensity: 16, range: 11 },
+  { pos: [-27, 2.5, -4], color: [0.75, 0.4, 1], intensity: 20, range: 11 },
+  { pos: [-26.6, 2.5, 1.5], color: [1, 0.72, 0.42], intensity: 16, range: 11 },
+  { pos: [-26.5, 2.6, -24], color: [1, 0.74, 0.45], intensity: 16, range: 11 },
 ];
 
 /** Bits of the coaster's line, from the station round to the break, and from beyond it back to the station. */
@@ -641,7 +643,7 @@ export function buildPark(p: Mesher, spots: Record<SignId, Spot>): Plan {
   // ------------------------------------------------------------ the ghost train
   p.inZone('ghost', () => {
     const X0 = -31, X1 = -17, Z0 = -14, Z1 = 4, T = 0.2, H = 3.2;
-    const dim: V3 = [0.62, 0.55, 0.5];
+    const dim: V3 = [0.95, 0.88, 0.8];
     /** A wall along x (`dir` 0) or z (2) at `at`, from a to b, with doorways [middle, width]. */
     const wall = (dir: 0 | 2, at: number, a: number, b: number, doors: [number, number][], t = T, mat = 'wallpaper', c: V3 = dim) => {
       const put = (from: number, to: number, y0: number, y1: number, touch: boolean) => {
@@ -765,7 +767,7 @@ export function buildPark(p: Mesher, spots: Record<SignId, Spot>): Plan {
     });
     pane(-29.3, 1.6, 0.3);
     pane(-25.4, 1.9, -0.5);
-    pane(-23.4, 3, 0.9);
+    pane(-24.2, 3.25, 0.15);
     pane(-29.9, -0.2, 1.3);
     for (const [x, z] of [[-20, -3.6], [-20, 2], [-24.6, -8.8], [-19.6, -10.6], [-27, -4], [-26.6, 1.5]] as const) p.beam('rust', [x, 2.75, z], [x, H, z], 0.015);
   });
@@ -891,7 +893,7 @@ export function buildPark(p: Mesher, spots: Record<SignId, Spot>): Plan {
         p.solidRound(0.16, 0, 4, 6);
         for (const s of [-1, 1]) {
           p.tube('paintCream', [[0, 3.8, 0], [s * 0.35, 4.05, 0], [s * 0.6, 3.95, 0], [s * 0.62, 3.8, 0]], 0.025, 6, { c: [0.35, 0.45, 0.42] });
-          if (p.rng() > 0.3) p.at(s * 0.62, 3.6, 0, 0, () => p.lathe('bulb', [[0, -0.16], [0.13, -0.1], [0.17, 0.02], [0.12, 0.15], [0.06, 0.2]], 10, { c: [0.7, 0.68, 0.6] }));
+          if (p.rng() > 0.3) p.at(s * 0.62, 3.6, 0, 0, () => p.lathe('bulb', [[0, -0.16], [0.13, -0.1], [0.17, 0.02], [0.12, 0.15], [0.06, 0.2]], 16, { c: [0.7, 0.68, 0.6] }));
         }
         climb([0, 0.1, 0], [0, 0, 1], x < 0 ? 2.8 : 1.2, 0);
       });
@@ -962,7 +964,10 @@ export function buildPark(p: Mesher, spots: Record<SignId, Spot>): Plan {
     [-23, 23, -9, 21, 2], [-9, 21, 0, 21, 2.4], [0, 14, 12, 14, 2], [12, 14, 21, 14.5, 2], [8, -3, 12, 6, 1.8], [18, 14, 18, 25, 2.2], [18, 24, 8, 24, 1.6], [-16, -16, -24, -18, 2.2], [-26, -20.5, -25, -18, 1.6], [-15, -3.5, -9, -2, 1.8],
     [-15.6, 2, -9, 5, 1.4], [8, -8, 20, -13, 1.6], [20, -13, 24, -17, 2.4], [-10, -18, 9, -18.4, 1.6], [-19, -16, -19.5, -21, 1.6],
   ];
+  /** Under a sound roof nothing grows; under the holes in the ghost train's it does. */
+  const roofed = (x: number, z: number) => (x > -31 && x < -17 && z > -14 && z < 4 && Math.hypot(x + 28.2, z + 11.2) > 2.1 && Math.hypot(x + 25.2, z + 3) > 1.5) || (x > -30 && x < -23 && z > -27 && z < -21);
   const wild = (x: number, z: number): number => {
+    if (roofed(x, z)) return 0;
     let d = Infinity;
     for (const [ax, az, bx, bz, w] of paths) {
       const dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
@@ -998,8 +1003,8 @@ export function buildPark(p: Mesher, spots: Record<SignId, Spot>): Plan {
         }));
       }
     };
-    cover('puddle', 0.008, 1, (x, z) => smooth(0.62, 0.8, noise(x * 0.34 + 9, 2, z * 0.34)) * (1 - smooth(0.2, 0.45, wild(x, z))), () => [1, 1, 1]);
-    cover('leaves', 0.014, 1, (x, z) => smooth(0.5, 0.86, noise(x * 0.42, 21, z * 0.42)) * 0.95, () => [0.62, 0.52, 0.42]);
+    cover('puddle', 0.008, 1, (x, z) => smooth(0.62, 0.8, noise(x * 0.34 + 9, 2, z * 0.34)) * (roofed(x, z) ? 0 : 1 - smooth(0.2, 0.45, wild(x, z))), () => [1, 1, 1]);
+    cover('leaves', 0.014, 1, (x, z) => smooth(0.5, 0.86, noise(x * 0.42, 21, z * 0.42)) * (roofed(x, z) ? 0.45 : 0.95), () => [0.62, 0.52, 0.42]);
     cover('grass', 0.022, 1, (x, z) => smooth(0.12, 0.75, wild(x, z)), (x, z) => { const k = 0.62 + 0.3 * noise(x * 0.5, 4, z * 0.5); return [k * 0.86, k * 0.98, k * 0.72]; });
   });
   p.inZone('beyond', () => {

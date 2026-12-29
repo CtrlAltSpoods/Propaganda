@@ -15,7 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Document, Material, NodeIO } from '@gltf-transform/core';
-import { EXTMeshGPUInstancing, KHRMaterialsUnlit, KHRTextureTransform } from '@gltf-transform/extensions';
+import { EXTMeshGPUInstancing, KHRMaterialsSpecular, KHRMaterialsUnlit, KHRTextureTransform } from '@gltf-transform/extensions';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import sharp from 'sharp';
 import { hdri, model, modelMap, PACKS, texture } from './fetch.ts';
@@ -24,7 +24,7 @@ import { Builder, compress, createIo, type V3, writeVariant } from './kit.ts';
 import { clearance, Mesher, smooth } from './park_mesh.ts';
 import { type Growing, type LeafPicture, NETTLES, plantAll, type PlantKind, SPRIG, standing } from './park_plants.ts';
 import { buildPark, HALF, LAMPS, type Plan, SIGNS, type SignId, SURFACE, ZONES } from './themepark_build.ts';
-import { builtMesher, cutProp, floorAt, liteTriangles, PARK_ITEMS, type ParkKey, placements } from './themepark_props.ts';
+import { builtMesher, cutProp, floorAt, liteTriangles, PARK_ITEMS, type ParkKey, placements, SCAN_SIZES } from './themepark_props.ts';
 import { boughs, cover, cutOut, ragged, repaint, signs, sky, type Spot } from './themepark_textures.ts';
 
 /** The colour everything fades to, as the sky picture has it at the horizon. */
@@ -34,24 +34,25 @@ export const EXTRAS = {
   tagline: 'The fun stopped. The props stayed.',
   description: 'Everjoy Park, years after closing day: a big wheel, a coaster track you can climb, dodgems, a ghost train and an alley of stalls, all rusting under the ivy.',
   suggestedPlayers: [6, 16],
-  suggestedHunt: 300,
+  // Open ground with long views: bots who hunt here find everyone sooner than in the hotel, and at this length win about half the rounds.
+  suggestedHunt: 150,
   look: {
-    style: 'realistic', exposure: 1.15,
+    style: 'realistic', exposure: 1.55,
     skyTop: '#8d9aa6', skyHorizon: '#c3c8c8', fog: '#b4babb', fogNear: 14, fogFar: 190,
-    sunColor: '#ffe6c6', sunIntensity: 4.2, sunDir: [-0.62, 0.42, 0.66],
+    sunColor: '#ffe6c6', sunIntensity: 3.9, sunDir: [-0.62, 0.42, 0.66],
     ambientSky: '#c4ced6', ambientGround: '#5c584c', ambientIntensity: 1.1,
   },
   rooms: ZONES,
   lamps: LAMPS,
 };
 
-const HUNTERS: [number, number, number][] = [[-1.6, 23.6, 0], [0, 23.9, 0], [3.4, 23.9, 0], [-3.2, 24, 0], [-5.2, 21.2, 0], [5.2, 21, 0], [-1, 21.9, 0], [6, 23.2, 0]];
-const HIDERS: [number, number, number][] = [
-  [-24.8, 9.6, 2], [-21, 19, 0.6], [-13, 12.6, -1], [-9.6, 5, 1.4], [3.8, 7.6, -1.6], [11.6, 2, -1.6], [20.8, 13.4, 0], [15.6, 23, 1], [28.8, 14.4, -0.6], [22, -17, 0.6], [13.4, -13, 2.4],
+export const HUNTERS: [number, number, number][] = [[-1.6, 23.6, 0], [0, 23.9, 0], [3.4, 23.9, 0], [-3.2, 24, 0], [-5.2, 21.2, 0], [5.2, 21, 0], [-1, 21.9, 0], [6, 23.2, 0]];
+export const HIDERS: [number, number, number][] = [
+  [-24.8, 9.6, 2], [-21, 19, 0.6], [-13, 12.6, -1], [-9.6, 5, 1.4], [3.8, 7.6, -1.6], [11.6, 2, -1.6], [20.8, 13.4, 0], [17, 22.4, 1], [28.8, 14.4, -0.6], [22, -17, 0.6], [13.4, -13, 2.4],
   [4.6, -8, 1], [-11.4, -15.6, 2.4], [-24.4, -18.8, 1.2], [-20.4, -5.4, 0.8], [-27.2, 2.6, 0],
 ];
 
-interface Built { doc: Document; mesher: Mesher; plan: Plan; props: { item: ParkKey; name: string; pos: V3; yaw: number; size: V3; optional: boolean }[] }
+export interface Built { doc: Document; mesher: Mesher; plan: Plan; props: { item: ParkKey; name: string; pos: V3; yaw: number; size: V3; optional: boolean }[] }
 
 const image = async (path: string | Buffer, side: number): Promise<Buffer> => {
   const meta = await sharp(path).metadata();
@@ -130,8 +131,10 @@ async function materials(doc: Document, pictures: boolean): Promise<{ get: (name
   const cut = async (name: string, id: string, map: string, find: RegExp, side: number, cutoff = 0.35, factor: V3 = [1, 1, 1], make = async (b: Buffer) => b) => {
     const doc0 = await readIo.read(await model(id)), mats = doc0.getRoot().listMaterials();
     const src = (mats.find((m) => find.test(m.getName())) ?? mats[0]!).getBaseColorTexture()!.getImage()!;
-    const m = doc.createMaterial(name).setBaseColorTexture(await put(`${name}_color`, await cutOut(Buffer.from(src), await modelMap(id, map), side), side)).setBaseColorFactor([...factor, 1])
-      .setRoughnessFactor(0.82).setMetallicFactor(0).setAlphaMode('MASK').setAlphaCutoff(cutoff);
+    const m = doc.createMaterial(name).setBaseColorTexture(await put(`${name}_color`, await make(await cutOut(Buffer.from(src), await modelMap(id, map), side)), side)).setBaseColorFactor([...factor, 1])
+      .setRoughnessFactor(1).setMetallicFactor(0).setAlphaMode('MASK').setAlphaCutoff(cutoff);
+    // A leaf's back is lit as its front is, and seen against the sun such a surface would shine white.
+    if (name !== 'wire') m.setExtension('KHR_materials_specular', doc.createExtension(KHRMaterialsSpecular).createSpecular().setSpecularFactor(0));
     made.set(name, m);
   };
   const readIo = await createIo();
@@ -225,9 +228,11 @@ export async function buildThemepark(io: NodeIO, pictures = true, lite = false):
   const props: Built['props'] = [], order = placements(), sizes = new Map<ParkKey, { size: V3; path?: string; parts?: ReturnType<Mesher['flush']> }>();
   for (const key of new Set(order.map((o) => o.item))) {
     const item = PARK_ITEMS[key];
-    if (item.build) {
-      const m = builtMesher();
-      item.build(m);
+    if (item.build || !pictures) {
+      const m = builtMesher(), [w, h, d] = SCAN_SIZES[key] ?? [1, 1, 1];
+      // Without pictures there are no scans either, so a block stands in for each.
+      if (item.build) item.build(m);
+      else m.box('timber', [-w / 2, 0, -d / 2], [w / 2, h, d / 2]);
       const parts = m.flush(doc, b.scene, mats.get);
       const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
       for (const n of parts) {
@@ -238,7 +243,9 @@ export async function buildThemepark(io: NodeIO, pictures = true, lite = false):
       sizes.set(key, { size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]], parts });
     } else {
       const path = await cutProp(io, key);
-      sizes.set(key, { size: await b.size(path), path });
+      const size = await b.size(path), was = SCAN_SIZES[key];
+      if (!was || size.some((v, i) => Math.abs(v - was[i]!) > 0.02)) console.log(`  ! SCAN_SIZES says ${was} for ${key}, but it is ${size.map((v) => v.toFixed(3)).join(', ')}`);
+      sizes.set(key, { size, path });
     }
   }
   const counts = new Map<string, number>();
@@ -308,7 +315,7 @@ export function clashes({ mesher, props }: Built): string[] {
 }
 
 export async function parkIo(): Promise<NodeIO> {
-  return (await createIo()).registerExtensions([EXTMeshGPUInstancing, KHRMaterialsUnlit, KHRTextureTransform]);
+  return (await createIo()).registerExtensions([EXTMeshGPUInstancing, KHRMaterialsSpecular, KHRMaterialsUnlit, KHRTextureTransform]);
 }
 
 export async function bakeThemepark(out: string, draft = false): Promise<void> {
@@ -325,7 +332,7 @@ export async function bakeThemepark(out: string, draft = false): Promise<void> {
   const desktop = await writeVariant(io, doc, join(out, 'map.glb'), { textureSize: 1024, quality: 190, sharpNormals: false });
   console.log(`desktop ${mb(desktop.bytes)} (textures ${mb(desktop.textures)})`);
   // Phones get the same plants in the same places, each drawn with far fewer leaves.
-  const small = await writeVariant(io, (await buildThemepark(io, true, true)).doc, join(out, 'map.lite.glb'), { textureSize: 512, quality: 120, sharpNormals: false, budget: liteTriangles });
+  const small = await writeVariant(io, (await buildThemepark(io, true, true)).doc, join(out, 'map.lite.glb'), { textureSize: 512, quality: 95, sharpNormals: false, budget: liteTriangles });
   console.log(`lite ${mb(small.bytes)} (textures ${mb(small.textures)})`);
 }
 

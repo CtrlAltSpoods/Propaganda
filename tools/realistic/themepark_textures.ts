@@ -89,7 +89,7 @@ export function cutOut(colour: Buffer, alpha: string, side: number): Promise<Buf
 
 /** A ground scan whose see-through part is noise, so that a painted edge breaks up into tufts and leaves. */
 export function ragged(path: string, kind: string, tint: V3 = [1, 1, 1], fine = 1): Promise<Buffer> {
-  return once('ragged', [path.split(/[\\/]/).slice(-2), kind, tint, fine, 3], async () => {
+  return once('ragged', [path.split(/[\\/]/).slice(-2), kind, tint, fine, kind === 'puddle' ? 4 : 3], async () => {
     const p = await pixels(path), out = Buffer.alloc(p.w * p.h * 4);
     let mean = 0;
     for (let i = 0; i < p.w * p.h; i++) mean += (p.data[i * p.n]! + p.data[i * p.n + 1]! + p.data[i * p.n + 2]!) / 3 / (p.w * p.h);
@@ -104,7 +104,7 @@ export function ragged(path: string, kind: string, tint: V3 = [1, 1, 1], fine = 
         const i = y * p.w + x, light = (p.data[i * p.n]! + p.data[i * p.n + 1]! + p.data[i * p.n + 2]!) / 3 / mean;
         const n = 0.4 * wrap(x, y, 10 * fine) + 0.3 * wrap(x, y, 28 * fine) + 0.3 * clamp01(light * 0.5);
         for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.min(255, p.data[i * p.n + k]! * tint[k]!);
-        out[i * 4 + 3] = 255 * clamp01(0.5 + (n - 0.5) * 1.5);
+        out[i * 4 + 3] = 255 * (kind === 'puddle' ? smooth(0.44, 0.56, n) * 0.92 : clamp01(0.5 + (n - 0.5) * 1.5));
       }
     }
     return png(out, p.w, p.h, 4);

@@ -27,7 +27,6 @@ const FRONDS: Rect[] = [[0.08, 0.1, 0.25, 0.95], [0.31, 0.01, 0.46, 0.77], [0.71
 const DOCKS: { r: Rect; turn: number }[] = [{ r: [0.22, 0.01, 0.7, 0.3], turn: 3 }, { r: [0.14, 0.48, 0.69, 0.79], turn: 3 }, { r: [0.34, 0.75, 0.92, 1], turn: 3 }, { r: [0.02, 0.1, 0.25, 0.58], turn: 0 }];
 /** In the two pictures put together for the park: boughs in leaf, patches of ivy, dry grass. */
 const BOUGHS: Rect[] = [[0, 0, 0.5, 1], [0.5, 0, 1, 1]], IVIES: Rect[] = [[0, 0, 0.5, 0.5], [0.5, 0, 1, 0.5]], HAY: Rect = [0, 0.5, 1, 0.995];
-const TWIGS: Rect[] = [[0.02, 0.4, 0.27, 0.88], [0.29, 0.5, 0.5, 1]];
 
 class Plant {
   readonly shapes = new Map<LeafPicture, Shape>();
@@ -170,7 +169,6 @@ function shrub(seed: number, bare: number, lite: boolean): Plant {
     const a = (i / n) * TAU + p.rand(-0.3, 0.3), tilt = p.rand(0.45, 1.35), l = p.rand(0.7, 1.35), d = around(a, tilt);
     const at = (t: number) => { const q = d.clone().multiplyScalar(l * t); q.y -= 0.22 * t * t * l; return q; };
     if (!lite || i % 2) p.stem(lite ? [at(0), at(1)] : [at(0), at(0.5), at(1)], 0.018, 0.006, 3, [0.5, 0.42, 0.34]);
-    if (!lite) p.leaf('bark', at(0.35), d, around(a + p.rand(0.6, 2.4)), l * 0.75, l * 0.5, TWIGS[i % 2]!, { soft: UP, tint: [0.6, 0.52, 0.46] });
     for (let k = 0; k < 3; k++) {
       const skip = p.rng() < bare, b = a + p.rand(-1.1, 1.1), q = at(0.12 + k * 0.28), s = p.rand(0.6, 0.95), v = p.rand(0.6, 1), up = p.rand(0.1, 1.1), roll = p.rand(-0.6, 0.6), old = p.rng() < 0.12;
       if (skip || (lite && k === 1)) continue;
@@ -191,17 +189,17 @@ function tree(seed: number, h: number, leaves: number, sides: number, lite: bool
     if (depth < 2) {
       const many = depth === 0 ? 10 : 3;
       for (let i = 0; i < many; i++) {
-        const t = depth === 0 ? 0.3 + (0.7 * (i + 0.6)) / many : 0.3 + (0.7 * (i + 0.5)) / many, a = i * 2.4 + p.rand(-0.4, 0.4);
+        const t = depth === 0 ? 0.26 + (0.74 * (i + 0.6)) / many : 0.3 + (0.7 * (i + 0.5)) / many, a = i * 2.4 + p.rand(-0.4, 0.4);
         const d = depth === 0 ? around(a, p.rand(0.2, 0.7)) : dir.clone().add(around(a, p.rand(-0.2, 0.7)).multiplyScalar(1.1)).normalize();
         grow(at(t), d, len * (depth === 0 ? 0.42 * (1.25 - t * 0.6) : 0.55), r * (depth === 0 ? 0.36 : 0.45), depth + 1);
       }
     }
     if (depth === 0) return;
-    const many = Math.round((depth === 1 ? 3 : 4) * leaves);
+    const many = Math.round((depth === 1 ? 4 : 5) * leaves);
     for (let i = 0; i < many; i++) {
       // The last one carries on where the branch ends, so that no branch ends bare.
       const end = i === many - 1, q = at(end ? 0.92 : p.rand(0.2, 0.9)), a = p.rand(0, TAU), s = h * p.rand(0.12, 0.185) * (lite ? 1.25 : 1), v = p.rand(0.55, 1), light = q.clone().sub(crown).normalize().add(UP.clone().multiplyScalar(0.6));
-      const way = dir.clone().multiplyScalar(end ? 1.6 : 0.5).add(around(a, p.rand(-0.5, 0.5))), roll = around(a + 1.57, p.rand(-0.7, 0.7)), old = p.rng() < 0.12;
+      const way = dir.clone().multiplyScalar(end ? 1.3 : 0.35).add(around(a, p.rand(-0.7, 1.3))), roll = around(a + 1.57, p.rand(-1.3, 1.3)), old = p.rng() < 0.12;
       if (lite && !end && i % 2) continue;
       p.leaf('bough', q, way, roll, s, s * 0.6, BOUGHS[i % 2]!, { droop: 0.22, parts: lite ? 1 : 2, soft: light, tint: old ? [v * 1.1, v * 0.8, v * 0.42] : [v * 0.72, v * 0.84, v * 0.58] });
     }
@@ -213,7 +211,7 @@ function tree(seed: number, h: number, leaves: number, sides: number, lite: bool
 export const PLANTS = {
   Grass: (l: boolean) => tuft(1, false, l), Grass_Low: (l: boolean) => tuft(5, false, l), Long_Grass: (l: boolean) => tuft(2, true, l), Nettles: (l: boolean) => nettle(3, l), Fern: (l: boolean) => fern(4, l), Dock: (l: boolean) => dock(6, l),
   Ivy: (l: boolean) => ivy(7, false, l), Ivy_Sparse: (l: boolean) => ivy(17, false, l, true), Ivy_Post: (l: boolean) => ivy(8, true, l), Shrub: (l: boolean) => shrub(9, 0.05, l), Thicket: (l: boolean) => shrub(10, 0.4, l),
-  Tree: (l: boolean) => tree(11, 9.5, 1, 7, l), Tree_Thin: (l: boolean) => tree(12, 11.5, 0.55, 7, l), Tree_Far: (l: boolean) => tree(13, 10.5, 0.6, 4, l), Sapling: (l: boolean) => tree(14, 4.6, 0.7, 5, l),
+  Tree: (l: boolean) => tree(11, 9.5, 1, 7, l), Tree_Thin: (l: boolean) => tree(12, 11.5, 0.55, 7, l), Tree_Far: () => tree(13, 10.5, 1.2, 5, true), Sapling: (l: boolean) => tree(14, 4.6, 0.7, 5, l),
 };
 export type PlantKind = keyof typeof PLANTS;
 export interface Growing { kind: PlantKind; matrix: Matrix4 }
