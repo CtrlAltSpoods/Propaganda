@@ -79,9 +79,11 @@ export function atLeast(n: number, k: number, p: number): number {
 /** The view nearest to `dir` on the way from one view to the next, and how far from it that is. */
 function nearest(dir: Vec3, yaw0: number, pitch0: number, yaw1: number, pitch1: number): { off: number; yaw: number; pitch: number } {
   let best = { off: Infinity, yaw: yaw0, pitch: pitch0 };
+  // A page counts its yaw from -PI to PI, so a small turn past that seam looks like a nearly full one.
+  const turn = yaw1 - yaw0, short = turn - Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
   for (let i = 0; i <= 16; i++) {
     const k = i / 16;
-    const yaw = yaw0 + (yaw1 - yaw0) * k, pitch = pitch0 + (pitch1 - pitch0) * k;
+    const yaw = yaw0 + short * k, pitch = pitch0 + (pitch1 - pitch0) * k;
     const off = angle(dir, forward(yaw, pitch));
     if (off < best.off) best = { off, yaw, pitch };
   }

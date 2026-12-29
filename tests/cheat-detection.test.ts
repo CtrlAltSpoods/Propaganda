@@ -102,6 +102,16 @@ describe('shots and the view', () => {
     expect(verdict).toMatch(/^Aimbot: 5 of 5 shots/);
   });
 
+  it('knows that a page counts its turn from -180 to 180 degrees, so a fast turn past the seam is no long way round', () => {
+    const s = new Suspect();
+    for (const side of [1, -1]) {
+      s.input(0, [cmd(side * 170 * DEG)]);
+      const shot = side * 179.9 * DEG;
+      expect(s.settle(shot, 0, cmd(side * -170 * DEG))).toEqual({ yaw: shot, pitch: 0, verdict: null });
+    }
+    expect(s.offShots).toBe(0);
+  });
+
   it('notices a shot only a little beside the view', () => {
     const s = new Suspect();
     let verdict: string | null = null;

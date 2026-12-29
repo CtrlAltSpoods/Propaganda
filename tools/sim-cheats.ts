@@ -71,6 +71,8 @@ interface Plan {
 }
 
 const trim = (v: number) => Math.round(v * 1e4) / 1e4;
+/** A page counts its yaw from -PI to PI. */
+const wrap = (yaw: number) => yaw - Math.round(yaw / (Math.PI * 2)) * Math.PI * 2;
 const ease = (k: number) => k * k * k * (10 - 15 * k + 6 * k * k);
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const len = (a: Vec3) => Math.hypot(a[0], a[1], a[2]);
@@ -218,7 +220,7 @@ class Sim {
       const cmds = [];
       while (this.acc >= STEP) {
         this.acc -= STEP;
-        cmds.push(this.predictor.step(world, { mx: 0, mz, yaw: trim(this.look.yaw), pitch: trim(this.look.pitch), buttons: 0 }, this.params(self)));
+        cmds.push(this.predictor.step(world, { mx: 0, mz, yaw: trim(wrap(this.look.yaw)), pitch: trim(this.look.pitch), buttons: 0 }, this.params(self)));
       }
       this.say(now, { t: 'input', cmds });
     }
@@ -226,7 +228,7 @@ class Sim {
       this.nextShot = now + SHOT_COOLDOWN_MS;
       const at = shotAt ?? this.look;
       this.fired = { at: now, id: this.plan?.id ?? this.silentId };
-      this.say(now, { t: 'shoot', yaw: trim(at.yaw), pitch: trim(at.pitch), at: Math.round(this.snapNow - INTERP_MS) });
+      this.say(now, { t: 'shoot', yaw: trim(wrap(at.yaw)), pitch: trim(at.pitch), at: Math.round(this.snapNow - INTERP_MS) });
     }
   }
 
