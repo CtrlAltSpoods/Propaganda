@@ -18,18 +18,22 @@
  *   ?fx=0               no shots, stamps or confetti
  *   ?cull=0              draw the furniture of every room, seen or not
  *   ?frames=<n>          draw exactly n frames, then stop and title the page "done"
+ *   ?weather=rain|snow[,amount[,windX,windZ]]   make it rain or snow on any map
+ *   ?roofs=0             let it fall indoors too
  */
 import { EYE_HEIGHT } from '../../shared/constants.ts';
 import { activeProps, BUILTIN_MAPS, builtinMap } from '../../shared/maps/index.ts';
 import type { GameEvent } from '../../shared/protocol.ts';
-import { parseGlbMap } from '../../shared/maps/glb.ts';
+import { parseGlbMap, readWeather } from '../../shared/maps/glb.ts';
 import type { LoadedMap, MapDef, MapStyle, Vec3 } from '../../shared/types.ts';
 import type { Quality, RenderPlayer } from '../contracts.ts';
 import { createRenderer, posterDataUrl } from './index.ts';
 import { sightSwitch } from './sight.ts';
+import { weatherSwitch } from './weather.ts';
 
 const q = new URLSearchParams(location.search);
 sightSwitch.on = q.get('cull') !== '0';
+weatherSwitch.roofs = q.get('roofs') !== '0';
 sightSwitch.hurry = q.has('frames') || q.get('hurry') === '1';
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const panel = document.querySelector<HTMLElement>('#panel')!;
@@ -47,6 +51,11 @@ if (q.get('glb')) {
 }
 let def: MapDef = map.def;
 if (q.get('style')) def = map.def = { ...def, look: { ...def.look, style: q.get('style') as MapStyle } };
+if (q.get('weather')) {
+  const [kind, amount = '1', wx = '0', wz = '0'] = q.get('weather')!.split(',');
+  const weather = readWeather({ kind, amount: Number(amount), wind: [Number(wx), Number(wz)] });
+  if (weather) def = map.def = { ...def, weather };
+}
 const active = activeProps(def, 42);
 const idle = q.get('idle') === '1';
 const firstPerson = q.get('fp') === '1';
