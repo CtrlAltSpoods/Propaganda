@@ -23,7 +23,7 @@ const MAX_VOICES = 36;
 /** Leaves room for the sounds that matter when many people are running. */
 const MAX_MINOR_VOICES = 20;
 const MINOR: ReadonlySet<Sfx> = new Set(['footstep', 'jump', 'land']);
-const DUCKING: ReadonlySet<Sfx> = new Set(['win', 'lose', 'hunt_start', 'round_start']);
+const DUCKING: ReadonlySet<Sfx> = new Set(['win', 'lose', 'hunt_start', 'round_start', 'cheater']);
 /** Your own footsteps, which have no position, stay below everyone else's. */
 const OWN_STEPS = 0.55;
 /** Beyond this many times its `near` distance a sound is too faint to bother with. */
@@ -377,7 +377,7 @@ export function createAudio(): MapAudioEngine {
       if (!audible()) return;
       const s = SFX[name];
       start(sfxBuffer(name, Math.floor(Math.random() * s.takes)), pos, s, INTERFACE_SOUNDS.has(name) ? graph!.sfx : graph!.world, MINOR.has(name));
-      if (DUCKING.has(name)) duck(1.8);
+      if (DUCKING.has(name)) duck(name === 'cheater' ? 5.8 : 1.8);
     },
 
     taunt(id, pos) {

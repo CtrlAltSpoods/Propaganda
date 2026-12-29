@@ -7,6 +7,8 @@ export type ConnectionState = 'online' | 'connecting' | 'offline';
 export interface ConnectionOptions {
   clock: ServerClock;
   onMessage(msg: ServerMsg): void;
+  /** A binary frame: voice. */
+  onBinary?(data: ArrayBuffer): void;
   onState(state: ConnectionState): void;
 }
 
@@ -18,9 +20,13 @@ export interface Connection {
   stop(): void;
   /** False when the message could not be sent. */
   send(msg: ClientMsg): boolean;
+  /** Sends a binary frame: voice. Dropped while the socket is busy, as late sound is worth nothing. */
+  sendBinary(data: Uint8Array): boolean;
 }
 
 const PING_MS = 2000;
+/** About two seconds of one voice. */
+const MAX_VOICE_BACKLOG = 8192;
 
 export function createConnection(opts: ConnectionOptions): Connection {
   let ws: WebSocket | null = null;
@@ -50,9 +56,14 @@ export function createConnection(opts: ConnectionOptions): Connection {
     setState('connecting');
     const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     ws = socket;
+    socket.binaryType = 'arraybuffer';
     socket.onopen = () => raw({ t: 'hello', v: PROTOCOL_VERSION });
     socket.onmessage = (ev) => {
-      if (socket !== ws || typeof ev.data !== 'string') return;
+      if (socket !== ws) return;
+      if (typeof ev.data !== 'string') {
+        if (ev.data instanceof ArrayBuffer) opts.onBinary?.(ev.data);
+        return;
+      }
       let msg: ServerMsg;
       try {
         msg = JSON.parse(ev.data) as ServerMsg;
@@ -105,6 +116,11 @@ export function createConnection(opts: ConnectionOptions): Connection {
     },
     send(msg) {
       return state === 'online' && raw(msg);
+    },
+    sendBinary(data) {
+      if (state !== 'online' || !ws || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > MAX_VOICE_BACKLOG) return false;
+      ws.send(data as Uint8Array<ArrayBuffer>);
+      return true;
     },
   };
 }

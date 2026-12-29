@@ -264,6 +264,9 @@ export interface RayHit {
 
 export type Role = 'prop' | 'hunter' | 'spectator';
 
+/** The side a player would rather be on. It makes that side likelier, never certain. */
+export type RolePreference = 'any' | 'prop' | 'hunter';
+
 export type Phase = 'lobby' | 'loading' | 'hiding' | 'hunting' | 'roundEnd' | 'matchEnd';
 
 export interface RoomSettings {
@@ -289,6 +292,7 @@ export interface RoomPlayer {
   alive: boolean;
   connected: boolean;
   ready: boolean;
+  prefers: RolePreference;
   score: number;
   catches: number;
   ping: number;
@@ -320,4 +324,12 @@ export interface Decoy {
   prop: string;
   pos: Vec3;
   yaw: number;
+}
+
+/** Someone who may not come back to a room for as long as it exists, unless they are unbanned. */
+export interface Ban {
+  id: string;
+  name: string;
+  /** cheating: the game caught them. host: the host's choice. */
+  reason: 'cheating' | 'host';
 }
