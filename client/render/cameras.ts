@@ -1,6 +1,6 @@
 /** Spectators and flying props, as props and spectators see them: little video cameras in the air. */
 import * as THREE from 'three';
-import { MAX_WATCHERS } from '../../shared/constants.ts';
+import { MAX_WATCHERS, SETTING_LIMITS } from '../../shared/constants.ts';
 import { INK } from '../../shared/palette.ts';
 import type { Part, Vec3 } from '../../shared/types.ts';
 import type { RenderCamera } from '../contracts.ts';
@@ -8,6 +8,8 @@ import { mergeParts } from './world.ts';
 
 /** Nearer the viewer than this a camera is not drawn, so nobody can fly up and block a player's view. */
 export const CLEAR_VIEW = 1.3;
+/** Every spectator and every player. */
+const MOST = MAX_WATCHERS + SETTING_LIMITS.maxPlayers[1];
 /** Names show up to here. Further off, the camera alone is enough. */
 const NAME_RANGE = 12;
 /** A jump longer than this is a cut to another place and not flight. */
@@ -58,7 +60,7 @@ export class CameraFleet {
     material: THREE.Material, private readonly tags: THREE.Group,
     private readonly makeTag: (name: string) => THREE.Sprite, private readonly dropTag: (of: { tag: THREE.Sprite | null }) => void,
   ) {
-    this.mesh = new THREE.InstancedMesh(mergeParts(cameraParts(), false)!, material, MAX_WATCHERS);
+    this.mesh = new THREE.InstancedMesh(mergeParts(cameraParts(), false)!, material, MOST);
     this.mesh.count = 0;
     this.mesh.visible = false;
     // They move about, and the box three.js would test covers only where they first were.
@@ -71,7 +73,7 @@ export class CameraFleet {
     const k = 1 - Math.exp(-dt * 9);
     let n = 0;
     for (const c of cameras) {
-      if (seen.size >= MAX_WATCHERS) break;
+      if (seen.size >= MOST) break;
       seen.add(c.id);
       this.to.set(...c.pos);
       // The model looks along +Z, a view with no turn along -Z.

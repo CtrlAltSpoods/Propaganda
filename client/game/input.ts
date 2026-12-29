@@ -12,6 +12,7 @@ export type Action =
   | { a: 'taunt'; id: number | null } // 1-8, or T for a random one
   | { a: 'chat' } // Enter
   | { a: 'menu' } // Esc, when the pointer is not held
+  | { a: 'host' } // H
   | { a: 'scoreboard'; open: boolean } // Tab, held
   | { a: 'talk'; held: boolean }; // V, held: voice chat
 
@@ -118,6 +119,7 @@ export function createInput(opts: InputOptions): Input {
       case 'KeyX': return opts.onAction({ a: 'fly' });
       case 'KeyQ': return opts.onAction({ a: 'ability' });
       case 'KeyG': return opts.onAction({ a: 'leaflets' });
+      case 'KeyH': return opts.onAction({ a: 'host' });
       case 'KeyT': return opts.onAction({ a: 'taunt', id: null });
       case 'Enter':
       case 'NumpadEnter':

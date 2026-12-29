@@ -227,8 +227,47 @@
 .ui .settings { width: 520px; }
 .ui .settings section { margin: 18px 0; }
 .ui .settings .actions { justify-content: flex-end; }
+.ui .admin[open] { display: flex; flex-direction: column; width: 860px; height: calc(100dvh - 32px); padding: 0; overflow: hidden; }
+.ui .admin > .head { padding: 18px 24px 14px; }
+.ui .admin-pages { flex: 1; min-height: 0; overflow: auto; padding: 24px; }
+.ui .ban-lists { display: grid; gap: 28px; margin-top: 16px; }
+.ui .bans { margin-top: 10px; }
+.ui .bans li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px; }
+.ui .bans li:nth-child(odd) { background: var(--paper); }
+.ui .bans li:nth-child(odd) .btn.plain { background: var(--cream); }
+.ui .bans li > div:first-child { flex: 1 1 280px; display: grid; min-width: 0; overflow-wrap: anywhere; }
+.ui .bans strong { font-size: 18px; }
+.ui .bans .who-id { user-select: text; }
 .ui .picker { width: 1000px; }
 .ui .picker .head { margin-bottom: 16px; }
+
+/* ---- the host menu */
+.ui .host-menu { width: 1020px; padding: 0 24px 24px; }
+.ui .host-menu .head { position: sticky; top: 0; z-index: 1; margin: 0 -24px 14px; padding: 18px 24px 12px; background: var(--cream); }
+.ui .host-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 28px; align-items: start; }
+.ui .host-grid > div { display: grid; gap: 22px; min-width: 0; }
+.ui .host-grid h3 { margin-bottom: 8px; }
+.ui .host-people li { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 8px 10px; padding: 10px; }
+.ui .host-people li:nth-child(odd), .ui .host-bans li:nth-child(odd) { background: var(--paper); }
+.ui .host-people li:nth-child(odd) .btn.plain, .ui .host-bans li:nth-child(odd) .btn.plain, .ui .host-ask .btn.plain { --bg: var(--cream); }
+.ui .host-people li > .actions, .ui .host-people .host-ask { grid-column: 1 / 3; }
+.ui .host-people .me > .actions { display: none; }
+.ui .host-who { display: grid; min-width: 0; line-height: 1.3; }
+.ui .host-who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui .host-who .status { font-size: 14px; }
+.ui .host-ask { display: grid; gap: 8px; padding: 10px 12px; background: var(--mustard); color: var(--black); overflow-wrap: anywhere; }
+.ui .host-ask .actions { justify-content: flex-end; }
+.ui .host-bans li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; }
+.ui .host-menu .field-row:not(.check) { grid-template-columns: 1fr auto; }
+.ui .host-menu .host-map { grid-template-columns: auto minmax(0, 1fr); margin-top: 8px; }
+@media (max-width: 760px) {
+  .ui .host-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 460px) {
+  /* All four of a player's buttons on one line. */
+  .ui .host-people li > .actions { flex-wrap: nowrap; gap: 6px; }
+  .ui .host-people li > .actions .btn { flex: 1 1 auto; padding-inline: 8px; white-space: nowrap; }
+}
 
 /* ---- loading */
 .ui .loading { background: var(--navy); }
@@ -463,7 +502,9 @@
 /* The thumbs own the bottom corners, so the readings move out of their way. */
 .ui.touch .actions-list { display: none; }
 .ui.touch .corner { right: auto; left: 50%; translate: -50% 0; bottom: auto; top: 96px; margin: var(--sat) 0 0; justify-items: center; scale: 1; }
-.ui.touch .status-card { left: 50%; bottom: 10px; width: 210px; margin-left: 0; translate: -50% 0; scale: .85; transform-origin: 50% 100%; }
+/* The status card and the Back button say the same. */
+.ui.touch .flying.pinned { display: none; }
+.ui.touch .status-card { left: 45%; bottom: 10px; width: 210px; margin-left: 0; translate: -50% 0; scale: .85; transform-origin: 50% 100%; }
 /* Above the health card and between the thumbs, not over the buttons. */
 .ui.touch:has(.touch-pad:not([hidden])) .toasts { bottom: 120px; max-width: 48vw; }
 .ui.touch .meters { left: 50%; top: 66px; margin-left: 0; translate: -50% 0; }

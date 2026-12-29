@@ -44,11 +44,19 @@ room holds `MAX_WATCHERS`. (The role `spectator` is something else: a player who
 out, or waiting for the next round.)
 
 The client flies the camera through walls and sends `camera`; the server keeps it near
-the map and passes it to everyone in `snap.cameras`, except to blindfolded hunters.
-As everyone can see where a camera goes, a spectator is told no more than a hunter:
-no props while they hide, and no names on them after that. During a round, what
+the map and passes it on in `snap.cameras` to props and spectators. **Hunters are never
+sent a camera**, not even once they are out. As spectators may tell their friends what
+they see, they are told no more than a hunter: no props while those hide, and no names
+on them after that. During a round, what
 spectators say or write reaches only other spectators. `tools/playtest-spectators.ts`
 plays a round with two of them.
+
+A disguised prop can fly too, whatever the host set: `fly` pins the disguise
+(`SelfSnap.flying`) and the server holds the body still. It stays a target, and taunts,
+decoys, leaflets and the player's voice come from it. The flight ends when the player
+asks, lets go of the angle, is hit or drops out, and when the round ends. Spectators are
+sent such a camera only once it is `CAMERA_CLEAR` metres from its prop, or it would
+show them which object is the player.
 
 ## Cheating and bans
 
@@ -63,14 +71,51 @@ catches people who hide elements, not people who rewrite the game.
 `bans`. Only cheating raises the alarm (`cheater`). A ban lasts as long as the
 room and covers the player's id and their browser, which `/api/me` marks with a
 cookie that outlives signing out. A guest who clears their cookies or opens a
-private window is a stranger again. `tools/playtest-cheat.ts` tries the cheats and
+private window is a stranger again.
+
+`server/admin/bans.ts` remembers every ban in `DATA_DIR/bans.json`: name, player id, browser
+mark, room, reason and times, and nothing else. Past bans go after 90 days. The admin can lift
+any ban, one for cheating included, and extend one to the whole server, which then lasts until
+it is lifted. The browser marks are never sent to the page. `tools/playtest-cheat.ts` tries the cheats and
 the honest cases that must never be taken for one.
+
+## The host
+
+One person in the room is the host: whoever made it, until they hand it over,
+leave, or are gone for ten seconds; then it is whoever has been there longest.
+The host menu (`client/ui/host.ts`) opens from the lobby, from the menu during a
+match, or with **H**. The round carries on meanwhile. It shows names and rules
+only, never sides, places or disguises, so a hunting host learns nothing from it.
+Whatever affects someone else is asked about first, and the answer cannot be
+pressed for half a second.
+
+The server takes each of these only from the current host (`Room.handle`):
+
+| Message | What it does |
+| --- | --- |
+| `kick` | Out for `KICK_MS` (a minute), then welcome back. During a match bots change through `settings` instead. |
+| `ban`, `unban` | Out until lifted. The host cannot lift a ban for cheating. Only the host is sent the list (`bans`), without anything about browsers. |
+| `mute` | Nobody is sent that player's voice. It outlasts leaving and coming back. |
+| `makeHost` | Hands over to a person who is connected. |
+| `settings` | Also during a match, for the next round: the current one keeps its map, times and rules (`Room.rules`), so `RoomState.mapId` may differ from `settings.mapId`. `locked`, `maxPlayers` and `allowSpectators` count at once. |
+| `matchControl` | `end` skips to the next round with no winner, `restart` plays the round again with its points taken back, `lobby` stops the match. It names the round, so a late or doubled press cannot hit the next one, and it is rate limited. |
+
+A locked room is left out of the public list and quick play and refuses anyone
+new, to play or to watch; those who drop keep their place, and those inside may
+still swap playing for watching. Kick, ban and mute work on spectators as well. `tools/playtest-host.ts`
+uses the menu in a real match.
+
+## The admin
+
+`ADMIN_DISCORD_ID` names the Discord accounts that may use the admin menu. `api()` in
+`server/http/app.ts` checks this on every request under `/api/admin/`, so routes added there need
+no check of their own. The menu's pages are the `pages` list in `client/ui/admin.ts`.
 
 ## HTTP API
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/me` | `{ identity: Identity \| null, discordEnabled: boolean }` |
+| `GET /api/me` | `{ identity: Identity \| null, discordEnabled: boolean, admin?: true }` |
 | `POST /api/guest` `{ name }` | Creates a guest session, returns `{ identity }` |
 | `GET /api/auth/discord` | Starts Discord sign-in |
 | `GET /api/auth/discord/callback` | Finishes it, redirects to `/` (or `/?error=discord`) |
@@ -83,6 +128,9 @@ the honest cases that must never be taken for one.
 | `GET /api/maps/:id/props` | The uploader's `PropChoices` for an imported map |
 | `PUT /api/maps/:id/props` `PropChoices` | Uploader only, returns `{ summary, warnings }` |
 | `DELETE /api/maps/:id` | Uploader only |
+| `GET /api/admin/bans` | Admin only: `BanRecord[]`, current and past, newest first |
+| `POST /api/admin/bans/:id/lift`, `.../extend` | Admin only: lift it, or extend it to the whole server; returns the new list |
+| `DELETE /api/admin/bans/:id` | Admin only: delete a past ban; returns the new list |
 | `GET /packs/index.json` | `PackIndex`: the realistic maps and people that ship with the game |
 | `GET /packs/<name>?v=<hash>` | One of its files, cached for good; an old hash gives 404 |
 
@@ -96,6 +144,7 @@ It ships as one Docker container for Unraid ([UNRAID.md](UNRAID.md)). The server
 - `PUBLIC_URL` (`http://localhost:PORT`): builds the Discord redirect; `https:` turns on Secure cookies. Empty means unset.
 - `TRUST_PROXY=1`: take the client address from `X-Forwarded-For`. Otherwise ignore that header.
 - `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`: both or neither; empty means unset.
+- `ADMIN_DISCORD_ID`: the admin's Discord user ID, or several with commas; empty means there is no admin.
 - `SESSION_SECRET`: if unset, create a random one and keep it in `DATA_DIR`, so restarts do not sign players out.
 
 On `SIGTERM` the server closes rooms and exits within five seconds. Runtime code may

@@ -29,11 +29,11 @@ export function loadingScreen(ctx: Ctx): View {
       const { room, maps } = ctx.state;
       show(working, !download.update(ctx.state.download));
       if (!room) return;
-      const map = maps.find((m) => m.id === room.settings.mapId);
-      const key = `${room.settings.mapId} ${!!map}`;
+      const map = maps.find((m) => m.id === room.mapId);
+      const key = `${room.mapId} ${!!map}`;
       if (drawn !== key) {
         drawn = key;
-        picture.replaceChildren(mapPicture(map ?? { id: room.settings.mapId, imported: true }));
+        picture.replaceChildren(mapPicture(map ?? { id: room.mapId, imported: true }));
       }
       const pick = hash(room.code) + room.round;
       if (posterFor !== pick) { posterFor = pick; art.replaceChildren(poster(pick)); }

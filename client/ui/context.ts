@@ -9,6 +9,9 @@ export interface Ctx {
   audio: AudioEngine;
   toast(text: string, kind?: 'info' | 'good' | 'bad'): void;
   openSettings(): void;
+  openHostMenu(): void;
+  /** Only offered to the admin; see `UiState.admin`. */
+  openAdmin(): void;
 }
 
 export interface View {

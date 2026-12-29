@@ -15,6 +15,8 @@ Players hear each other by voice, louder the closer they are in the map.
 - A voice is at full volume within 3 m and fades to nothing at 26 m
   (`VOICE_NEAR`, `VOICE_RANGE` in `shared/voice.ts`). It comes from the left or
   right as the speaker stands, and is muffled behind walls.
+- The host can mute a player's voice for the whole room from the host menu. The
+  server then drops it, and that player's microphone button says so.
 
 ## Who hears whom
 

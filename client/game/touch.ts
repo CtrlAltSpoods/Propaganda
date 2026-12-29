@@ -119,11 +119,11 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
   };
   const up = make('up', 'Up'), down = make('down', 'Down');
   const jump = make('jump', 'Jump', 'tp-big'), crouch = make('crouch', 'Crouch'), stamp = make('stamp', 'Stamp', 'tp-big tp-red'),
-    become = make('become', 'Become', 'tp-big tp-mustard'), hold = make('hold', 'Hold angle'), fly = make('fly', 'Pin and fly'), taunt = make('taunt', 'Taunt'),
+    become = make('become', 'Become', 'tp-big tp-mustard'), hold = make('hold', 'Hold angle'), fly = make('fly', 'Fly'), taunt = make('taunt', 'Taunt'),
     decoy = make('decoy', 'Decoy'), leaflet = make('leaflets', 'Leaflets'), megaphone = make('megaphone', 'Megaphone');
   const buttons = h('div', { class: 'tp-actions' },
-    h('div', { class: 'tp-row' }, fly.el, hold.el, taunt.el, decoy.el, leaflet.el, megaphone.el),
-    h('div', { class: 'tp-row' }, crouch.el, down.el, up.el, jump.el, become.el, stamp.el));
+    h('div', { class: 'tp-row' }, hold.el, taunt.el, decoy.el, leaflet.el, megaphone.el),
+    h('div', { class: 'tp-row' }, fly.el, crouch.el, down.el, up.el, jump.el, become.el, stamp.el));
 
   const tauntTray = h('div', { class: 'tp-taunts', role: 'group', 'aria-label': 'Taunts' },
     h('div', { class: 'tp-btn', role: 'button', 'data-taunt': 'any' }, h('span', {}, 'Any')),
@@ -377,7 +377,7 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
       crouch.draw(playing && !free);
       flag(crouch.el, 'on', crouched);
       become.draw(prop && !v.flying, !!v.target);
-      fly.draw(prop && !!v.prop, true, '', v.flying ? 'Back to prop' : 'Pin and fly');
+      fly.draw(prop && !!v.prop, true, '', v.flying ? 'Back' : 'Fly');
       flag(fly.el, 'on', v.flying);
       hold.draw(prop && !!v.prop && !v.flying, true, '', v.locked ? 'Let go' : 'Hold angle');
       flag(hold.el, 'on', v.locked);

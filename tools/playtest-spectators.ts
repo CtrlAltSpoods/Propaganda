@@ -74,7 +74,7 @@ try {
   await host.page.getByRole('button', { name: 'Create a room' }).click();
   await host.page.locator('.lobby').waitFor();
   const code = await host.page.locator('strong.code').innerText();
-  const box = host.page.getByLabel('Allow spectators');
+  const box = host.page.locator('.lobby').getByLabel('Allow spectators');
   check('spectators are off in a new room', !(await box.isChecked()));
   await wanda.page.getByRole('button', { name: 'Refresh' }).click();
   const row = (p: Person) => p.page.locator('.rooms li').filter({ hasText: hostName });
@@ -165,7 +165,7 @@ try {
   check('the Up button lifts the camera', at(vic)[1]! > t1[1]! + 1);
   check('jump and stamp are not shown to a spectator', !(await vic.page.locator('.touch-pad [data-touch="jump"]').isVisible()) && !(await vic.page.locator('.touch-pad [data-touch="stamp"]').isVisible()));
 
-  // The hunt: go to the hunter, who turns round and sees the camera.
+  // The hunt: go to the hunter, who turns round and sees nothing.
   const hunter = host.got.filter((m) => m.t === 'round').at(-1).role === 'hunter' ? host : pip;
   const prop = hunter === host ? pip : host;
   await hunter.page.locator('.blindfold').waitFor({ state: 'hidden', timeout: 30_000 });
@@ -185,8 +185,9 @@ try {
   // Half a turn is more than the page is wide, so the movement is told to the game directly.
   for (let i = 0; i < 24; i++) await hunter.page.evaluate(() => { document.dispatchEvent(new MouseEvent('mousemove', { movementX: 60 })); });
   await hunter.page.waitForTimeout(500);
-  await shot(hunter, '4-sees-cameras');
-  check('players are sent both cameras', [hunter, prop].every((p) => snap(p).cameras.length === 2));
+  await shot(hunter, '4-sees-none');
+  check('the prop is sent both cameras, the hunter none', snap(prop).cameras.length === 2 && snap(hunter).cameras.length === 0);
+  check('spectators are sent each other', snap(wanda).cameras.length === 2);
   await shot(prop, '4-prop');
 
   // What a spectator writes stays with spectators.

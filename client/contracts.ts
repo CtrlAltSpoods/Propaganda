@@ -1,6 +1,6 @@
 /** Interfaces between client modules. CONTRACT FILE. */
 import type {
-  ActiveProp, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState,
+  ActiveProp, Ban, BanRecord, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState,
   RoomSummary, Vec3,
 } from '../shared/types.ts';
 import type { CollisionWorld } from '../shared/physics/contract.ts';
@@ -194,9 +194,13 @@ export interface UiState {
   connection: 'online' | 'connecting' | 'offline';
   me: Identity | null;
   discordEnabled: boolean;
+  /** This player may open the admin menu. The server checks again on every admin request. */
+  admin?: boolean;
   rooms: RoomSummary[];
   maps: MapSummary[];
   room: RoomState | null;
+  /** Who is banned from the room. Only its host is told. */
+  bans: Ban[];
   /** The chosen map's download, in bytes; null or absent when there is none. */
   download?: { done: number; total: number } | null;
   hud: Hud | null;
@@ -208,7 +212,19 @@ export interface UiState {
   result: { winner: 'props' | 'hunters'; survivors: string[]; reason: string; youWon: boolean } | null;
 }
 
+/** What the admin menu can do. Each rejects with an Error whose message can be shown as is. */
+export interface AdminActions {
+  /** Current and past, newest first. The changes below resolve to the new list. */
+  bans(): Promise<BanRecord[]>;
+  liftBan(id: string): Promise<BanRecord[]>;
+  /** Makes a current or past ban cover the whole server. */
+  extendBan(id: string): Promise<BanRecord[]>;
+  /** Deletes a past ban. */
+  forgetBan(id: string): Promise<BanRecord[]>;
+}
+
 export interface UiActions {
+  admin: AdminActions;
   playAsGuest(name: string): Promise<void>;
   loginDiscord(): void;
   logout(): Promise<void>;
@@ -224,7 +240,14 @@ export interface UiActions {
   /** Asks for a side when roles are drawn. */
   prefer(role: RolePreference): void;
   startMatch(): void;
+  // Host only. The server refuses them from anyone else.
   kick(id: string): void;
+  ban(id: string): void;
+  unban(id: string): void;
+  mute(id: string, muted: boolean): void;
+  makeHost(id: string): void;
+  /** `round` is the one the host was looking at when asked. */
+  matchControl(what: 'end' | 'restart' | 'lobby', round: number): void;
   chat(text: string): void;
   /** Rejects with an Error whose message can be shown as is. */
   importMap(file: File, name: string, onProgress: (fraction: number) => void): Promise<{ summary: MapSummary; warnings: string[] }>;
@@ -247,6 +270,8 @@ export interface Ui {
   /** `aside`: only spectators can read it. */
   chat(from: string | null, name: string, text: string, aside?: boolean): void;
   toast(text: string, kind?: 'info' | 'good' | 'bad'): void;
+  /** Does nothing for anyone but the host. */
+  openHostMenu(): void;
   /** Kill feed line. */
   feed(text: string): void;
   hitMarker(kind: 'hit' | 'wrong'): void;
