@@ -64,6 +64,7 @@ for (const [name, p] of Object.entries(pages)) {
   await p.locator('dialog.levels[open]').waitFor();
   check(`${name}: the window fits`, await fits(p, 'dialog.levels'));
   check(`${name}: only the first hunter is open`, await p.locator('.hunter:not(:disabled)').count() === 1);
+  await p.waitForFunction(() => [...document.querySelectorAll('.hunter img')].every((i) => (i as HTMLImageElement).src.startsWith('data:')), null, { timeout: 5000 }).catch(() => {});
   check(`${name}: hunters have pictures`, await p.locator('.hunter img[src^="data:"]').count() === await p.locator('.hunter').count());
   await shot(p, `${name}-picker`);
   await p.locator('dialog.levels').getByRole('button', { name: 'Close' }).tap();

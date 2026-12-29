@@ -118,14 +118,22 @@ export function levelsUi(ctx: Ctx) {
     },
   };
 
-  function open(): void {
-    // Drawn when first looked at, so that starting the game does not wait for them.
+  /** Pictures are drawn when first looked at. A model still being fetched has none yet, so ask again shortly. */
+  function pictures(): void {
+    let waiting = false;
     for (const c of cards) {
       const src = picture(c.m.id);
-      show(c.img, !!src);
+      // Hidden without giving up its place, so that the cards do not jump when it arrives.
+      css(c.img, 'visibility', src ? 'visible' : 'hidden');
       if (src && c.img.src !== src) c.img.src = src;
+      waiting ||= !src;
     }
+    if (waiting) setTimeout(() => { if (dialog.open) pictures(); }, 200);
+  }
+
+  function open(): void {
     draw();
     dialog.showModal();
+    pictures();
   }
 }
