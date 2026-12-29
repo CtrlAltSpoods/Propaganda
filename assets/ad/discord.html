@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8">
+<style>
+@font-face { font-family: Ministry; src: url('../../client/ui/font/ministry.ttf'); }
+* { box-sizing: border-box; margin: 0 }
+body { width: 1920px; height: 1200px; position: relative; overflow: hidden; font-family: Ministry; color: #2c2a2b;
+  background: radial-gradient(circle, #8f1f1d24 2.2px, #0000 2.6px) 0 0/12px 12px, repeating-conic-gradient(from 0deg at 50% 46%, #e9b23c 0 7.5deg, #dc9f2b 7.5deg 15deg); }
+.shot { position: absolute; width: 908px; height: 396px; border: 10px solid #f3e3c0; box-shadow: 0 0 0 5px #2c2a2b, 12px 14px 0 5px #2c2a2b55; background-repeat: no-repeat; }
+.a, .b { top: 34px } .c, .d { top: 674px } .a, .c { left: 34px } .b, .d { right: 34px }
+.a { background: url(shots/town.jpg) 50% 34%/100% }
+.b { background: url(shots/nightmarket.jpg) 100% 25%/136% }
+.c { background: url(shots/resort.jpg) 55% 67%/129% }
+.d { background: url(shots/themepark.jpg) 50% 30%/100% }
+.logo { position: absolute; left: 50%; top: 316px; width: 1090px; translate: -50%; filter: drop-shadow(0 8px 0 #2c2a2b66) }
+.say { position: absolute; top: 466px; height: 172px; width: 330px; display: grid; place-content: center; text-align: center; font-size: 72px; line-height: 1.04; text-transform: uppercase; color: #8f1f1d }
+.l { left: 44px } .r { right: 34px }
+.bar { position: absolute; inset: auto 0 0; height: 104px; background: #1f3a52; border-top: 8px solid #f3e3c0; color: #f3e3c0; display: grid; place-content: center; font-size: 74px; letter-spacing: 2px; line-height: 1 }
+</style>
+<div class="shot a"></div><div class="shot b"></div><div class="shot c"></div><div class="shot d"></div>
+<div class="say l">Trust<br>no chair</div><div class="say r">Free in your<br>browser</div>
+<img class="logo" src="../branding/propergander-logo.svg">
+<div class="bar">propergander.ctrlaltspoods.com</div>
