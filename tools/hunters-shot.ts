@@ -9,14 +9,14 @@
  * frames a second.
  */
 import { mkdirSync } from 'node:fs';
-import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import { launchChrome } from './chrome.ts';
 
 const args = process.argv.slice(2);
 const [w, h] = /^\d+x\d+$/.test(args[0] ?? '') ? args.shift()!.split('x').map(Number) : [1600, 900];
 const server = await createServer({ server: { port: 5194, strictPort: false }, logLevel: 'warn' });
 await server.listen();
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launchChrome();
 mkdirSync('test-output', { recursive: true });
 for (let i = 0; i + 1 < args.length; i += 2) {
   const page = await browser.newPage({ viewport: { width: w!, height: h! }, deviceScaleFactor: 1 });

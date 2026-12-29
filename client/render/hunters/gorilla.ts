@@ -4,7 +4,7 @@ import { PERSON } from '../../../shared/constants.ts';
 import { INK } from '../../../shared/palette.ts';
 import { armband, armbandPlate, ball, box, fuse, type HunterKit, lathe, placed, type Plate, rig, STAMP } from './kit.ts';
 
-const FUR = INK.black, SKIN = INK.darkBrown;
+const FUR = INK.black, SKIN = INK.brown;
 
 const kit: HunterKit = {
   poster: {
