@@ -12,7 +12,7 @@ import type { Identity } from '../../shared/types.ts';
 import { createDiscordAuth } from '../auth/discord.ts';
 import { cleanName } from '../auth/name.ts';
 import { createSessions, createSigner } from '../auth/session.ts';
-import type { Hub, Logger, MapStore } from '../contracts.ts';
+import type { Hub, LevelBook, Logger, MapStore } from '../contracts.ts';
 import type { Config } from './config.ts';
 import { clientAddress, createLimiter, HttpError, isSameOrigin, readJson, redirect, sendJson } from './http.ts';
 import { createPacks, createStatic, sendFile } from './static.ts';
@@ -32,6 +32,7 @@ export interface AppOptions {
   sessionSecret: string;
   maps: MapStore;
   hub: Hub;
+  levels?: LevelBook;
   log: Logger;
   /** Folder of the built client. */
   clientDir: string;
@@ -158,6 +159,9 @@ export async function createApp(opts: AppOptions): Promise<App> {
         if (!discord) return redirect(res, '/?error=discord');
         try {
           const { identity, room } = await discord.finish(req, res, url.searchParams);
+          // A guest who signs in keeps what they earned.
+          const before = sessions.read(req)?.identity;
+          if (before?.kind === 'guest') opts.levels?.move(before.id, identity.id);
           sessions.start(res, identity);
           return redirect(res, room ? `/?room=${room}` : '/');
         } catch (err) {
@@ -289,7 +293,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
       }, CLOSE_GRACE_MS);
       let giveUp: NodeJS.Timeout | undefined;
       await Promise.race([
-        Promise.all([stopped, uploads.close()]),
+        Promise.all([stopped, uploads.close(), opts.levels?.flush()]),
         new Promise((resolve) => { giveUp = setTimeout(resolve, CLOSE_LIMIT_MS); }),
       ]);
       clearTimeout(drop);

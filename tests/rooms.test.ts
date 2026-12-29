@@ -10,10 +10,11 @@ import type { CollisionWorld } from '../shared/physics/index.ts';
 import { getProp } from '../shared/props/catalog.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
 import type { ActiveProp, Identity, InputCmd, LoadedMap, MapDef, PropChoices, RolePreference, RoomState, Vec3 } from '../shared/types.ts';
-import type { Logger, MapStore } from '../server/contracts.ts';
+import type { LevelBook, Logger, MapStore } from '../server/contracts.ts';
 import { buildNav } from '../server/game/bots.ts';
 import { History } from '../server/game/combat.ts';
 import { createHub, type GameHub } from '../server/game/hub.ts';
+import { createLevelBook } from '../server/levels/book.ts';
 import { Room } from '../server/game/room.ts';
 import { Bucket, cleanChat, cleanCode, mergeSettings, parseClientMsg } from '../server/game/validate.ts';
 import { DEFAULT_SETTINGS } from '../shared/constants.ts';
@@ -106,13 +107,13 @@ const quiet: Logger = { info() {}, warn() {}, error(msg, extra) { console.error(
 class Harness {
   t = 1_000_000;
   hub: GameHub;
-  constructor(seed = 7, maps = fakeMaps()) {
+  constructor(seed = 7, maps = fakeMaps(), levels?: LevelBook) {
     let a = seed;
     const rng = () => {
       a = (a * 1664525 + 1013904223) >>> 0;
       return a / 4294967296;
     };
-    this.hub = createHub({ maps, log: quiet, now: () => this.t, rng, manualTick: true, createWorld: fakeWorld, buildNav });
+    this.hub = createHub({ maps, log: quiet, levels, now: () => this.t, rng, manualTick: true, createWorld: fakeWorld, buildNav });
   }
   /** Advances the clock in 1/60 s ticks. */
   run(ms: number) {
@@ -164,8 +165,8 @@ class Client {
 }
 
 /** Two players in a started round, loaded and in the hiding phase. */
-async function startedPair(settings: Partial<typeof DEFAULT_SETTINGS> = {}) {
-  const h = new Harness();
+async function startedPair(settings: Partial<typeof DEFAULT_SETTINGS> = {}, levels?: LevelBook) {
+  const h = new Harness(7, fakeMaps(), levels);
   const a = h.join('ann'), b = h.join('bob');
   a.say({ t: 'create', settings: { mapId: 'field', hideSeconds: 10, huntSeconds: 60, rounds: 2, ...settings } });
   h.hub.tick();
@@ -277,7 +278,7 @@ describe('cheating', () => {
     const now = 1000, sent: ServerMsg[] = [];
     const link = { send: (m: ServerMsg) => void sent.push(m), raw: (t: string) => void sent.push(JSON.parse(t)), binary() {}, congested: () => false, ping: 0 };
     const room = new Room('ABCDE', { ...DEFAULT_SETTINGS, mapId: 'field' }, {
-      maps: fakeMaps(), log: quiet, now: () => now, rng: () => 0.5, createWorld: fakeWorld,
+      maps: fakeMaps(), log: quiet, levels: createLevelBook(), now: () => now, rng: () => 0.5, createWorld: fakeWorld,
       createBot: () => { throw new Error('no bots here'); }, buildNav, onMemberGone() {}, onClosed() {},
     });
     const who = (name: string): Identity => ({ id: `g_${name}`, name, avatarUrl: null, kind: 'guest' });
@@ -849,6 +850,80 @@ describe('rounds', () => {
     } else {
       h.run(500);
       expect(views.at(-1)).toMatchObject({ role: 'prop', people: 1, objects: 2 });
+    }
+  });
+});
+
+describe('experience', () => {
+  const whole = 10_000 + 60_000 + 200;
+
+  it('is given after a round to people who played, and shown to everyone as a level', async () => {
+    const { h, hunter, prop } = await startedPair();
+    expect(prop.last('progress')!.progress).toEqual({ xp: 0, hunter: 'inspector', gain: null });
+    prop.walk(5, { mz: 1 });
+    h.run(whole);
+    // The hunter never touched anything, so the prop was as good as alone.
+    expect(prop.last('progress')!.progress.gain).toMatchObject({ limit: 'bots', total: 15 });
+    expect(hunter.last('progress')!.progress.gain).toBeNull();
+
+    h.run(ROUND_END_MS);
+    await h.settle();
+    for (const c of [hunter, prop]) c.say({ t: 'loaded', round: 2 });
+    h.run(50);
+    hunter.walk(5, { mz: 1 });
+    prop.walk(5, { mz: 1 });
+    h.run(whole);
+    const gains = [hunter, prop].map((c) => c.last('progress')!.progress.gain!);
+    expect(gains.map((g) => g.total).sort((a, b) => a - b)).toEqual([20, 60]);
+    expect(gains.find((g) => g.total === 60)!.limit).toBe('short');
+    expect(prop.me.level).toBe(1);
+  });
+
+  it('lets a player wear what they unlocked, from the next round on', async () => {
+    const levels = createLevelBook();
+    levels.award('g_ann', 100, false);
+    const h = new Harness(7, fakeMaps(), levels);
+    const a = h.join('ann'), b = h.join('bob');
+    b.say({ t: 'hunter', id: 'gander' });
+    expect(b.last('error')).toMatchObject({ code: 'locked', message: 'The Gander unlocks at level 2.' });
+    a.say({ t: 'create', settings: { mapId: 'field', hideSeconds: 10, huntSeconds: 60, rounds: 2 } });
+    a.say({ t: 'hunter', id: 'gander' });
+    expect(a.last('progress')!.progress.hunter).toBe('gander');
+    b.say({ t: 'join', code: a.room.code });
+    expect(b.room.players.find((p) => p.id === a.id)).toMatchObject({ level: 2, hunter: 'gander' });
+    a.say({ t: 'start' });
+    await h.settle();
+    for (const c of [a, b]) c.say({ t: 'loaded', round: 1 });
+    h.run(50);
+    a.say({ t: 'hunter', id: 'inspector' });
+    h.run(whole);
+    expect(a.me.hunter).toBe('gander');
+    h.run(ROUND_END_MS);
+    expect(a.me.hunter).toBe('inspector');
+  });
+
+  it('is taken back for the whole match from a player caught cheating', async () => {
+    const levels = createLevelBook();
+    levels.award('g_ann', 7, false);
+    levels.award('g_bob', 7, false);
+    const { h, a, b } = await startedPair({ rounds: 4 }, levels);
+    for (let round = 1; ; round++) {
+      a.walk(5, { mz: 1 });
+      b.walk(5, { mz: 1 });
+      const hunter = a.last('round')!.role === 'hunter' ? a : b;
+      if (round === 3) {
+        expect(levels.get(hunter.id).xp).toBeGreaterThan(7);
+        hunter.say({ t: 'tampered', what: 'blindfold' });
+        expect(hunter.last('left')!.reason).toBe('cheating');
+        expect(levels.get(hunter.id).xp).toBe(7);
+        const other = hunter === a ? b : a;
+        expect(levels.get(other.id).xp).toBeGreaterThan(7);
+        return;
+      }
+      h.run(whole + ROUND_END_MS);
+      await h.settle();
+      for (const c of [a, b]) c.say({ t: 'loaded', round: round + 1 });
+      h.run(50);
     }
   });
 });

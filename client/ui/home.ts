@@ -40,7 +40,7 @@ export function homeScreen(ctx: Ctx): View {
 
   // ---- top strip
   const who = h('div', { class: 'who' });
-  const top = h('header', { class: 'strip' }, h('h1', {}, wordmark()), who,
+  const top = h('header', { class: 'strip' }, h('h1', {}, wordmark()), who, ctx.levels.chip(),
     button('Settings', ctx.openSettings, 'plain small'),
     button('Sign out', () => void actions.logout().catch(() => ctx.toast('Could not sign out. Try again.', 'bad')), 'plain small'));
 

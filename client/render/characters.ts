@@ -167,6 +167,19 @@ class Person implements Figure {
   }
 }
 
+/**
+ * A hunter standing still with the stamp out, facing +Z, for the picker's
+ * pictures. Every id is drawn as the default hunter until it has a model.
+ */
+export function hunterFigure(id: string, mat: THREE.Material): THREE.Object3D {
+  const person = new Person('hunter', 'picker', mat);
+  person.update({
+    id: 'picker', name: '', pos: [0, 0, 0], yaw: -Math.PI, pitch: -0.5, role: 'hunter', prop: null, hunter: id,
+    moving: false, grounded: true, isSelf: false, showName: false,
+  }, 0, 1);
+  return person.root;
+}
+
 interface Actor {
   key: string;
   object: THREE.Object3D;

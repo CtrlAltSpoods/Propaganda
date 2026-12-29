@@ -67,6 +67,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'leave': return { t: 'leave' };
     case 'ready': return typeof m.ready === 'boolean' ? { t: 'ready', ready: m.ready } : null;
     case 'prefer': return m.role === 'any' || m.role === 'prop' || m.role === 'hunter' ? { t: 'prefer', role: m.role } : null;
+    case 'hunter': return typeof m.id === 'string' && m.id.length <= 32 ? { t: 'hunter', id: m.id } : null;
     case 'start': return { t: 'start' };
     case 'kick': return typeof m.id === 'string' && m.id.length <= 64 ? { t: 'kick', id: m.id } : null;
     case 'chat': return typeof m.text === 'string' && m.text.length <= MAX_CHAT * 4 ? { t: 'chat', text: m.text } : null;

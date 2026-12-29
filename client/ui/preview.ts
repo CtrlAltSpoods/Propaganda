@@ -7,7 +7,8 @@ import { BUILTIN_MAPS, summarise } from '../../shared/maps/index.ts';
 import type { MapSummary, RoomPlayer, RoomState } from '../../shared/types.ts';
 import type { Hud, UiActions, UiState } from '../contracts.ts';
 import { createAudio } from '../audio/index.ts';
-import { createUi, usePropIcons } from './index.ts';
+import { levelFor, xpAt } from '../../shared/levels.ts';
+import { createUi, useHunterIcons, usePropIcons } from './index.ts';
 
 const q = new URLSearchParams(location.search);
 const scene = q.get('s') ?? 'title';
@@ -36,7 +37,7 @@ if (grain) {
 
 // ---- made-up state
 const person = (id: string, name: string, more: Partial<RoomPlayer> = {}): RoomPlayer => ({
-  id, name, avatarUrl: null, kind: 'guest', role: 'prop', alive: true, connected: true, ready: true, prefers: 'any', score: 0, catches: 0, ping: 32, ...more,
+  id, name, avatarUrl: null, kind: 'guest', role: 'prop', alive: true, connected: true, ready: true, prefers: 'any', level: more.kind === 'bot' ? 0 : 3, hunter: 'inspector', score: 0, catches: 0, ping: 32, ...more,
 });
 const imported = (id: string, name: string, more: Partial<MapSummary> = {}): MapSummary => ({
   id, name, tagline: '', description: 'Imported map', imported: true, propCount: 48, ownerId: 'g_me', ...more,
@@ -88,6 +89,7 @@ const actions: UiActions = {
   updateRoom: (s) => { log('updateRoom')(s); const now = { ...current.room!, settings: { ...current.room!.settings, ...s } }; current.room = now; ui.set({ room: now }); },
   prefer: (role) => { log('prefer')(role); const now = { ...current.room!, players: current.room!.players.map((p) => (p.id === 'g_me' ? { ...p, prefers: role } : p)) }; current.room = now; ui.set({ room: now }); },
   toggleMic: log('toggleMic'),
+  pickHunter: (id) => { log('pickHunter')(id); current.progress = { ...current.progress!, hunter: id }; ui.set({ progress: current.progress }); },
   setReady: log('setReady'), startMatch: () => ui.set({ screen: 'loading' }), kick: log('kick'), chat: (t) => { log('chat')(t); ui.chat('g_me', 'Robin', t); },
   importMap: async (file, name, progress) => {
     log('importMap')(file.name, name);
@@ -123,7 +125,14 @@ const actions: UiActions = {
 
 const ui = createUi(document.querySelector('#ui')!, actions, createAudio());
 usePropIcons(() => `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1 3h8v1H1zM4 4h2v5H4z" fill="#7a4a2b"/></svg>')}`);
+useHunterIcons((id) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M4 1h2v2H4zM3 3h4v4H3zM3 7h1v2H3zM6 7h1v2H6z" fill="hsl(${id.length * 40} 50% 40%)"/></svg>`)}`);
+// ?xp=260 sets the experience, and the round before gave 85 of it.
+const xp = Number(q.get('xp') ?? 260);
 const current: Partial<UiState> = {
+  progress: {
+    xp, hunter: levelFor(xp) > 1 ? 'gander' : 'inspector',
+    gain: { total: 85, parts: [{ why: 'part', xp: 20 }, { why: 'win', xp: 30 }, { why: 'hiding', xp: 25 }, { why: 'taunt', xp: 10 }], limit: xp < xpAt(2) ? 'bots' : null },
+  },
   connection: 'online', me: { id: 'g_me', name: 'Robin', avatarUrl: null, kind: 'guest' }, discordEnabled: true, maps, room,
   rooms: [
     { code: 'K7PQ', hostName: 'Sideboard Sid', mapName: 'The Print Works', players: 5, maxPlayers: 12, phase: 'lobby' },

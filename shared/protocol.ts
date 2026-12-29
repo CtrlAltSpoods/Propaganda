@@ -4,6 +4,7 @@
  * The connection is authenticated by the session cookie set by /api/guest or
  * the Discord callback. The server owns all state: clients send intent only.
  */
+import type { Progress } from './levels.ts';
 import type {
   Decoy, InputCmd, MoveState, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState, Vec3,
 } from './types.ts';
@@ -26,6 +27,8 @@ export type ClientMsg =
   | { t: 'settings'; settings: Partial<RoomSettings> } // host, lobby only
   | { t: 'ready'; ready: boolean } // lobby
   | { t: 'prefer'; role: RolePreference } // lobby
+  /** Wear this hunter model. In or out of a room; during a match it is put on for the next round. */
+  | { t: 'hunter'; id: string }
   | { t: 'start' } // host, lobby only
   | { t: 'kick'; id: string } // host
   | { t: 'chat'; text: string }
@@ -99,11 +102,13 @@ export type GameEvent =
 
 export type ErrorCode =
   | 'bad_request' | 'not_signed_in' | 'no_room' | 'room_full' | 'not_host'
-  | 'wrong_phase' | 'need_players' | 'bad_map' | 'rate_limited' | 'kicked' | 'banned' | 'replaced' | 'version';
+  | 'wrong_phase' | 'need_players' | 'bad_map' | 'rate_limited' | 'kicked' | 'banned' | 'replaced' | 'version' | 'locked';
 
 export type ServerMsg =
   | { t: 'welcome'; id: string; now: number }
   | { t: 'pong'; at: number; now: number }
+  /** The receiver's own experience and hunter: after welcome, after a choice, and with `gain` after a round. */
+  | { t: 'progress'; progress: Progress }
   /** Full room state: on join and whenever anything in it changes. */
   | { t: 'room'; room: RoomState }
   | { t: 'left'; reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'closed' }

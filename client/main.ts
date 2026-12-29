@@ -16,7 +16,7 @@ import { wantsLite } from './net/packs.ts';
 import { ServerClock } from './net/clock.ts';
 import { createConnection } from './net/connection.ts';
 import { createRenderer } from './render/index.ts';
-import { createUi, usePropIcons } from './ui/index.ts';
+import { createUi, useHunterIcons, usePropIcons } from './ui/index.ts';
 import { createVoice } from './voice/index.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -38,6 +38,7 @@ let menuOpen = false;
 let chatOpen = false;
 let scoreboardOpen = false;
 let result: UiState['result'] = null;
+let progress: NonNullable<UiState['progress']> | null = null;
 /** Room to enter as soon as the server says hello: a share link, or the room a dropped connection left. */
 let wantRoom: string | null = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? null;
 let showcased: string | null = null;
@@ -106,6 +107,8 @@ const actions: UiActions = {
     enterHome();
   },
   loginDiscord() {
+    // A guest may do this from inside a room, to keep their level.
+    wantRoom ??= room?.code ?? null;
     if (wantRoom) sessionStorage.setItem(ROOM_KEY, wantRoom);
     // The server brings the player back to /?room=CODE, so an invite survives signing in.
     location.href = wantRoom ? `/api/auth/discord?room=${encodeURIComponent(wantRoom)}` : '/api/auth/discord';
@@ -119,7 +122,8 @@ const actions: UiActions = {
     } finally {
       me = null;
       selfId = '';
-      ui.set({ me: null });
+      progress = null;
+      ui.set({ me: null, progress });
       updateScreen();
     }
   },
@@ -134,6 +138,7 @@ const actions: UiActions = {
   updateRoom: (s) => request({ t: 'settings', settings: s }),
   setReady: (ready) => request({ t: 'ready', ready }),
   prefer: (role) => request({ t: 'prefer', role }),
+  pickHunter: (id) => request({ t: 'hunter', id }),
   startMatch: () => request({ t: 'start' }),
   kick: (id) => request({ t: 'kick', id }),
   chat: (text) => {
@@ -241,6 +246,7 @@ const game = new Game({
   loadMap: mapLoader.load,
 });
 usePropIcons((id) => renderer.propIcon(game.currentMap, id));
+useHunterIcons((id) => renderer.hunterIcon(id));
 watchCovers({ view: canvas, root, active: () => screen === 'game', report: (what) => send({ t: 'tampered', what }) });
 
 // ------------------------------------------------------------------ screens
@@ -357,9 +363,15 @@ function onMessage(msg: ServerMsg): void {
       else if (msg.reason === 'closed') ui.toast('The room was closed.', 'info');
       void refreshRooms();
       break;
+    case 'progress':
+      // Picking a hunter must not clear away what the last round gave.
+      progress = { ...msg.progress, gain: msg.progress.gain ?? (result ? progress?.gain ?? null : null) };
+      ui.set({ progress });
+      break;
     case 'round':
       result = null;
-      ui.set({ result });
+      if (progress?.gain) progress = { ...progress, gain: null };
+      ui.set({ result, progress });
       // The round's map takes the place of the menu backdrop in the renderer.
       showcased = null;
       void game.onRound(msg).then(updateScreen);
