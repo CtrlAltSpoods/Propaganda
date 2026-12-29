@@ -115,3 +115,18 @@ function skeleton(): THREE.Object3D {
   root.updateMatrixWorld(true);
   return root;
 }
+
+import { paintOver } from '../tools/realistic/people-textures.ts';
+
+describe('painting over insignia', () => {
+  it('replaces what is inside a patch with the cloth around it, and nothing else', () => {
+    const w = 40, h = 40;
+    const data = new Uint8Array(w * h * 4);
+    for (let i = 0; i < w * h; i++) data.set([60, 90, 130, 255], i * 4);
+    // A red flag in the middle.
+    for (let y = 15; y < 25; y++) for (let x = 12; x < 28; x++) data.set([220, 20, 20, 255], (y * w + x) * 4);
+    const out = paintOver({ data, width: w, height: h }, [{ x: 0.25, y: 0.3, w: 0.5, h: 0.4 }]);
+    for (let i = 0; i < w * h; i++) expect(Array.from(out.data.slice(i * 4, i * 4 + 4))).toEqual([60, 90, 130, 255]);
+    expect(data[(20 * w + 20) * 4]).toBe(220);
+  });
+});
