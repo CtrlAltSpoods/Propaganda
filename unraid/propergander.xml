@@ -14,10 +14,11 @@
   <TemplateURL/>
   <Icon>https://raw.githubusercontent.com/CtrlAltSpoods/Propaganda/main/assets/branding/propergander-icon.png</Icon>
   <Config Name="Web port" Target="3000" Default="3000" Mode="tcp" Description="Port players connect to." Type="Port" Display="always" Required="true" Mask="false">3000</Config>
-  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/propergander" Mode="rw" Description="Imported maps and the sign-in key." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/propergander</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/propergander" Mode="rw" Description="Imported maps, the ban list and the sign-in key." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/propergander</Config>
   <Config Name="Public address" Target="PUBLIC_URL" Default="" Mode="" Description="The address players open, such as https://propergander.example.com. Needed for Discord sign-in." Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Discord client ID" Target="DISCORD_CLIENT_ID" Default="" Mode="" Description="Leave empty for guest play only." Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Discord client secret" Target="DISCORD_CLIENT_SECRET" Default="" Mode="" Description="From the Discord developer portal. Keep it private." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Admin's Discord user ID" Target="ADMIN_DISCORD_ID" Default="" Mode="" Description="Who may open the admin menu: the long number from Copy User ID in Discord, not a name. Separate several with commas. Needs Discord sign-in." Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Behind a reverse proxy" Target="TRUST_PROXY" Default="0|1" Mode="" Description="Set to 1 only when all traffic arrives through your own reverse proxy." Type="Variable" Display="advanced" Required="false" Mask="false">0</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User that owns the data folder." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group that owns the data folder." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>

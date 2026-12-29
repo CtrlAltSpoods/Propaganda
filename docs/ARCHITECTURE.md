@@ -33,6 +33,23 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
   side in the lobby: preferring hunter makes their turn come round three times
   as often, preferring prop a third as often. It never changes how many hunt.
 
+## Spectators
+
+The host turns on `RoomSettings.allowSpectators`, which is off by default and may be
+changed at any time. Turning it off sends the spectators out. They join with `watch`
+instead of `join`, and the server accepts only a Discord identity, never one that is
+banned or removed. They are in `RoomState.watchers` and not in `players`, so they
+take no player's place and change neither the number of hunters nor the start. A
+room holds `MAX_WATCHERS`. (The role `spectator` is something else: a player who is
+out, or waiting for the next round.)
+
+The client flies the camera through walls and sends `camera`; the server keeps it near
+the map and passes it to everyone in `snap.cameras`, except to blindfolded hunters.
+As everyone can see where a camera goes, a spectator is told no more than a hunter:
+no props while they hide, and no names on them after that. During a round, what
+spectators say or write reaches only other spectators. `tools/playtest-spectators.ts`
+plays a round with two of them.
+
 ## Cheating and bans
 
 The server is what keeps secrets: while a hunter is blindfolded or under leaflets
@@ -46,14 +63,25 @@ catches people who hide elements, not people who rewrite the game.
 `bans`. Only cheating raises the alarm (`cheater`). A ban lasts as long as the
 room and covers the player's id and their browser, which `/api/me` marks with a
 cookie that outlives signing out. A guest who clears their cookies or opens a
-private window is a stranger again. `tools/playtest-cheat.ts` tries the cheats and
+private window is a stranger again.
+
+`server/admin/bans.ts` remembers every ban in `DATA_DIR/bans.json`: name, player id, browser
+mark, room, reason and times, and nothing else. Past bans go after 90 days. The admin can lift
+any ban, one for cheating included, and extend one to the whole server, which then lasts until
+it is lifted. The browser marks are never sent to the page. `tools/playtest-cheat.ts` tries the cheats and
 the honest cases that must never be taken for one.
+
+## The admin
+
+`ADMIN_DISCORD_ID` names the Discord accounts that may use the admin menu. `api()` in
+`server/http/app.ts` checks this on every request under `/api/admin/`, so routes added there need
+no check of their own. The menu's pages are the `pages` list in `client/ui/admin.ts`.
 
 ## HTTP API
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/me` | `{ identity: Identity \| null, discordEnabled: boolean }` |
+| `GET /api/me` | `{ identity: Identity \| null, discordEnabled: boolean, admin?: true }` |
 | `POST /api/guest` `{ name }` | Creates a guest session, returns `{ identity }` |
 | `GET /api/auth/discord` | Starts Discord sign-in |
 | `GET /api/auth/discord/callback` | Finishes it, redirects to `/` (or `/?error=discord`) |
@@ -66,6 +94,13 @@ the honest cases that must never be taken for one.
 | `GET /api/maps/:id/props` | The uploader's `PropChoices` for an imported map |
 | `PUT /api/maps/:id/props` `PropChoices` | Uploader only, returns `{ summary, warnings }` |
 | `DELETE /api/maps/:id` | Uploader only |
+| `GET /api/sounds` | `CustomSounds`: the admin's own sounds, by sound |
+| `GET /api/sounds/<file>` | One of them; the address changes with its content, so it is cached for good |
+| `PUT /api/admin/sounds/:id?name=...` | Admin only. Raw MP3, M4A or WAV body, returns the new `CustomSounds` |
+| `DELETE /api/admin/sounds/:id` | Admin only: back to the default, returns the new `CustomSounds` |
+| `GET /api/admin/bans` | Admin only: `BanRecord[]`, current and past, newest first |
+| `POST /api/admin/bans/:id/lift`, `.../extend` | Admin only: lift it, or extend it to the whole server; returns the new list |
+| `DELETE /api/admin/bans/:id` | Admin only: delete a past ban; returns the new list |
 | `GET /packs/index.json` | `PackIndex`: the realistic maps and people that ship with the game |
 | `GET /packs/<name>?v=<hash>` | One of its files, cached for good; an old hash gives 404 |
 
@@ -79,10 +114,27 @@ It ships as one Docker container for Unraid ([UNRAID.md](UNRAID.md)). The server
 - `PUBLIC_URL` (`http://localhost:PORT`): builds the Discord redirect; `https:` turns on Secure cookies. Empty means unset.
 - `TRUST_PROXY=1`: take the client address from `X-Forwarded-For`. Otherwise ignore that header.
 - `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`: both or neither; empty means unset.
+- `ADMIN_DISCORD_ID`: the admin's Discord user ID, or several with commas; empty means there is no admin.
 - `SESSION_SECRET`: if unset, create a random one and keep it in `DATA_DIR`, so restarts do not sign players out.
 
 On `SIGTERM` the server closes rooms and exits within five seconds. Runtime code may
 import only `dependencies`, not `devDependencies`.
+
+## Custom sounds
+
+The admin may replace any default sound, for the whole server. `shared/sounds.ts`
+lists them with the longest and largest file each takes; a new `Sfx` must be added
+there, or the type check fails. Files live in `DATA_DIR/sounds`, and `index.json`
+there says which is which. The server tells the kind and length from the bytes
+(`server/sounds/probe.ts`) and takes only what every browser plays.
+
+Pages fetch the list when they open, on connecting and at the start of each round.
+`client/audio/custom.ts` brings each file to the loudness of the sound it replaces
+and cuts it at its limit. It then goes through the same path as the default, so
+volume settings, distance, direction and walls apply alike. Until a file has
+loaded, or if it cannot be played, the default is heard. Only one piece of custom
+music is kept decoded at a time, because five minutes take about 75 MB, or 50 MB
+on phones. `tools/playtest-sounds.ts` tries all this in Chrome.
 
 ## Touch screens
 

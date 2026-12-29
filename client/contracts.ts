@@ -1,10 +1,11 @@
 /** Interfaces between client modules. CONTRACT FILE. */
 import type {
-  ActiveProp, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState,
+  ActiveProp, BanRecord, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState,
   RoomSummary, Vec3,
 } from '../shared/types.ts';
 import type { CollisionWorld } from '../shared/physics/contract.ts';
 import type { GameEvent } from '../shared/protocol.ts';
+import type { CustomSounds, SoundId } from '../shared/sounds.ts';
 
 // ------------------------------------------------------------------ render
 // client/render/index.ts: export function createRenderer(canvas: HTMLCanvasElement): GameRenderer
@@ -26,6 +27,15 @@ export interface RenderPlayer {
   showName: boolean;
 }
 
+/** A spectator's camera, drawn as a little video camera. */
+export interface RenderCamera {
+  id: string;
+  name: string;
+  pos: Vec3;
+  yaw: number;
+  pitch: number;
+}
+
 export interface Frame {
   /** Seconds since the previous frame. */
   dt: number;
@@ -33,6 +43,8 @@ export interface Frame {
   camera: { pos: Vec3; yaw: number; pitch: number; fov: number };
   players: RenderPlayer[];
   decoys: Decoy[];
+  /** Spectators other than the viewer. */
+  cameras?: RenderCamera[];
   /** Real prop the player can turn into: outline it. -1 = none. */
   highlightProp: number;
   /** Draw the hunter's first-person stamp gun. */
@@ -96,6 +108,16 @@ export interface AudioEngine {
   /** One of TAUNT_COUNT comic taunts, 0-based. */
   taunt(id: number, pos: Vec3): void;
   music(track: 'menu' | 'hiding' | 'hunting' | 'none'): void;
+  /** The admin's own sounds. Each plays once it has loaded; until then, or if it cannot, the default does. */
+  setCustomSounds(sounds: CustomSounds): void;
+  /** Rejects, with a message fit to show, a file that this browser cannot play or that does not suit the sound. */
+  checkSound(id: SoundId, file: Blob): Promise<void>;
+  /**
+   * Plays one sound on its own, as loud as in the game, in place of the music.
+   * Resolves when it ends or is stopped; rejects when it cannot be played.
+   */
+  audition(id: SoundId, custom: boolean): Promise<void>;
+  stopAudition(): void;
 }
 
 export const TAUNT_NAMES = [
@@ -169,6 +191,8 @@ export interface Hud {
   /** Hunters wait blindfolded while props hide. */
   waiting: boolean;
   spectating: string | null;
+  /** Came only to watch, and flies a camera of their own. */
+  watching: boolean;
   pointerLocked: boolean;
   fps: number;
   ping: number;
@@ -179,6 +203,8 @@ export interface UiState {
   connection: 'online' | 'connecting' | 'offline';
   me: Identity | null;
   discordEnabled: boolean;
+  /** This player may open the admin menu. The server checks again on every admin request. */
+  admin?: boolean;
   rooms: RoomSummary[];
   maps: MapSummary[];
   room: RoomState | null;
@@ -193,7 +219,24 @@ export interface UiState {
   result: { winner: 'props' | 'hunters'; survivors: string[]; reason: string; youWon: boolean } | null;
 }
 
+/** What the admin menu can do. Each rejects with an Error whose message can be shown as is. */
+export interface AdminActions {
+  /** Current and past, newest first. The changes below resolve to the new list. */
+  bans(): Promise<BanRecord[]>;
+  liftBan(id: string): Promise<BanRecord[]>;
+  /** Makes a current or past ban cover the whole server. */
+  extendBan(id: string): Promise<BanRecord[]>;
+  /** Deletes a past ban. */
+  forgetBan(id: string): Promise<BanRecord[]>;
+  /** The sounds replaced by the admin's own. The changes below resolve to the new list. */
+  sounds(): Promise<CustomSounds>;
+  saveSound(id: SoundId, file: File, onProgress: (fraction: number) => void): Promise<CustomSounds>;
+  /** Back to the default. */
+  resetSound(id: SoundId): Promise<CustomSounds>;
+}
+
 export interface UiActions {
+  admin: AdminActions;
   playAsGuest(name: string): Promise<void>;
   loginDiscord(): void;
   logout(): Promise<void>;
@@ -201,6 +244,8 @@ export interface UiActions {
   quickPlay(): void;
   createRoom(settings: Partial<RoomSettings>): void;
   joinRoom(code: string): void;
+  /** Comes in as a spectator. Guests are taken to the Discord sign-in first. */
+  watchRoom(code: string): void;
   leaveRoom(): void;
   updateRoom(settings: Partial<RoomSettings>): void;
   setReady(ready: boolean): void;
@@ -227,7 +272,8 @@ export interface UiActions {
 export interface Ui {
   /** Cheap to call every frame: only touches the DOM for what changed. */
   set(patch: Partial<UiState>): void;
-  chat(from: string | null, name: string, text: string): void;
+  /** `aside`: only spectators can read it. */
+  chat(from: string | null, name: string, text: string, aside?: boolean): void;
   toast(text: string, kind?: 'info' | 'good' | 'bad'): void;
   /** Kill feed line. */
   feed(text: string): void;

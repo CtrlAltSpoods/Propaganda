@@ -152,6 +152,15 @@ export interface MapLook {
   ambientIntensity: number;
 }
 
+/** Rain or snow falling on a map, wherever the sky is open above. */
+export interface Weather {
+  kind: 'rain' | 'snow';
+  /** 0 = none, 1 = a downpour or a blizzard. */
+  amount: number;
+  /** The wind along x and z, metres per second. Absent means still air. */
+  wind?: [number, number];
+}
+
 export interface MapDef {
   id: string;
   name: string;
@@ -179,6 +188,8 @@ export interface MapDef {
   suggestedPlayers?: [number, number];
   /** Seconds to hunt that suit the map. A room uses them until its host sets a length. */
   suggestedHunt?: number;
+  /** Maps read from a GLB only: `weather` in the scene's extras. Absent means a dry day. */
+  weather?: Weather;
 }
 
 /** A map ready for use. Maps read from a GLB also carry their collision triangles. */
@@ -281,6 +292,8 @@ export interface RoomSettings {
   /** True: caught props join the hunters. False: they spectate. */
   caughtBecomeHunters: boolean;
   bots: number;
+  /** Lets people signed in with Discord watch without playing. The host must turn it on. */
+  allowSpectators: boolean;
 }
 
 export interface RoomPlayer {
@@ -298,6 +311,14 @@ export interface RoomPlayer {
   ping: number;
 }
 
+/** Someone who came to watch. They are never a player, so they are not among `players`. */
+export interface RoomWatcher {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  connected: boolean;
+}
+
 export interface RoomState {
   code: string;
   hostId: string;
@@ -308,6 +329,7 @@ export interface RoomState {
   phaseEndsAt: number;
   round: number;
   players: RoomPlayer[];
+  watchers: RoomWatcher[];
 }
 
 export interface RoomSummary {
@@ -317,6 +339,9 @@ export interface RoomSummary {
   players: number;
   maxPlayers: number;
   phase: Phase;
+  /** The host allows spectators. */
+  allowSpectators: boolean;
+  watchers: number;
 }
 
 export interface Decoy {
@@ -332,4 +357,23 @@ export interface Ban {
   name: string;
   /** cheating: the game caught them. host: the host's choice. */
   reason: 'cheating' | 'host';
+}
+
+/** One ban as the admin sees it, current or past. */
+export interface BanRecord {
+  /** Of the record, not the player. */
+  id: string;
+  /** `d_<Discord user ID>`, or `g_...` for a guest. */
+  playerId: string;
+  /** What they were called at the time. */
+  name: string;
+  reason: Ban['reason'];
+  /** Code of the room it happened in. */
+  room: string;
+  /** When it happened, in ms. */
+  at: number;
+  /** The admin extended it to the whole server. It then lasts until the admin lifts it. */
+  server: boolean;
+  /** Null while it keeps the player out. admin or host: who lifted it. room: the room closed. */
+  ended: { at: number; how: 'admin' | 'host' | 'room' } | null;
 }

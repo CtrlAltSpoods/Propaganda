@@ -19,6 +19,7 @@ import { createMaterials, createPost, createSky, isRealistic, styleFor, type Mat
 import { People } from './people.ts';
 import { findProbes, Probes, probeShare } from './probes.ts';
 import { Sight, sightSwitch } from './sight.ts';
+import { Falling } from './weather.ts';
 import { ViewModel } from './viewmodel.ts';
 import { World } from './world.ts';
 
@@ -79,6 +80,8 @@ interface Stage {
   probes: Probes | null;
   /** Which of its rooms see each other, when the map says where its rooms are. */
   sight: Sight | null;
+  /** Rain or snow, on a map that asks for it. */
+  weather: Falling | null;
 }
 
 /** A small display stand, shown behind the menus before any map is chosen. */
@@ -298,6 +301,10 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     stage.env?.dispose();
     stage.probes?.dispose();
     stage.sight?.dispose();
+    if (stage.weather) {
+      scene.remove(stage.weather.mesh);
+      stage.weather.dispose();
+    }
     if (stage.glb) disposeGlb(stage.glb);
     stage = null;
   }
@@ -362,7 +369,12 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       skyScene.add(dome);
       env = pmrem.fromScene(skyScene, 0.02, 1, 100);
     }
-    stage = { map, style, mats, world, cast: actors, effects, glb, env, probes, sight };
+    const weather = map.def.weather ? new Falling(map.def.weather, map.triangles, map.def.bounds, map.def.look) : null;
+    if (weather) {
+      weather.setQuality(quality);
+      scene.add(weather.mesh);
+    }
+    stage = { map, style, mats, world, cast: actors, effects, glb, env, probes, sight, weather };
     scene.add(world.group, actors.group, effects.group);
     overlay.add(actors.tags);
     fit(true);
@@ -393,14 +405,21 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
         if (!stage.sight.done) stage.sight.step(sightSwitch.hurry ? 60_000 : stage.sight.urgent ? 5 : 2, eye);
         stage.world.cull(eye);
       }
-      stage.cast.update(frame?.players ?? [], frame?.decoys ?? [], dt, camera);
+      stage.cast.update(frame?.players ?? [], frame?.decoys ?? [], dt, camera, frame?.cameras);
       stage.effects.update(dt);
+    }
+    const falling = stage?.weather;
+    if (falling) {
+      falling.update(dt, time, camera, height * ratio, stage!.world.lampLights());
+      // Only in the player's own view: the pictures that light the rooms are taken without it.
+      falling.mesh.visible = true;
     }
     gl.info.reset();
     gl.setRenderTarget(post.target);
     gl.setClearColor(fog.color, 1);
     gl.clear();
     gl.render(scene, camera);
+    if (falling) falling.mesh.visible = false;
     if (frame?.viewModel) {
       const self = frame.players.find((p) => p.isSelf);
       view.update(dt, camera.aspect, frame.camera.yaw, frame.camera.pitch, !!self?.moving && self.grounded, camera, stage?.world.lampLights() ?? []);
@@ -492,6 +511,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       if (q === quality) return;
       quality = q;
       fit(true);
+      stage?.weather?.setQuality(q);
       if (stage?.probes && stage.probes.side !== REAL[q].probeSide) {
         // Sharper or coarser pictures need a new atlas; every material is pointed at it.
         const s = stage, old = s.probes!;

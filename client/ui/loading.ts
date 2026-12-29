@@ -1,6 +1,6 @@
 import type { Role } from '../../shared/types.ts';
 import { mapPicture, poster } from './art.ts';
-import { self, type Ctx, type View } from './context.ts';
+import { isWatching, self, type Ctx, type View } from './context.ts';
 import { attr, h, show, text } from './dom.ts';
 import { downloadBar } from './download.ts';
 import { hash } from './format.ts';
@@ -43,7 +43,7 @@ export function loadingScreen(ctx: Ctx): View {
       const mine = self(ctx.state)?.role ?? 'spectator';
       attr(orders, 'data-role', mine);
       text(role, ORDERS[mine][0]);
-      text(order, ORDERS[mine][1]);
+      text(order, isWatching(ctx.state) ? 'Fly wherever you like. Players see you as a little video camera.' : ORDERS[mine][1]);
     },
   };
 }

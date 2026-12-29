@@ -8,17 +8,23 @@ import { MAX_NAME } from '../../shared/constants.ts';
 import { readChoices } from '../../shared/maps/glb-assets.ts';
 import { MapImportError } from '../../shared/maps/glb.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
+import { isSoundId, maxBytes, sizeProblem } from '../../shared/sounds.ts';
 import type { Identity } from '../../shared/types.ts';
+import { isAdmin } from '../auth/admin.ts';
 import { createDiscordAuth } from '../auth/discord.ts';
 import { cleanName } from '../auth/name.ts';
 import { createSessions, createSigner } from '../auth/session.ts';
-import type { Hub, Logger, MapStore } from '../contracts.ts';
+import type { BanBook, Hub, Logger, MapStore } from '../contracts.ts';
+import { SoundError } from '../sounds/probe.ts';
+import { createSoundStore } from '../sounds/store.ts';
 import type { Config } from './config.ts';
-import { clientAddress, createLimiter, HttpError, isSameOrigin, readJson, redirect, sendJson } from './http.ts';
+import { clientAddress, createLimiter, HttpError, isSameOrigin, readBody, readJson, redirect, sendJson } from './http.ts';
 import { createPacks, createStatic, sendFile } from './static.ts';
 import { createUploads } from './uploads.ts';
 
 const MAX_MAP_NAME = 40;
+const MAX_SOUND_NAME = 80;
+const UPLOAD_STALL_MS = 60_000;
 const MAX_WS_MESSAGE = 64 * 1024;
 const MAX_CHOICES_BYTES = 32 * 1024;
 const PING_MS = 25_000;
@@ -32,6 +38,7 @@ export interface AppOptions {
   sessionSecret: string;
   maps: MapStore;
   hub: Hub;
+  bans: BanBook;
   log: Logger;
   /** Folder of the built client. */
   clientDir: string;
@@ -49,11 +56,12 @@ export interface App {
 }
 
 export async function createApp(opts: AppOptions): Promise<App> {
-  const { config, maps, hub, log } = opts;
+  const { config, maps, hub, bans, log } = opts;
   const signer = createSigner(opts.sessionSecret);
   const sessions = createSessions(signer, config.secureCookies);
   const discord = config.discord ? createDiscordAuth({ ...config, discord: config.discord }, signer, opts.fetch) : null;
   const uploads = await createUploads({ dir: path.join(config.dataDir, 'uploads'), maps, maxBytes: opts.maxUploadBytes });
+  const sounds = await createSoundStore({ dir: path.join(config.dataDir, 'sounds'), log });
   const serveClient = createStatic(opts.clientDir);
   const servePacks = opts.packsDir ? createPacks(opts.packsDir) : null;
 
@@ -61,6 +69,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   const signInLimit = createLimiter(60, 60_000);
   const uploadLimit = createLimiter(30, 600_000);
   const editLimit = createLimiter(60, 600_000);
+  const soundLimit = createLimiter(200, 600_000);
   const socketLimit = createLimiter(240, 60_000);
 
   const sockets = new Map<WebSocket, { sid: string; alive: boolean }>();
@@ -83,6 +92,51 @@ export async function createApp(opts: AppOptions): Promise<App> {
       throw new HttpError(403, 'That request came from another website.');
     }
 
+    // The one check for everything under /api/admin/, on every request. Routes there need none of their own.
+    if (url.pathname.startsWith('/api/admin/')) {
+      const session = sessions.read(req);
+      if (!session) throw new HttpError(401, 'Sign in first.');
+      if (!isAdmin(session.identity, config.admins)) throw new HttpError(403, 'Only the admin can do that.');
+    }
+
+    const adminSound = /^\/api\/admin\/sounds\/(\w+)$/.exec(url.pathname);
+    if (adminSound && (method === 'PUT' || method === 'DELETE')) {
+      const id = adminSound[1]!;
+      if (!isSoundId(id)) throw new HttpError(404, 'There is no such sound.');
+      if (method === 'DELETE') await sounds.reset(id);
+      else {
+        limit(soundLimit, req);
+        req.setTimeout(UPLOAD_STALL_MS, () => req.destroy());
+        const bytes = await readBody(req, maxBytes(id), sizeProblem(id, Infinity)!).finally(() => req.setTimeout(0));
+        try {
+          await sounds.save(id, bytes, cleanName(url.searchParams.get('name'), MAX_SOUND_NAME) || 'Untitled');
+        } catch (err) {
+          if (err instanceof SoundError) throw new HttpError(422, err.message);
+          throw err;
+        }
+      }
+      return sendJson(res, 200, sounds.list());
+    }
+
+    const soundFile = /^\/api\/sounds\/([\w.-]+)$/.exec(url.pathname);
+    if (soundFile && method === 'GET') {
+      const file = sounds.filePath(soundFile[1]!);
+      if (file && await sendFile(req, res, file, 'public, max-age=31536000, immutable')) return;
+      throw new HttpError(404, 'That sound does not exist.');
+    }
+
+    // POST .../lift and .../extend, or DELETE. Each answers with the list as it is afterwards.
+    const banItem = /^\/api\/admin\/bans\/([\w-]{1,32})(?:\/(lift|extend))?$/.exec(url.pathname);
+    if (banItem && method === (banItem[2] ? 'POST' : 'DELETE')) {
+      const id = banItem[1]!;
+      const done = banItem[2] === 'lift' ? bans.lift(id) : banItem[2] === 'extend' ? bans.extend(id) : bans.forget(id);
+      if (done === 'missing') throw new HttpError(404, 'That ban is no longer on file.');
+      if (done === 'admin') throw new HttpError(409, 'An admin cannot be banned from the server.');
+      if (done === 'current') throw new HttpError(409, 'Lift that ban before removing it.');
+      if (done === 'done' && banItem[2] === 'extend') throw new HttpError(409, 'That player is already banned from the whole server.');
+      if (!await bans.flush()) throw new HttpError(500, 'That works for now, but the server could not save it. Check its data folder.');
+      return sendJson(res, 200, bans.list());
+    }
     const mapFile = /^\/api\/maps\/([^/]+)\/file\.glb$/.exec(url.pathname);
     if (mapFile && method === 'GET') {
       const file = maps.glbPath(mapId(mapFile[1]!));
@@ -132,7 +186,11 @@ export async function createApp(opts: AppOptions): Promise<App> {
         const session = sessions.read(req);
         if (session) sessions.renew(res, session);
         sessions.markDevice(req, res);
-        return sendJson(res, 200, { identity: session?.identity ?? null, discordEnabled: discord !== null });
+        return sendJson(res, 200, {
+          identity: session?.identity ?? null, discordEnabled: discord !== null,
+          // Only decides whether the page offers the menu. Every admin request is checked again.
+          ...(isAdmin(session?.identity, config.admins) && { admin: true }),
+        });
       }
 
       case 'POST /api/guest': {
@@ -173,6 +231,12 @@ export async function createApp(opts: AppOptions): Promise<App> {
         return sendJson(res, 200, { ok: true });
       }
 
+      case 'GET /api/sounds':
+        return sendJson(res, 200, sounds.list());
+
+      case 'GET /api/admin/bans':
+        return sendJson(res, 200, bans.list());
+
       case 'GET /api/rooms':
         return sendJson(res, 200, hub.publicRooms());
 
@@ -182,6 +246,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
       case 'POST /api/maps': {
         const session = sessions.read(req);
         if (!session) throw new HttpError(401, 'Sign in before importing a map.');
+        if (bans.onServer(session.identity.id, sessions.device(req))) throw new HttpError(403, 'The admin banned you from this server.');
         limit(uploadLimit, req);
         const name = cleanName(url.searchParams.get('name'), MAX_MAP_NAME) || 'Untitled map';
         const result = await uploads.receive(req, res, name, session.identity.id);
@@ -289,7 +354,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
       }, CLOSE_GRACE_MS);
       let giveUp: NodeJS.Timeout | undefined;
       await Promise.race([
-        Promise.all([stopped, uploads.close()]),
+        Promise.all([stopped, uploads.close(), bans.flush()]),
         new Promise((resolve) => { giveUp = setTimeout(resolve, CLOSE_LIMIT_MS); }),
       ]);
       clearTimeout(drop);

@@ -2,9 +2,10 @@
 import type { WebSocket } from 'ws';
 import type { CollisionWorld } from '../shared/physics/index.ts';
 import type {
-  ActiveProp, Decoy, Identity, InputCmd, LoadedMap, MapSummary, MoveState, Phase, PropChoices, Role, RoomSummary,
+  ActiveProp, Ban, BanRecord, Decoy, Identity, InputCmd, LoadedMap, MapSummary, MoveState, Phase, PropChoices, Role, RoomSummary,
 } from '../shared/types.ts';
 import type { ClientMsg } from '../shared/protocol.ts';
+import type { CustomSounds, SoundId } from '../shared/sounds.ts';
 
 export interface Logger {
   info(msg: string, extra?: Record<string, unknown>): void;
@@ -35,7 +36,49 @@ export interface MapStore {
   remove(id: string, ownerId: string): Promise<boolean>;
 }
 
-// server/game/hub.ts: export function createHub(opts: { maps: MapStore; log: Logger }): Hub
+// server/sounds/store.ts: export function createSoundStore(opts: { dir: string; log: Logger }): Promise<SoundStore>
+/** The admin's own sounds. A sound that is not in it plays its default. */
+export interface SoundStore {
+  list(): CustomSounds;
+  /** Absolute path of a file named in `list()`, or null. Never trusts `file` as a path. */
+  filePath(file: string): string | null;
+  /** Checks and saves, in place of any earlier one. Throws SoundError with a message fit for the admin. */
+  save(id: SoundId, bytes: Uint8Array, name: string): Promise<void>;
+  /** Back to the default. */
+  reset(id: SoundId): Promise<void>;
+}
+
+
+/** What the hub does when the admin changes a ban. */
+export interface BanWatcher {
+  lifted(room: string, playerId: string): void;
+  /** Somebody is now banned from the whole server: remove whoever `onServer` says it covers. */
+  extended(): void;
+}
+
+// server/admin/bans.ts: export function createBanBook(opts: { file; log; admins; now? }): Promise<BanBook>
+export interface BanBook {
+  watch(watcher: BanWatcher): void;
+  // ---- what rooms report
+  add(room: string, ban: Ban, device: string | null): void;
+  hostLifted(room: string, playerId: string): void;
+  roomClosed(room: string): void;
+  /** Is this person, or the browser they use, banned from the whole server? */
+  onServer(playerId: string, device: string | null): boolean;
+  // ---- the admin's side. `id` is a BanRecord's
+  /** Current and past, newest first. */
+  list(): BanRecord[];
+  /** Ends any ban, one for cheating included. */
+  lift(id: string): 'ok' | 'missing' | 'done';
+  /** Makes a ban, current or past, cover the whole server until it is lifted. */
+  extend(id: string): 'ok' | 'missing' | 'done' | 'admin';
+  /** Deletes a past ban. */
+  forget(id: string): 'ok' | 'missing' | 'current';
+  /** Resolves when every change is on disk; false when that failed. */
+  flush(): Promise<boolean>;
+}
+
+// server/game/hub.ts: export function createHub(opts: { maps: MapStore; log: Logger; bans?: BanBook }): Hub
 export interface Hub {
   /** Takes over an authenticated socket. `device` marks the browser, whoever is signed in on it. */
   attach(ws: WebSocket, identity: Identity, device?: string | null): void;

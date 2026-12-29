@@ -72,6 +72,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   hunters: 0,
   caughtBecomeHunters: true,
   bots: 0,
+  allowSpectators: false,
 };
 
 /** Inclusive limits the server enforces. bots + humans never exceeds maxPlayers. */
@@ -83,6 +84,11 @@ export const SETTING_LIMITS = {
   hunters: [0, 8],
   bots: [0, 12],
 } as const;
+
+/** Most spectators in one room. They take no player's place. */
+export const MAX_WATCHERS = 8;
+/** How far outside the map a spectator's camera may fly, in metres. */
+export const CAMERA_MARGIN = 12;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
