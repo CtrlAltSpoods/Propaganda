@@ -512,31 +512,31 @@ export function planProps(m: Market): Placement[] {
 
 const FITTINGS: Record<PlanFitting['item'], { asset: string; pick?: RegExp; triangles: number; texture?: number; glass?: true }> = {
   lampWall: { asset: 'street_lamp_02', triangles: 2500 },
-  streetLamp: { asset: 'street_lamp_01', triangles: 3500 },
-  aircon: { asset: 'exterior_aircon_unit', pick: /unit$/, triangles: 1800 },
-  airconRusty: { asset: 'exterior_aircon_unit', pick: /rusted$/, triangles: 1800 },
+  streetLamp: { asset: 'street_lamp_01', triangles: 2000 },
+  aircon: { asset: 'exterior_aircon_unit', pick: /unit$/, triangles: 900 },
+  airconRusty: { asset: 'exterior_aircon_unit', pick: /rusted$/, triangles: 900 },
   camera: { asset: 'security_camera_01', triangles: 1200, texture: 256 },
-  hangingLamp: { asset: 'hanging_industrial_lamp', triangles: 1400 },
-  cagedLight: { asset: 'caged_hanging_light', triangles: 2200 },
-  meter: { asset: 'utility_box_01', triangles: 900 },
+  hangingLamp: { asset: 'hanging_industrial_lamp', triangles: 700 },
+  cagedLight: { asset: 'caged_hanging_light', triangles: 1000 },
+  meter: { asset: 'utility_box_01', triangles: 500 },
   meterWide: { asset: 'utility_box_02', triangles: 900 },
   shutterDoor: { asset: 'rollershutter_door', pick: /door$/, triangles: 552 },
   shutterDoorPainted: { asset: 'rollershutter_door', pick: /graffiti$/, triangles: 552 },
   shutterWindow: { asset: 'rollershutter_window_01', pick: /_01$/, triangles: 552 },
   shutterWindowPainted: { asset: 'rollershutter_window_01', pick: /graffiti$/, triangles: 552 },
   manhole: { asset: 'water_manhole_cover', triangles: 900 },
-  car: { asset: 'covered_car', triangles: 9000, texture: 1024 },
+  car: { asset: 'covered_car', triangles: 5000, texture: 1024 },
   duct: { asset: 'modular_airduct_rectangular_01', pick: /tripple_01$/, triangles: 700 },
   extinguisher: { asset: 'korean_fire_extinguisher_01', triangles: 1500 },
-  crown: { asset: 'modular_urban_apartments_facade', pick: /^crown_standard_standard_01$/, triangles: 500 },
+  crown: { asset: 'modular_urban_apartments_facade', pick: /^crown_standard_standard_01$/, triangles: 200 },
   cornice: { asset: 'modular_urban_apartments_facade', pick: /^cornice_standard_standard_01$/, triangles: 18 },
 };
 
 /** Cuts down one scan for use as scenery. Its own origin is kept for the wall fronts, which are drawn to fit. */
 async function fitting(io: NodeIO, name: string, f: { asset: string; pick?: RegExp; triangles: number; texture?: number }): Promise<string> {
-  const path = join(DIR, `fit-${name}-${createHash('sha256').update(JSON.stringify([RECIPE, { ...f, pick: String(f.pick) }])).digest('hex').slice(0, 10)}.glb`);
+  const path = join(DIR, `fit-${name}-${createHash('sha256').update(JSON.stringify([RECIPE + 1, { ...f, pick: String(f.pick) }])).digest('hex').slice(0, 10)}.glb`);
   if (existsSync(path)) return path;
-  const doc = await cut(io, { ...f, error: 0.01 }, f.texture ?? 512, true);
+  const doc = await cut(io, { ...f, error: 0.03 }, f.texture ?? 512, true);
   await doc.transform(prune(), unpartition());
   mkdirSync(DIR, { recursive: true });
   writeFileSync(path, await io.writeBinary(doc));
@@ -556,7 +556,7 @@ export async function dress(b: Builder, m: Market): Promise<void> {
   };
   for (const f of m.fittings) await b.stamp(f.group, await fitting(io, f.item, FITTINGS[f.item]), f.pos, f.yaw, { ...(f.scale && { scale: f.scale }), swap });
   for (const kind of ['large', 'small'] as const) {
-    const path = await fitting(io, `window-${kind}`, { asset: 'modular_urban_apartments_facade', pick: new RegExp(`^window_centered_${kind}_01$`), triangles: kind === 'large' ? 500 : 320 });
+    const path = await fitting(io, `window-${kind}`, { asset: 'modular_urban_apartments_facade', pick: new RegExp(`^window_centered_${kind}_01$`), triangles: kind === 'large' ? 260 : 200 });
     for (const w of m.windows.filter((v) => v.kind === kind)) await b.stamp('frames', path, w.pos, w.yaw, { swap });
   }
 }

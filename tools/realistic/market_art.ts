@@ -220,9 +220,9 @@ export async function signSheet(): Promise<Uint8Array<ArrayBuffer>> {
   const invader = ['0010000100', '0001001000', '0011111100', '0110110110', '1111111111', '1011111101', '1010000101', '0001101100'];
   const sprite = (x: number, y: number, s: number, c: string) => invader.map((row, j) => [...row].map((v, i) => (v === '1' ? `<rect x="${x + i * s}" y="${y + j * s}" width="${s}" height="${s}" fill="${c}"/>` : '')).join('')).join('');
   return png(1024, 1024, [
-    at(0, 0, back('#b3160f', '#ffd9a0') + path(icon('bowl', 130), 84, 196, '#ffe9c8', 9) + say('NOODLES', 328, 158, 74, '#ffe9c8')),
-    at(512, 0, back('#8f1710', '#ffd98a') + say('DUMPLINGS', 256, 124, 72, '#ffe9b0') + [0, 1, 2, 3, 4].map((i) => `<path d="M${86 + i * 72} 206c4-34 48-34 52 0z" fill="#ffe9b0" stroke="#5a0c08" stroke-width="5"/>`).join('')),
-    at(0, 256, back('#12663a', '#e6f3c9') + say('FRESH', 200, 168, 86, '#f2f8dc') + `<circle cx="420" cy="134" r="52" fill="#f0a21c"/><path d="M420 82c10-24 34-26 46-20-8 18-26 26-46 20z" fill="#9fd05a"/>`),
+    at(0, 0, back('#b3160f', '#ffd9a0') + path(icon('bowl', 96), 256, 128, '#ffe9c8', 8) + say('NOODLES', 256, 220, 72, '#ffe9c8')),
+    at(512, 0, back('#8f1710', '#ffd98a') + say('DUMPLINGS', 256, 128, 62, '#ffe9b0') + [0, 1, 2, 3, 4].map((i) => `<path d="M${86 + i * 72} 206c4-34 48-34 52 0z" fill="#ffe9b0" stroke="#5a0c08" stroke-width="5"/>`).join('')),
+    at(0, 256, back('#12663a', '#e6f3c9') + say('FRESH', 188, 166, 74, '#f2f8dc') + `<circle cx="420" cy="134" r="52" fill="#f0a21c"/><path d="M420 82c10-24 34-26 46-20-8 18-26 26-46 20z" fill="#9fd05a"/>`),
     at(512, 256, back('#0f4a56', '#d8f0ea') + path(icon('cup', 150), 120, 204, '#e4f7f2', 10) + say('TEA', 330, 172, 92, '#e4f7f2')),
     at(0, 512, back('#e9b41c', '#26221c') + say('PARCELS', 256, 160, 76, '#26221c')),
     at(512, 512, back('#dfe6ea', '#1f4fa0') + say('REPAIRS', 256, 160, 76, '#1f4fa0')),

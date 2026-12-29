@@ -61,10 +61,10 @@ export async function bakeMarket(out: string, quick = false): Promise<void> {
   await b.finish();
   console.log(`${placed.length} props of ${new Set(placed.map((p) => p.item)).size} kinds, ${market.lamps.length} lamps. Compressing`);
   const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
-  const desktop = await writeVariant(io, b.doc, join(out, 'map.glb'), { textureSize: quick ? 256 : 1024, quality: quick ? 60 : 200, sharpNormals: false });
+  const desktop = await writeVariant(io, b.doc, join(out, 'map.glb'), { textureSize: quick ? 256 : 1024, quality: quick ? 60 : 170, sharpNormals: false });
   console.log(`desktop ${mb(desktop.bytes)} (textures ${mb(desktop.textures)})`);
   if (quick) return;
-  const lite = await writeVariant(io, b.doc, join(out, 'map.lite.glb'), { textureSize: 512, quality: 128, sharpNormals: false, budget: liteTriangles });
+  const lite = await writeVariant(io, b.doc, join(out, 'map.lite.glb'), { textureSize: 384, quality: 128, sharpNormals: false, budget: liteTriangles });
   console.log(`lite ${mb(lite.bytes)} (textures ${mb(lite.textures)})`);
 }
 

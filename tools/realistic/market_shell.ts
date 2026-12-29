@@ -552,7 +552,7 @@ function dressRooms(p: Plan): void {
   for (const x of [11.7, 15.9]) p.box('depot', 'cloth_yellow', [x - 0.05, 0, 5.6], [x + 0.05, 0.004, 15.6]);
 
   // Goods on the lower boards, packed too tight to hide among.
-  const roll = dice(77), jar = lathe([[0.001, 0], [0.045, 0], [0.05, 0.02], [0.05, 0.11], [0.034, 0.135], [0.036, 0.16], [0.001, 0.162]], 8);
+  const roll = dice(77), jar = lathe([[0.05, 0], [0.05, 0.11], [0.034, 0.135], [0.036, 0.16], [0.001, 0.162]], 7);
   const goods = (group: string, x: [number, number], z: [number, number], y: number, kind: 'jars' | 'cartons') => {
     const along = z[1] - z[0] > x[1] - x[0], [a0, a1] = along ? z : x, [d0, d1] = along ? x : z;
     const at = (a: number, d: number): V3 => (along ? [d, y, a] : [a, y, d]);
