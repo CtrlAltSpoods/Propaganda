@@ -10,8 +10,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Page } from 'playwright-core';
+import type { Page } from 'playwright-core';
 import { createSigner } from '../server/auth/session.ts';
+import { launchChrome } from './chrome.ts';
 
 const port = process.env.PORT ?? '3471';
 const base = `http://localhost:${port}`;
@@ -35,11 +36,9 @@ for (let i = 0; ; i++) {
 const issues: string[] = [];
 const check = (what: string, ok: boolean) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) issues.push(what); };
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launchChrome();
 async function phone(name: string, id: string, width: number, height: number): Promise<Page> {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
-  // Even a hidden browser would take the mouse of whoever is using this computer.
-  await context.addInitScript('delete Element.prototype.requestPointerLock;');
   const session = { sid: name, identity: { id, name, avatarUrl: null, kind: id.startsWith('g_') ? 'guest' : 'discord' }, issued: Date.now() };
   await context.addCookies([{ name: 'propergander', value: createSigner(secret).sign('session', session, 3600), url: base }]);
   const page = await context.newPage();
