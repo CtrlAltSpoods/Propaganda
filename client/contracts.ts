@@ -4,6 +4,7 @@ import type {
   RoomSummary, Vec3,
 } from '../shared/types.ts';
 import type { CollisionWorld } from '../shared/physics/contract.ts';
+import type { Progress } from '../shared/levels.ts';
 import type { GameEvent } from '../shared/protocol.ts';
 import type { CustomSounds, SoundId } from '../shared/sounds.ts';
 
@@ -19,6 +20,8 @@ export interface RenderPlayer {
   role: Role;
   /** Prop id, or null to draw a person. */
   prop: string | null;
+  /** For hunters: the model they chose, an id from shared/hunters.ts. Absent, or without a model, means the default. */
+  hunter?: string;
   moving: boolean;
   grounded: boolean;
   /** The local player in first person is not drawn (its view model is). */
@@ -69,6 +72,8 @@ export interface GameRenderer {
   resize(): void;
   /** Small picture of a prop for the interface (data URL, cached). */
   propIcon(map: LoadedMap | null, propId: string): string;
+  /** Small picture of a hunter model from shared/hunters.ts (data URL, cached). '' when it cannot be drawn. */
+  hunterIcon(id: string): string;
   /** Opens an imported map's file to list and picture its assets, apart from any map being played. */
   loadAssets(glbUrl: string): Promise<AssetSheet>;
   stats(): { fps: number; drawCalls: number; triangles: number };
@@ -224,6 +229,8 @@ export interface UiState {
   settings: ClientSettings;
   voice?: VoiceView;
   result: { winner: 'props' | 'hunters'; survivors: string[]; reason: string; youWon: boolean } | null;
+  /** This player's level and hunter; null until the server has said. `gain` is set after a round, until the next. */
+  progress?: Progress | null;
 }
 
 /** What the admin menu can do. Each rejects with an Error whose message can be shown as is. */
@@ -260,6 +267,8 @@ export interface UiActions {
   setReady(ready: boolean): void;
   /** Asks for a side when roles are drawn. */
   prefer(role: RolePreference): void;
+  /** Wears another hunter model, if the level allows it. */
+  pickHunter(id: string): void;
   startMatch(): void;
   // Host only. The server refuses them from anyone else.
   kick(id: string): void;

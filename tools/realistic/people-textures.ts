@@ -132,3 +132,71 @@ export function softShare(p: Picture): number {
   for (let i = 3; i < p.data.length; i += 4) if (p.data[i]! > 8 && p.data[i]! < 247) soft++;
   return soft / (p.width * p.height);
 }
+
+/** What a costume is made of. */
+export type Dye = 'fleece' | 'fur';
+
+const DYES: Record<Dye, { colour: [number, number, number]; keep: number; grain: number; streak: number }> = {
+  // White fleece: nearly flat, with a little of the cloth's own shading and a fine nap.
+  fleece: { colour: [236, 228, 211], keep: 0.22, grain: 0.05, streak: 0 },
+  // Black fur: darker, with streaks running down the picture as hair lies.
+  fur: { colour: [34, 28, 24], keep: 0.5, grain: 0.22, streak: 0.3 },
+};
+
+/**
+ * Redraws a body's picture as one cloth all over, for a costume: whatever was
+ * printed on the clothes goes, and only their broad light and shade stays.
+ * The same picture always gives the same result.
+ */
+export function dye(p: Picture, kind: Dye): Picture {
+  const { colour, keep, grain, streak } = DYES[kind];
+  const data = new Uint8Array(p.data.length);
+  const noise = (x: number, y: number) => {
+    let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295 - 0.5;
+  };
+  for (let y = 0; y < p.height; y++) {
+    for (let x = 0; x < p.width; x++) {
+      const i = (y * p.width + x) * 4;
+      const light = (p.data[i]! * 0.299 + p.data[i + 1]! * 0.587 + p.data[i + 2]! * 0.114) / 255;
+      // Hairs are a few pixels wide and many long.
+      const hair = streak ? noise(x >> 1, y >> 5) * streak : 0;
+      const k = 1 + (light - 0.5) * keep + noise(x, y) * grain + hair;
+      for (let c = 0; c < 3; c++) data[i + c] = Math.max(0, Math.min(255, Math.round(colour[c]! * k)));
+      data[i + 3] = p.data[i + 3]!;
+    }
+  }
+  return { data, width: p.width, height: p.height };
+}
+
+/** A rectangle of a picture, in shares of its width and height, so it holds at any size. */
+export interface Patch { x: number; y: number; w: number; h: number }
+
+/**
+ * Paints over what is printed inside each rectangle with the cloth around it:
+ * every pixel is mixed from the four pixels straight out at the rectangle's
+ * edges, nearest counting most. Folds running through are kept roughly; a
+ * badge, flag or word is gone. Used on colour and normal maps alike.
+ */
+export function paintOver(p: Picture, patches: Patch[]): Picture {
+  const data = new Uint8Array(p.data);
+  const at = (x: number, y: number) => (y * p.width + x) * 4;
+  for (const r of patches) {
+    const x0 = Math.max(1, Math.round(r.x * p.width)), x1 = Math.min(p.width - 2, Math.round((r.x + r.w) * p.width));
+    const y0 = Math.max(1, Math.round(r.y * p.height)), y1 = Math.min(p.height - 2, Math.round((r.y + r.h) * p.height));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const fromLeft = x - x0 + 1, fromRight = x1 - x + 1, fromTop = y - y0 + 1, fromBottom = y1 - y + 1;
+        const edges: [number, number][] = [
+          [at(x0 - 1, y), 1 / fromLeft], [at(x1 + 1, y), 1 / fromRight],
+          [at(x, y0 - 1), 1 / fromTop], [at(x, y1 + 1), 1 / fromBottom],
+        ];
+        const whole = edges.reduce((n, e) => n + e[1], 0);
+        const o = at(x, y);
+        for (let c = 0; c < 3; c++) data[o + c] = Math.round(edges.reduce((n, [i, k]) => n + p.data[i + c]! * k, 0) / whole);
+      }
+    }
+  }
+  return { data, width: p.width, height: p.height };
+}

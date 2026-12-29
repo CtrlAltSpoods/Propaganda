@@ -9370,6 +9370,50 @@
       }
     }
   },
+  "person/Police_Male_01": {
+    "id": "Police_Male_01",
+    "kind": "person",
+    "source": "Microsoft Rocketbox",
+    "licence": "MIT",
+    "page": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "files": {
+      "Assets/Avatars/Professions/Police_Male_01/Export/Police_Male_01.fbx": {
+        "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Police_Male_01/Export/Police_Male_01.fbx",
+        "sha256": "d7240f089e193470e86078ed3455dcd6b3224de87de7fc1cf1368338c4372b06",
+        "bytes": 602400
+      },
+      "Assets/Avatars/Professions/Police_Male_01/Textures/m220_body_color.tga": {
+        "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Police_Male_01/Textures/m220_body_color.tga",
+        "sha256": "56f512cf0ec2c2ec1395a2ec44a97d6d155fd1b56cb63768c6bb61ef899c6b29",
+        "bytes": 12582956
+      },
+      "Assets/Avatars/Professions/Police_Male_01/Textures/m220_body_normal.tga": {
+        "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Police_Male_01/Textures/m220_body_normal.tga",
+        "sha256": "1b0d5c779d90c6df057c6f97956b02117b85326011518d5f19b8c473517ee2b0",
+        "bytes": 12582956
+      },
+      "Assets/Avatars/Professions/Police_Male_01/Textures/m220_head_color.tga": {
+        "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Police_Male_01/Textures/m220_head_color.tga",
+        "sha256": "7576a629adfba8eb6198a5b75cd97f4820081e29d5d4e05518e83df0e5fb4262",
+        "bytes": 12582956
+      },
+      "Assets/Avatars/Professions/Police_Male_01/Textures/m220_head_normal.tga": {
+        "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Police_Male_01/Textures/m220_head_normal.tga",
+        "sha256": "4e99a1d821d876ba54cda17977423cdd5df7e189ecaed408bb2c20b8620bd66d",
+        "bytes": 12582956
+      },
+      "Assets/Avatars/Professions/Police_Male_01/Textures/m220_equipment_color.tga": {
+        "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Police_Male_01/Textures/m220_equipment_color.tga",
+        "sha256": "49b76a3683b85fa68978d29d2cfc098b8ae0bc7c6e95aae92c47941a5e6fd33d",
+        "bytes": 1572908
+      },
+      "Assets/Avatars/Professions/Police_Male_01/Textures/m220_equipment_normal.tga": {
+        "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Police_Male_01/Textures/m220_equipment_normal.tga",
+        "sha256": "61fbaaf081489dc4309166640ecb4c1b1eddf2b1081c79413875906aebb70313",
+        "bytes": 1572908
+      }
+    }
+  },
   "person/Security_Female_01": {
     "id": "Security_Female_01",
     "kind": "person",

@@ -1,15 +1,17 @@
 /** The hunter's first-person stamp gun. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { DEFAULT_HUNTER } from '../../shared/hunters.ts';
 import { INK } from '../../shared/palette.ts';
 import type { Part } from '../../shared/types.ts';
+import { type Finish, type HunterKit, mergeShaped, type RealHand } from './hunters/kit.ts';
 import type { Materials } from './look.ts';
 import type { Probes } from './probes.ts';
 import { mergeParts } from './world.ts';
 
 const X90: [number, number, number] = [Math.PI / 2, 0, 0];
 
-/** Points along -Z, the way the camera looks. */
+/** Points along -Z, the way the camera looks. The last three parts are the Inspector's hand, sleeve and cuff. */
 const GUN: Part[] = [
   { shape: 'box', size: [0.09, 0.11, 0.34], pos: [0, 0, -0.05], color: INK.steel, surface: 'metal' },
   { shape: 'box', size: [0.095, 0.03, 0.22], pos: [0, 0.06, -0.05], color: INK.mustard, surface: 'metal' },
@@ -23,6 +25,7 @@ const GUN: Part[] = [
   { shape: 'box', size: [0.15, 0.15, 0.5], pos: [0.03, -0.24, 0.4], rot: [0.4, -0.08, 0], color: INK.navy },
   { shape: 'box', size: [0.16, 0.16, 0.07], pos: [0.02, -0.17, 0.2], rot: [0.4, -0.08, 0], color: INK.red },
 ];
+const HAND_PARTS = 3;
 
 /** Varnished walnut, drawn rather than photographed: long streaks of grain with a few darker bands. */
 function woodTexture(): THREE.Texture {
@@ -58,6 +61,21 @@ interface Built {
   group: THREE.Group;
   owned: { dispose(): void }[];
   materials: THREE.MeshStandardMaterial[];
+  /** The wearer's own: glove, cuff and sleeve. */
+  hand: Record<keyof RealHand, THREE.MeshStandardMaterial>;
+}
+
+/** The Inspector's hand on a realistic map: a leather glove, a linen cuff and a wool sleeve. */
+const INSPECTOR_HAND: RealHand = {
+  glove: { color: '#1d1714', roughness: 0.52 },
+  cuff: { color: '#e6dfcf', roughness: 0.85 },
+  sleeve: { color: '#1a2540', roughness: 0.96 },
+};
+
+function finish(m: THREE.MeshStandardMaterial, f: Finish): void {
+  m.color.set(f.color);
+  m.roughness = f.roughness;
+  m.metalness = f.metalness ?? 0;
 }
 
 /**
@@ -130,7 +148,7 @@ function buildRealStamp(): Built {
   add(new THREE.CylinderGeometry(0.082, 0.078, 0.07, 24), linen, [0.02, -0.185, 0.215], [Math.PI / 2 + 0.4, 0, 0.08]);
   add(new THREE.CylinderGeometry(0.115, 0.09, 0.56, 24), wool, [0.035, -0.3, 0.48], [Math.PI / 2 + 0.4, 0, 0.08]);
   group.traverse((o) => { o.frustumCulled = false; });
-  return { group, owned, materials };
+  return { group, owned, materials, hand: { glove: leather, cuff: linen, sleeve: wool } };
 }
 
 export class ViewModel {
@@ -139,7 +157,9 @@ export class ViewModel {
   /** Sits where the player's camera is. Only a realistic map moves it, to light the stamp as its surroundings are lit. */
   private readonly holder = new THREE.Group();
   private readonly gun: THREE.Mesh;
-  private readonly geo = mergeParts(GUN, false)!;
+  private geo = mergeParts(GUN, false)!;
+  private hunter: string = DEFAULT_HUNTER;
+  private hand: RealHand = INSPECTOR_HAND;
   private readonly hemi = new THREE.HemisphereLight('#ffffff', '#806040', 1);
   private readonly key = new THREE.DirectionalLight('#ffffff', 2);
   private real: Built | null = null;
@@ -195,12 +215,28 @@ export class ViewModel {
     if (!this.real) {
       this.real = buildRealStamp();
       this.real.group.scale.setScalar(0.42);
+      for (const part of ['glove', 'cuff', 'sleeve'] as const) finish(this.real.hand[part], this.hand[part]);
     }
     for (const m of this.real.materials) probes.patch(m);
     this.holder.remove(this.gun);
     this.holder.add(this.real.group);
     this.scene.add(...this.lamps);
     this.hemi.intensity = this.key.intensity = 0;
+  }
+
+  /**
+   * Whose hand holds the stamp: a hunter model's, or with null the Inspector's.
+   * Cheap to call every frame; it only works when the wearer changes.
+   */
+  setHunter(id: string, kit: HunterKit | null): void {
+    const worn = kit ? id : DEFAULT_HUNTER;
+    if (worn === this.hunter) return;
+    this.hunter = worn;
+    this.geo.dispose();
+    this.geo = kit ? mergeShaped([...GUN.slice(0, GUN.length - HAND_PARTS), ...kit.poster.hand]) : mergeParts(GUN, false)!;
+    this.gun.geometry = this.geo;
+    this.hand = kit?.real.hand ?? INSPECTOR_HAND;
+    if (this.real) for (const part of ['glove', 'cuff', 'sleeve'] as const) finish(this.real.hand[part], this.hand[part]);
   }
 
   /** The stamp slams forward and snaps back. */

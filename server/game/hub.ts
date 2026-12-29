@@ -6,7 +6,9 @@ import { createCollisionWorld } from '../../shared/physics/index.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ErrorCode, type ServerMsg } from '../../shared/protocol.ts';
 import type { Identity, RoomSummary } from '../../shared/types.ts';
 import { isVoiceUp, VOICE_MAX_UP } from '../../shared/voice.ts';
-import type { BanBook, Hub, Logger, MapStore } from '../contracts.ts';
+import { hunterModel } from '../../shared/hunters.ts';
+import type { BanBook, Hub, LevelBook, Logger, MapStore } from '../contracts.ts';
+import { createLevelBook } from '../levels/book.ts';
 import { buildNavSliced, createBot } from './bots.ts';
 import { Room, type Link, type RoomDeps } from './room.ts';
 import { Bucket, CODE_ALPHABET, CODE_LENGTH, cleanCode, MAX_FRAME, mergeSettings, parseClientMsg } from './validate.ts';
@@ -14,6 +16,8 @@ import { Bucket, CODE_ALPHABET, CODE_LENGTH, cleanCode, MAX_FRAME, mergeSettings
 export interface HubOptions {
   maps: MapStore;
   log: Logger;
+  /** Experience and hunters. Without it they last as long as the hub. */
+  levels?: LevelBook;
   /** Remembers every ban, and holds those that cover the whole server. */
   bans?: BanBook;
   /** Server clock in ms. Tests pass their own. */
@@ -116,6 +120,7 @@ export function createHub(opts: HubOptions): GameHub {
   const { maps, log, bans } = opts;
   const now = opts.now ?? Date.now;
   const rng = opts.rng ?? Math.random;
+  const levels = opts.levels ?? createLevelBook({ now });
   const conns = new Map<string, Conn>();
   const rooms = new Map<string, Room>();
   /** Which room each person belongs to, connected or not. */
@@ -124,7 +129,7 @@ export function createHub(opts: HubOptions): GameHub {
   let shut = false;
 
   const deps: RoomDeps = {
-    maps, log, now, rng,
+    maps, log, now, rng, levels,
     createWorld: opts.createWorld ?? createCollisionWorld,
     createBot: opts.createBot ?? createBot,
     buildNav: opts.buildNav ?? buildNavSliced,
@@ -224,6 +229,7 @@ export function createHub(opts: HubOptions): GameHub {
       }
       conn.helloed = true;
       conn.send({ t: 'welcome', id, now: now() });
+      conn.send({ t: 'progress', progress: { ...levels.get(id), gain: null } });
       memberRoom.get(id)?.reattach(id, conn);
       return;
     }
@@ -274,6 +280,15 @@ export function createHub(opts: HubOptions): GameHub {
         if (!best) return create(conn, { isPublic: true });
         leaveCurrent(conn);
         return enter(conn, best);
+      }
+      case 'hunter': {
+        if (!levels.choose(id, msg.id)) {
+          const model = hunterModel(msg.id);
+          return conn.error('hunter_locked', model ? `${model.name} unlocks at level ${model.level}.` : 'There is no such hunter.');
+        }
+        conn.send({ t: 'progress', progress: { ...levels.get(id), gain: null } });
+        memberRoom.get(id)?.hunterChosen(id);
+        return;
       }
       case 'leave': {
         const room = memberRoom.get(id);
@@ -343,6 +358,7 @@ export function createHub(opts: HubOptions): GameHub {
     const id = conn.identity.id;
     if (conns.get(id) !== conn) return; // replaced by a newer socket
     conns.delete(id);
+    levels.present(id, false);
     memberRoom.get(id)?.detach(id);
   }
 
@@ -351,6 +367,7 @@ export function createHub(opts: HubOptions): GameHub {
     const conn = new Conn(ws, identity, device, now());
     const old = conns.get(identity.id);
     conns.set(identity.id, conn);
+    levels.present(identity.id, true);
     if (old) {
       old.error('replaced', 'You joined from another window, so this one was disconnected.');
       old.close(4001, 'replaced');

@@ -36,6 +36,22 @@ export interface MapStore {
   remove(id: string, ownerId: string): Promise<boolean>;
 }
 
+// server/levels/book.ts: export function openLevelBook(opts: { file; log; now? }): Promise<LevelBook>
+/** Experience and chosen hunters by identity id. Unknown ids are at level 1. */
+export interface LevelBook {
+  /** `hunter` is always one their level allows. */
+  get(id: string): { xp: number; hunter: string };
+  /** Returns what was given. `alone`: no other person played, so the day's limit applies. */
+  award(id: string, xp: number, alone: boolean): number;
+  takeBack(id: string, xp: number): void;
+  /** False when their level does not allow it. */
+  choose(id: string, hunter: string): boolean;
+  /** Someone connected or went. Guests are not saved, and are forgotten a few minutes after they go. */
+  present(id: string, here: boolean): void;
+  /** Resolves when every change is on disk; false when that failed. */
+  flush(): Promise<boolean>;
+}
+
 // server/sounds/store.ts: export function createSoundStore(opts: { dir: string; log: Logger }): Promise<SoundStore>
 /** The admin's own sounds. A sound that is not in it plays its default. */
 export interface SoundStore {
@@ -49,7 +65,6 @@ export interface SoundStore {
   /** Back to the default, with its usual name. */
   reset(id: SoundId): Promise<void>;
 }
-
 
 /** What the hub does when the admin changes a ban. */
 export interface BanWatcher {
@@ -80,7 +95,7 @@ export interface BanBook {
   flush(): Promise<boolean>;
 }
 
-// server/game/hub.ts: export function createHub(opts: { maps: MapStore; log: Logger; bans?: BanBook }): Hub
+// server/game/hub.ts: export function createHub(opts: { maps: MapStore; log: Logger; bans?: BanBook; levels?: LevelBook }): Hub
 export interface Hub {
   /** Takes over an authenticated socket. `device` marks the browser, whoever is signed in on it. */
   attach(ws: WebSocket, identity: Identity, device?: string | null): void;

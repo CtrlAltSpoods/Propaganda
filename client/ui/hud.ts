@@ -103,7 +103,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
 
   // ---- result
   const verdict = h('strong'), winner = h('span'), reason = h('p'), survivors = h('p');
-  const result = h('div', { class: 'result', role: 'status' }, h('div', { class: 'result-band' }, winner, verdict), h('div', { class: 'result-text' }, reason, survivors));
+  const result = h('div', { class: 'result', role: 'status' }, h('div', { class: 'result-band' }, winner, verdict), h('div', { class: 'result-text' }, reason, survivors, ctx.levels.gain));
 
   // ---- pause menu
   const pauseHelp = h('div', { class: 'pause-help' }, helpText());

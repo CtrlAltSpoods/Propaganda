@@ -117,7 +117,7 @@
 .ui .home-body .logo { display: block; width: min(100%, 620px, 74vh); height: auto; margin: 0 auto; }
 .ui .home-body .stage-view { grid-area: view; }
 .ui .home-sheet { grid-area: sheet; align-self: start; max-height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 0; }
-.ui .account { grid-area: account; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.ui .account { grid-area: account; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
 .ui .account .who { padding-right: 14px; background: var(--navy); color: var(--cream); }
 .ui .account .btn { flex: none; white-space: nowrap; }
 .ui .account .avatar { background: var(--mustard); color: var(--navy); }

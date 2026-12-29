@@ -14,7 +14,7 @@ import { isAdmin } from '../auth/admin.ts';
 import { createDiscordAuth } from '../auth/discord.ts';
 import { cleanName } from '../auth/name.ts';
 import { createSessions, createSigner } from '../auth/session.ts';
-import type { BanBook, Hub, Logger, MapStore } from '../contracts.ts';
+import type { BanBook, Hub, LevelBook, Logger, MapStore } from '../contracts.ts';
 import { SoundError } from '../sounds/probe.ts';
 import { createSoundStore } from '../sounds/store.ts';
 import type { Config } from './config.ts';
@@ -38,6 +38,8 @@ export interface AppOptions {
   sessionSecret: string;
   maps: MapStore;
   hub: Hub;
+  /** Saved before closing. */
+  levels?: LevelBook;
   bans: BanBook;
   log: Logger;
   /** Folder of the built client. */
@@ -372,7 +374,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
       }, CLOSE_GRACE_MS);
       let giveUp: NodeJS.Timeout | undefined;
       await Promise.race([
-        Promise.all([stopped, uploads.close(), bans.flush()]),
+        Promise.all([stopped, uploads.close(), bans.flush(), opts.levels?.flush()]),
         new Promise((resolve) => { giveUp = setTimeout(resolve, CLOSE_LIMIT_MS); }),
       ]);
       clearTimeout(drop);

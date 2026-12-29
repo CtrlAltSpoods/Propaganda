@@ -55,7 +55,8 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
       update(n) {
         const s = ctx.state, host = n.id === s.room!.hostId;
         text(name, n.id === s.me?.id ? `${n.name} (you)` : n.name);
-        text(status, !n.connected ? 'Reconnecting' : n.kind === 'bot' ? 'Bot' : host ? 'Host' : n.ready ? 'Ready' : 'Not ready');
+        const state = !n.connected ? 'Reconnecting' : n.kind === 'bot' ? 'Bot' : host ? 'Host' : n.ready ? 'Ready' : 'Not ready';
+        text(status, n.level ? `Level ${n.level} · ${state}` : state);
         flag(el, 'ready', n.connected && (n.ready || host || n.kind === 'bot'));
       },
     };
@@ -103,7 +104,7 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
   }, 'plain');
 
   const el = h('main', { class: 'screen lobby' },
-    h('header', { class: 'strip' }, h('div', { class: 'room-code' }, h('span', {}, 'Room'), code), copy, linkBox, h('span', { class: 'gap' }),
+    h('header', { class: 'strip' }, h('div', { class: 'room-code' }, h('span', {}, 'Room'), code), copy, linkBox, h('span', { class: 'gap' }), ctx.levels.chip(),
       hostMenu, button('Settings', ctx.openSettings, 'plain small'), button('Leave room', actions.leaveRoom, 'plain small')),
     h('div', { class: 'lobby-grid' },
       h('section', { class: 'sheet lobby-map' }, picture, h('div', { class: 'lobby-map-text' }, mapName, mapTag, download.el, changeMap)),

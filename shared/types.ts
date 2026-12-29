@@ -308,6 +308,10 @@ export interface RoomPlayer {
   connected: boolean;
   ready: boolean;
   prefers: RolePreference;
+  /** From shared/levels.ts; 0 for bots. */
+  level: number;
+  /** Id of the hunter model they wear when they hunt, from shared/hunters.ts. */
+  hunter: string;
   /** The host silenced their voice. */
   muted: boolean;
   score: number;

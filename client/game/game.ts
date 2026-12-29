@@ -396,6 +396,7 @@ export class Game {
     const seeAll = this.role === 'spectator' || !self;
     const players: RenderPlayer[] = others.map((p) => ({
       id: p.id, name: this.nameOf(p.id), pos: p.p, yaw: p.yaw, pitch: p.pitch, role: p.role, prop: p.prop,
+      ...(p.role === 'hunter' && { hunter: this.deps.room()?.players.find((q) => q.id === p.id)?.hunter }),
       moving: p.moving, grounded: p.grounded, isSelf: false,
       // Spectators see names on hunters only. A tag shows through walls, and would point out the props.
       showName: watching ? p.role === 'hunter' : seeAll || p.role === this.role,
@@ -425,7 +426,7 @@ export class Game {
       players.push({
         id: selfId, name: me?.name ?? '', pos: selfPos,
         yaw: self.locked ? self.lockedYaw : this.look.yaw, pitch: this.look.pitch,
-        role: this.role, prop: prop ? prop.id : null,
+        role: this.role, prop: prop ? prop.id : null, ...(this.role === 'hunter' && { hunter: me?.hunter }),
         moving: st.grounded && Math.hypot(st.vel[0], st.vel[2]) > 0.5, grounded: st.grounded,
         // Marked as self only in first person, when the body must not be drawn. In
         // third person the player's own disguise is drawn like anyone else's.

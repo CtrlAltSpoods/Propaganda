@@ -49,7 +49,7 @@ export function homeScreen(ctx: Ctx): View {
   // ---- the account
   const who = h('div', { class: 'who' });
   const admin = button('Admin', ctx.openAdmin, 'mustard small');
-  const top = h('header', { class: 'account' }, who, admin,
+  const top = h('header', { class: 'account' }, who, ctx.levels.chip(), admin,
     button('Settings', ctx.openSettings, 'plain small'),
     button('Sign out', () => void actions.logout().catch(() => ctx.toast('Could not sign out. Try again.', 'bad')), 'plain small'));
 

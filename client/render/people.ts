@@ -7,11 +7,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { PERSON } from '../../shared/constants.ts';
+import { DEFAULT_HUNTER } from '../../shared/hunters.ts';
 import { peopleFiles } from '../../shared/packs.ts';
 import type { Role } from '../../shared/types.ts';
 import type { RenderPlayer } from '../contracts.ts';
 import { packFile, packIndex } from '../net/packs.ts';
 import { loadModel } from './glb.ts';
+import type { HunterKit, Plate, PlateKind } from './hunters/kit.ts';
 import { CLIP_NAMES, type ClipName, type Gait, type Motion, elbow, newMotion, pick, poseEvery, stampHold, stepMotion } from './people-motion.ts';
 
 /** What the cast needs from anything that stands in for a player. */
@@ -45,6 +48,8 @@ export function castOf(file: string): { id: string; role: 'prop' | 'hunter'; sex
 }
 
 interface ClipSet {
+  /** The skeleton the clips were made on, without skin, in the file's own units (centimetres). */
+  scene: THREE.Object3D;
   clips: THREE.AnimationClip[];
   /** Length of the hip bone's offset in the clips' own skeleton, in its own units. */
   hipLocal: number;
@@ -214,9 +219,108 @@ function fitClips(set: ClipSet, scene: THREE.Object3D): { clips: Map<ClipName, T
   return { clips, ratio };
 }
 
+/** How far the head's joint sits under the top of a head, in metres: sizes a skeleton that has no skin to measure. */
+const HEAD_ROOM = 0.235;
+
+let plateMats: Record<PlateKind, THREE.MeshStandardMaterial> | null = null;
+
+/** The four surfaces hard parts are made of. Their colours are in the vertices, so every model shares them. */
+function plateMaterials(): Record<PlateKind, THREE.MeshStandardMaterial> {
+  plateMats ??= {
+    metal: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.32 }),
+    gloss: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.36 }),
+    matte: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.94 }),
+    // Lit from inside: the colour goes out again as light, whatever the room is like.
+    glow: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.5, emissive: '#ffffff', emissiveIntensity: 0 }),
+  };
+  return plateMats;
+}
+
+/**
+ * Fixes hard parts to a skeleton standing in its bind pose under `scene`,
+ * which must sit on the origin unturned. Parts of one surface become one mesh,
+ * each vertex following its part's bone, so a figure costs a few draws however
+ * many parts it has.
+ */
+export function addPlates(scene: THREE.Object3D, plates: readonly Plate[]): void {
+  scene.updateMatrixWorld(true);
+  const bones: THREE.Object3D[] = [];
+  const slot = (name: string): number => {
+    const bone = scene.getObjectByName(`Bip01_${name}`);
+    if (!bone) throw new Error(`The skeleton has no bone Bip01_${name}.`);
+    const had = bones.indexOf(bone);
+    return had >= 0 ? had : bones.push(bone) - 1;
+  };
+  const byKind = new Map<PlateKind, { plate: Plate; bone: number }[]>();
+  for (const plate of plates) {
+    let list = byKind.get(plate.kind);
+    if (!list) byKind.set(plate.kind, (list = []));
+    list.push({ plate, bone: slot(plate.bone) });
+  }
+  const skeleton = new THREE.Skeleton(bones as THREE.Bone[]);
+  const colour = new THREE.Color();
+  for (const [kind, list] of byKind) {
+    const flat = list.map(({ plate }) => (plate.geometry.index ? plate.geometry.toNonIndexed() : plate.geometry));
+    const total = flat.reduce((n, g) => n + g.getAttribute('position').count, 0);
+    const position = new Float32Array(total * 3), normal = new Float32Array(total * 3), colours = new Float32Array(total * 3);
+    const index = new Uint16Array(total * 4), weight = new Float32Array(total * 4);
+    let at = 0;
+    flat.forEach((g, i) => {
+      const n = g.getAttribute('position').count;
+      position.set(g.getAttribute('position').array, at * 3);
+      normal.set(g.getAttribute('normal').array, at * 3);
+      colour.set(list[i]!.plate.color);
+      for (let v = at; v < at + n; v++) {
+        colour.toArray(colours, v * 3);
+        index[v * 4] = list[i]!.bone;
+        weight[v * 4] = 1;
+      }
+      at += n;
+      g.dispose();
+      list[i]!.plate.geometry.dispose();
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+    geometry.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4));
+    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
+    const base = plateMaterials()[kind];
+    const mesh = new THREE.SkinnedMesh(geometry, base);
+    if (kind === 'glow') {
+      // An emissive map is not worth a download; the vertex colours are sent out as light in the shader instead.
+      mesh.material = glowMaterial();
+    }
+    mesh.name = `Plates_${kind}`;
+    mesh.castShadow = mesh.receiveShadow = kind !== 'glow';
+    scene.add(mesh);
+    mesh.bind(skeleton, new THREE.Matrix4());
+    // Whatever the pose, the parts stay inside this.
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, PERSON.height / 2, 0), 1.5);
+  }
+}
+
+let glowMat: THREE.MeshStandardMaterial | null = null;
+
+function glowMaterial(): THREE.MeshStandardMaterial {
+  if (glowMat) return glowMat;
+  const m = plateMaterials().glow;
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vColor.rgb * 1.6;');
+  };
+  m.customProgramCacheKey = () => 'plate-glow';
+  return (glowMat = m);
+}
+
 export class People {
   private readonly models: Model[] = [];
   private readonly extra: THREE.Material[] = [];
+  /** Hunter models other than the guards, each fetched when somebody first wears it. */
+  private readonly hunters = new Map<string, Model | 'loading' | 'failed'>();
+  private renderer: THREE.WebGLRenderer | null = null;
+  private lite = false;
+  private readonly sets = new Map<string, Promise<ClipSet>>();
+  private gone = false;
 
   /**
    * Loads every character the packs list. `lite` picks the smaller files, for
@@ -224,22 +328,11 @@ export class People {
    */
   static async load(renderer: THREE.WebGLRenderer, lite: boolean): Promise<People> {
     const people = new People();
+    people.renderer = renderer;
+    people.lite = lite;
     const cast = peopleFiles(await packIndex(), false).map(castOf).filter((c) => c !== null);
     if (!cast.length) throw new Error('The packs hold no people.');
-
-    const sets = new Map<string, Promise<ClipSet>>();
-    const setOf = (sex: string): Promise<ClipSet> => {
-      let set = sets.get(sex);
-      if (!set) {
-        set = packFile(`people/clips_${sex}.glb`, lite).then((url) => loadModel(url, renderer)).then((gltf) => {
-          const stride = (gltf.scene.userData as { stride?: Stride }).stride;
-          if (!stride) throw new Error(`clips_${sex}.glb does not say how it strides.`);
-          return { clips: gltf.animations, hipLocal: gltf.scene.getObjectByName('Bip01')?.position.length() ?? 0, stride };
-        });
-        sets.set(sex, set);
-      }
-      return set;
-    };
+    const setOf = (sex: string) => people.setOf(sex);
 
     const loaded = await Promise.all(cast.map(async (p) => {
       const [gltf, set] = await Promise.all([packFile(`people/${p.id}.glb`, lite).then((url) => loadModel(url, renderer)), setOf(p.sex)]);
@@ -247,20 +340,90 @@ export class People {
     }));
     for (const { p, scene, set } of loaded) {
       people.dress(scene, lite);
-      const { clips, ratio } = fitClips(set, scene);
-      scene.updateMatrixWorld(true);
-      // A character smaller than the clips' owner takes shorter strides.
-      const size = ratio * (scene.getObjectByName('Bip01')?.parent?.getWorldScale(_a).y ?? 0.01) / 0.01;
-      const s = set.stride;
-      people.models.push({
-        id: p.id, scene, clips,
-        gait: { walkPace: s.walkPace * size, runPace: s.runPace * size, walkSeconds: s.walkSeconds, runSeconds: s.runSeconds },
-        lead: { walk: s.walkLead, run: s.runLead },
-        aim: p.role === 'hunter' ? aimRig(scene) : null,
-      });
+      people.models.push(people.model(p.id, scene, set, p.role === 'hunter'));
       (scene.userData as { role?: string }).role = p.role;
     }
     return people;
+  }
+
+  /** The clips one sex shares, fetched once. */
+  private setOf(sex: string): Promise<ClipSet> {
+    let set = this.sets.get(sex);
+    if (!set) {
+      set = packFile(`people/clips_${sex}.glb`, this.lite).then((url) => loadModel(url, this.renderer!)).then((gltf) => {
+        const stride = (gltf.scene.userData as { stride?: Stride }).stride;
+        if (!stride) throw new Error(`clips_${sex}.glb does not say how it strides.`);
+        return { scene: gltf.scene, clips: gltf.animations, hipLocal: gltf.scene.getObjectByName('Bip01')?.position.length() ?? 0, stride };
+      });
+      this.sets.set(sex, set);
+    }
+    return set;
+  }
+
+  private model(id: string, scene: THREE.Object3D, set: ClipSet, hunter: boolean): Model {
+    const { clips, ratio } = fitClips(set, scene);
+    scene.updateMatrixWorld(true);
+    // A character smaller than the clips' owner takes shorter strides.
+    const size = ratio * (scene.getObjectByName('Bip01')?.parent?.getWorldScale(_a).y ?? 0.01) / 0.01;
+    const s = set.stride;
+    return {
+      id, scene, clips,
+      gait: { walkPace: s.walkPace * size, runPace: s.runPace * size, walkSeconds: s.walkSeconds, runSeconds: s.runSeconds },
+      lead: { walk: s.walkLead, run: s.runLead },
+      aim: hunter ? aimRig(scene) : null,
+    };
+  }
+
+  /**
+   * Whether a hunter model can be drawn yet. The first question about a model
+   * starts fetching it; a model that cannot be had stays false, and whoever
+   * wears it is drawn as a guard.
+   */
+  hunterReady(id: string, kit: HunterKit): boolean {
+    const had = this.hunters.get(id);
+    if (had === undefined) {
+      this.hunters.set(id, 'loading');
+      void this.loadHunter(id, kit).then((model) => {
+        if (this.gone) disposeScene(model.scene, new Set());
+        else this.hunters.set(id, model);
+      }, (err) => {
+        console.warn(`The realistic ${id} could not be loaded; drawing a guard.`, err);
+        this.hunters.set(id, 'failed');
+      });
+      return false;
+    }
+    return typeof had === 'object';
+  }
+
+  private async loadHunter(id: string, kit: HunterKit): Promise<Model> {
+    const real = kit.real;
+    const setJob = this.setOf(real.clips);
+    let scene: THREE.Object3D;
+    if (real.body) {
+      const [gltf] = await Promise.all([packFile(`hunters/${real.body}.glb`, this.lite).then((url) => loadModel(url, this.renderer!)), setJob]);
+      scene = gltf.scene;
+      this.dress(scene, this.lite);
+    } else {
+      // No body: the clips' own skeleton, stood at the height every hunter has.
+      const bare = (await setJob).scene.clone(true);
+      bare.updateMatrixWorld(true);
+      const head = bare.getObjectByName('Bip01_Head')?.getWorldPosition(_a).y;
+      if (!head) throw new Error('The clips hold no skeleton.');
+      bare.scale.setScalar((PERSON.height - HEAD_ROOM) / head);
+      scene = new THREE.Group();
+      scene.name = 'Person';
+      scene.add(bare);
+    }
+    scene.updateMatrixWorld(true);
+    const at = (bone: string): THREE.Vector3 => {
+      const o = scene.getObjectByName(`Bip01_${bone}`);
+      if (!o) throw new Error(`The skeleton has no bone Bip01_${bone}.`);
+      return o.getWorldPosition(new THREE.Vector3());
+    };
+    addPlates(scene, real.plates(at));
+    const model = this.model(id, scene, await setJob, true);
+    (scene.userData as { role?: string }).role = 'model';
+    return model;
   }
 
   /** Shadows, culling, and hair with soft edges. */
@@ -305,31 +468,41 @@ export class People {
     return this.models.filter((m) => (m.scene.userData as { role?: string }).role === role).map((m) => m.id);
   }
 
-  figure(role: Role, id: string): Figure | null {
+  /** `wears` is the hunter model worn; anything not ready here is drawn as a guard. */
+  figure(role: Role, id: string, wears: string = DEFAULT_HUNTER): Figure | null {
     const hunter = role === 'hunter';
+    const worn = hunter && wears !== DEFAULT_HUNTER ? this.hunters.get(wears) : undefined;
+    if (typeof worn === 'object') return new RealPerson(worn, true);
     const model = pick(this.models.filter((m) => (m.scene.userData as { role?: string }).role === (hunter ? 'hunter' : 'prop')), id);
     return model ? new RealPerson(model, hunter) : null;
   }
 
   dispose(): void {
+    this.gone = true;
     const seen = new Set<THREE.Material>();
-    for (const m of this.models) {
-      m.scene.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        mesh.geometry.dispose();
-        for (const mat of [mesh.material].flat() as THREE.MeshStandardMaterial[]) {
-          if (seen.has(mat)) continue;
-          seen.add(mat);
-          mat.map?.dispose();
-          mat.normalMap?.dispose();
-          mat.dispose();
-        }
-      });
-    }
+    for (const m of this.models) disposeScene(m.scene, seen);
+    for (const m of this.hunters.values()) if (typeof m === 'object') disposeScene(m.scene, seen);
     for (const mat of this.extra) mat.dispose();
     this.models.length = 0;
+    this.hunters.clear();
   }
+}
+
+function disposeScene(scene: THREE.Object3D, seen: Set<THREE.Material>): void {
+  // The hard parts' materials belong to every model, and stay.
+  const shared = new Set<THREE.Material>(plateMats ? Object.values(plateMats) : []);
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.dispose();
+    for (const mat of [mesh.material].flat() as THREE.MeshStandardMaterial[]) {
+      if (seen.has(mat) || shared.has(mat)) continue;
+      seen.add(mat);
+      mat.map?.dispose();
+      mat.normalMap?.dispose();
+      mat.dispose();
+    }
+  });
 }
 
 let nextSlot = 0;

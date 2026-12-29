@@ -5,6 +5,7 @@
  *   packs/people/<id>.glb          one character, desktop
  *   packs/people/<id>.lite.glb     the same for phones and Low quality
  *   packs/people/clips_<sex>.glb   the clips every character of that sex shares
+ *   packs/hunters/<id>.glb         the body of a hunter model a player may pick, and its .lite.glb
  *
  *   npm run packs:bake people                           all of them, and the packs' index
  *   npx tsx tools/realistic/bake-people.ts [id ...]     only these characters
@@ -16,7 +17,7 @@
  * this project already ships; nothing else needs installing. Rocketbox has no
  * jump, fall or landing, so those three are posed here from the standing pose.
  */
-import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Document } from '@gltf-transform/core';
@@ -30,7 +31,7 @@ import { PERSON } from '../../shared/constants.ts';
 import { PACKS, rocketbox } from './fetch.ts';
 import { createIo, writeVariant } from './kit.ts';
 import type { ClipSpec, PersonSpec, Pose } from './people-page.ts';
-import { bleed, flipGreen, greenLean, type Picture, shrink } from './people-textures.ts';
+import { bleed, dye, type Dye, flipGreen, greenLean, paintOver, type Patch, type Picture, shrink } from './people-textures.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(PACKS, 'people');
@@ -48,6 +49,12 @@ interface Person {
   parts: string[];
   /** Parts left out. Hunters carry a stamp, so a guard's pistol goes. */
   drop?: string[];
+  /** Folder in the packs, when not people/. Files there are fetched only when somebody wears the model. */
+  out?: string;
+  /** A costume: the body's picture is redrawn as one cloth all over. */
+  dye?: Dye;
+  /** Places on a part's pictures to paint over with plain cloth. */
+  plain?: Record<string, Patch[]>;
 }
 
 const GUEST = ['body', 'head', 'opacity'];
@@ -60,6 +67,26 @@ export const PEOPLE: Person[] = [
   { id: 'guest_f3', role: 'prop', sex: 'f', folder: 'Professions/Business_Female_03', code: 'f016', parts: GUEST },
   { id: 'hunter_m1', role: 'hunter', sex: 'm', folder: 'Professions/Security_Male_01', code: 'm171', parts: ['body', 'head', 'equipment'] },
   { id: 'hunter_f1', role: 'hunter', sex: 'f', folder: 'Professions/Security_Female_01', code: 'f170', parts: ['body', 'head', 'hat'], drop: ['pistol'] },
+];
+
+/**
+ * Bodies of the hunter models that are not made in code (client/render/hunters).
+ * The Constable is a Rocketbox officer. The Gander and the Gorilla are costumes:
+ * a body without its head, dyed to white fleece or black fur, which the game
+ * tops with the mascot's head.
+ */
+/**
+ * The scanned officer wears a real country's flag on one sleeve and a real
+ * police force's badge on the other. The game shows no real countries or
+ * forces, so both are painted over, on the costumes made from this body too.
+ */
+const NO_INSIGNIA = { body: [{ x: 0.108, y: 0.496, w: 0.074, h: 0.054 }, { x: 0.812, y: 0.49, w: 0.076, h: 0.077 }] };
+// The officer's own body, because long sleeves, trousers and boots make the better suit.
+const COSTUME = { sex: 'm' as const, folder: 'Professions/Police_Male_01', code: 'm220', parts: ['body'], drop: ['head', 'equipment', 'pistol'], plain: NO_INSIGNIA };
+export const HUNTER_BODIES: Person[] = [
+  { id: 'police', role: 'hunter', sex: 'm', folder: 'Professions/Police_Male_01', code: 'm220', parts: ['body', 'head', 'equipment'], drop: ['pistol'], out: 'hunters', plain: NO_INSIGNIA },
+  { id: 'gander', role: 'hunter', ...COSTUME, out: 'hunters', dye: 'fleece' },
+  { id: 'gorilla', role: 'hunter', ...COSTUME, out: 'hunters', dye: 'fur' },
 ];
 
 /** Clip name in the game to its Rocketbox file; {s} is the sex. */
@@ -197,6 +224,8 @@ async function source(p: Person): Promise<{ fbx: string; textures: string }> {
 
 // ---- the clips each sex shares
 for (const sex of ['m', 'f'] as const) {
+  // Asked for single characters only: the clips of the last bake stay as they are.
+  if (only.length && existsSync(join(OUT, `clips_${sex}.glb`))) continue;
   const owner = PEOPLE.find((p) => p.sex === sex)!;
   const recorded: Record<string, string> = {};
   for (const [clip, pattern] of Object.entries(RECORDED)) {
@@ -223,12 +252,19 @@ for (const sex of ['m', 'f'] as const) {
 
 // ---- the characters
 const green = { up: 0, down: 0 };
-for (const p of PEOPLE) {
+for (const p of [...PEOPLE, ...HUNTER_BODIES]) {
   // Not asked for this time: what the last bake wrote stays.
   if (only.length && !only.includes(p.id)) continue;
   const { fbx, textures } = await source(p);
   // Nobody stands taller than the hit box; the shortest are let be a little shorter.
   const spec: PersonSpec = { fbx: urlOf(fbx), parts: p.parts, drop: p.drop ?? [], minHeight: PERSON.height - 0.11, maxHeight: PERSON.height };
+  if (p.dye && p.drop?.length) {
+    // A costume's body has lost its head, so it is sized as the whole character would be, not by its own height.
+    type Size = { report: { natural: number; height: number } };
+    const whole = await call<PersonSpec, Size>('convert', { ...spec, parts: [...p.parts, ...p.drop], drop: [] });
+    const cut = await call<PersonSpec, Size>('convert', spec);
+    spec.minHeight = spec.maxHeight = cut.report.natural * (whole.report.height / whole.report.natural);
+  }
   const { glb, report } = await call<PersonSpec, { glb: string; report: { height: number } }>('convert', spec);
   console.log(p.id, JSON.stringify(report));
   const base = await io.readBinary(new Uint8Array(Buffer.from(glb, 'base64')));
@@ -238,12 +274,14 @@ for (const p of PEOPLE) {
 
   const pictures = new Map<string, { colour: Picture; normal?: Picture }>();
   for (const part of p.parts) {
-    const colour = tga(join(textures, `${p.code}_${part}_color.tga`));
+    const plain = p.plain?.[part] ?? [];
+    const scanned = paintOver(tga(join(textures, `${p.code}_${part}_color.tga`)), plain);
+    const colour = p.dye && part === 'body' ? dye(scanned, p.dye) : scanned;
     if (part === 'opacity') {
       pictures.set(part, { colour });
       continue;
     }
-    let normal = tga(join(textures, `${p.code}_${part}_normal.tga`));
+    let normal = paintOver(tga(join(textures, `${p.code}_${part}_normal.tga`)), plain);
     const lean = greenLean(await (async () => {
       // Judged at a size where one pixel's noise does not drown the shape.
       const k = 512 / Math.max(normal.width, normal.height);
@@ -264,17 +302,21 @@ for (const p of PEOPLE) {
       const set = pictures.get(part);
       if (!set) throw new Error(`No pictures for ${part}`);
       const hair = part === 'opacity';
-      const side = part === 'body' ? v.body : v.rest;
+      const full = part === 'body' ? v.body : v.rest;
+      // A dyed body is one cloth all over, which a small picture holds as well.
+      const side = p.dye ? v.rest / 2 : full;
       material.setBaseColorTexture(doc.createTexture(`${part}_colour`).setMimeType('image/png').setImage(await png(set.colour, side, hair)));
       // Folds and seams are broad shapes: half the colour's size shows them as well.
-      if (set.normal) material.setNormalTexture(doc.createTexture(`${part}_normal`).setMimeType('image/png').setImage(await png(set.normal, side / 2, false)));
-      material.setBaseColorFactor([1, 1, 1, 1]).setRoughnessFactor(0.8).setMetallicFactor(0);
+      if (set.normal) material.setNormalTexture(doc.createTexture(`${part}_normal`).setMimeType('image/png').setImage(await png(set.normal, full / 2, false)));
+      material.setBaseColorFactor([1, 1, 1, 1]).setRoughnessFactor(p.dye ? 0.97 : 0.8).setMetallicFactor(0);
       if (hair) material.setAlphaMode('MASK').setAlphaCutoff(0.5).setDoubleSided(true);
     }
     // Also drops the stand-in picture the page exported.
     await doc.transform(...(v.keep < 1 ? [simplify({ simplifier: MeshoptSimplifier, ratio: v.keep, error: 0.002 })] : []), prune());
     for (const prim of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) if (!prim.getAttribute('TEXCOORD_0')) throw new Error(`${p.id} has a mesh without texture coordinates.`);
-    const path = join(OUT, variant === 'lite' ? `${p.id}.lite.glb` : `${p.id}.glb`);
+    const folder = p.out ? join(PACKS, p.out) : OUT;
+    mkdirSync(folder, { recursive: true });
+    const path = join(folder, variant === 'lite' ? `${p.id}.lite.glb` : `${p.id}.glb`);
     const { bytes, textures: textureBytes } = await writeVariant(io, doc, path, { textureSize: 4096, quality: v.quality, sharpNormals: false });
     const triangles = doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives()).reduce((n, prim) => n + (prim.getIndices()?.getCount() ?? 0) / 3, 0);
     console.log(`  ${variant}: ${mb(bytes)} MB, pictures ${mb(textureBytes)} MB, ${triangles} triangles`);

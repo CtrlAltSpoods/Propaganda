@@ -3,6 +3,8 @@
  * ask for the natural look keep their own materials and lighting.
  */
 import * as THREE from 'three';
+import { PERSON } from '../../shared/constants.ts';
+import { DEFAULT_HUNTER } from '../../shared/hunters.ts';
 import { INK } from '../../shared/palette.ts';
 import { choicesKey } from '../../shared/maps/glb-assets.ts';
 import { activeProps } from '../../shared/maps/index.ts';
@@ -11,9 +13,10 @@ import type { ActiveProp, LoadedMap, MapDef, MapLook, Vec3 } from '../../shared/
 import type { Frame, GameRenderer, GlbVisual, Quality, ScreenBox } from '../contracts.ts';
 import { wantsLite } from '../net/packs.ts';
 import { createAssetSheet, disposeObject } from './assets.ts';
-import { Cast } from './characters.ts';
+import { Cast, hunterFigure } from './characters.ts';
 import { Effects } from './effects.ts';
 import { loadGlbVisual } from './glb.ts';
+import { hunterKit, hunterOf } from './hunters/index.ts';
 import { Icons } from './icons.ts';
 import { createMaterials, createPost, createSky, isRealistic, styleFor, type Materials, type Style } from './look.ts';
 import { MENU_FRAME, MENU_ID, MENU_STILL, menuCast, menuStage } from './menu-stage.ts';
@@ -398,6 +401,9 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     if (falling) falling.mesh.visible = false;
     if (frame?.viewModel) {
       const self = frame.players.find((p) => p.isSelf);
+      // The hand on the stamp is the wearer's; a model still on its way shows the Inspector's.
+      const worn = self ? hunterOf(self) : DEFAULT_HUNTER;
+      view.setHunter(worn, hunterKit(worn));
       view.update(dt, camera.aspect, frame.camera.yaw, frame.camera.pitch, !!self?.moving && self.grounded, camera, stage?.world.lampLights() ?? []);
       // The gun keeps the front sliver of the depth range, so it never pokes into walls.
       const ctx = gl.getContext();
@@ -456,9 +462,19 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     return url;
   }
 
+  function hunterIcon(id: string): string {
+    const key = `hunter:${id}`;
+    const had = icons.get(key);
+    if (had) return had;
+    // A model whose file is still on its way has no picture yet; asking again a moment later gets it.
+    const figure = hunterFigure(id, iconMats.opaque);
+    return figure ? icons.draw(gl, key, figure, [0.7, PERSON.height, 0.7], null) : '';
+  }
+
   return {
     loadMap,
     propIcon,
+    hunterIcon,
 
     loadAssets: (url) => createAssetSheet(gl, url, (id) => {
       const def = getProp(null, id);
