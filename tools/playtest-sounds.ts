@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from 'playwright-core';
 import { createSigner } from '../server/auth/session.ts';
-import { launchChrome } from './chrome.ts';
+import { enterAsGuest, launchChrome } from './chrome.ts';
 
 const PORT = Number(process.env.PORT ?? 3417);
 const base = `http://localhost:${PORT}`;
@@ -80,7 +80,7 @@ async function open(name: string, cookie?: string, path = '/', prepare?: (p: Pag
   await page.goto(base + path);
   if (!cookie) {
     await page.getByLabel('Your name').fill(name);
-    await page.getByRole('button', { name: 'Play as guest' }).click();
+    await enterAsGuest(page);
   }
   return page;
 }

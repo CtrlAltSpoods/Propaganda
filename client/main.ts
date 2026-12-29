@@ -18,6 +18,7 @@ import { ServerClock } from './net/clock.ts';
 import { createConnection } from './net/connection.ts';
 import { createRenderer } from './render/index.ts';
 import { createUi, usePropIcons } from './ui/index.ts';
+import { stageRect } from './ui/stage-view.ts';
 import { createVoice } from './voice/index.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -44,7 +45,8 @@ let result: UiState['result'] = null;
 let wantRoom: string | null = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? null;
 /** Enter it as a spectator. */
 let wantWatch = new URLSearchParams(location.search).has('watch');
-let showcased: string | null = null;
+/** What the renderer shows while no game runs. It begins with the menu's scene by itself. */
+let showcased: string | null = 'menu';
 let music: 'menu' | 'hiding' | 'hunting' | 'none' | null = null;
 let toldToTurn = false;
 
@@ -342,13 +344,14 @@ function updateScreen(): void {
   }
 }
 
-/** Behind the menus: the room's map when it is a built-in one, else the first. */
+/** Behind the lobby: the room's map when it is a built-in one, else the first. Behind the main menu: its own scene. */
 function showBackdrop(): void {
   if (screen === 'loading') return;
-  const map = (room && builtinMap(room.settings.mapId)) ?? BUILTIN_MAPS[0];
-  if (!map || map.id === showcased) return;
-  showcased = map.id;
-  renderer.showcase({ def: map }).catch((err) => console.error(err));
+  const map = room ? builtinMap(room.settings.mapId) ?? BUILTIN_MAPS[0]! : null;
+  const id = map?.id ?? 'menu';
+  if (id === showcased) return;
+  showcased = id;
+  renderer.showcase(map && { def: map }).catch((err) => console.error(err));
 }
 
 function setRoom(next: RoomState | null): void {
@@ -579,7 +582,7 @@ function tick(time: number): void {
   touch.draw(hud, { menuOpen, chatOpen, scoreboardOpen, over: result !== null });
   if (hud) ui.set({ hud });
   else {
-    renderer.renderIdle(dt);
+    renderer.renderIdle(dt, stageRect(root));
     voice.place(null);
   }
 }

@@ -1,12 +1,15 @@
 import { MAX_WATCHERS } from '../../shared/constants.ts';
 import type { RoomSummary } from '../../shared/types.ts';
+import { POSTERS } from '../../shared/posters.ts';
 import { TAUNT_NAMES } from '../contracts.ts';
-import { wordmark } from './brand.ts';
+import { motif } from './art.ts';
+import { logo } from './brand.ts';
 import type { Ctx, View } from './context.ts';
 import { attr, button, disable, flag, h, keyed, show, text } from './dom.ts';
 import { PHASE_TEXT, plural, roomCode } from './format.ts';
 import { HELP, TOUCH_HELP } from './keys.ts';
 import { mapLibrary } from './maps.ts';
+import { stageView } from './stage-view.ts';
 
 export function avatar(url: string | null, name: string): HTMLElement {
   const letter = h('span', { class: 'avatar', 'aria-hidden': 'true' }, [...name][0]?.toUpperCase() ?? '?');
@@ -41,10 +44,10 @@ export function homeScreen(ctx: Ctx): View {
   const online: HTMLButtonElement[] = [];
   const net = <T extends HTMLButtonElement>(b: T) => { online.push(b); return b; };
 
-  // ---- top strip
+  // ---- the account
   const who = h('div', { class: 'who' });
   const admin = button('Admin', ctx.openAdmin, 'mustard small');
-  const top = h('header', { class: 'strip' }, h('h1', {}, wordmark()), who, admin,
+  const top = h('header', { class: 'account' }, who, admin,
     button('Settings', ctx.openSettings, 'plain small'),
     button('Sign out', () => void actions.logout().catch(() => ctx.toast('Could not sign out. Try again.', 'bad')), 'plain small'));
 
@@ -101,9 +104,13 @@ export function homeScreen(ctx: Ctx): View {
     refresh.disabled = false;
   }, 'plain small');
 
+  const quick = net(button('Quick play', actions.quickPlay, 'primary huge rays quick'));
+  // Somebody is hiding in the button.
+  quick.append(motif({ ...POSTERS[0]!, main: 'mustard', accent: 'navy', paper: 'cream' }));
+
   const play = h('div', { class: 'play' },
     h('section', { class: 'play-now' },
-      net(button('Quick play', actions.quickPlay, 'primary huge')),
+      quick,
       h('p', {}, 'Joins an open room, or starts one.'),
       net(button('Create a room', () => actions.createRoom({}), 'navy')),
       net(button('Create a private room', () => actions.createRoom({ isPublic: false }), 'plain')),
@@ -118,6 +125,7 @@ export function homeScreen(ctx: Ctx): View {
   const ids = Object.keys(pages) as Page[];
   const tabs = ids.map((id) => h('button', { type: 'button', role: 'tab', id: `tab-${id}`, 'aria-controls': `page-${id}`, onclick: () => open(id) }, labels[id]));
   ids.forEach((id) => { pages[id].id = `page-${id}`; pages[id].setAttribute('role', 'tabpanel'); pages[id].setAttribute('aria-labelledby', `tab-${id}`); });
+  const sheet = h('div', { class: 'sheet home-sheet' });
   const tabBar = h('div', {
     class: 'tabs', role: 'tablist',
     onkeydown: (e: KeyboardEvent) => {
@@ -129,6 +137,7 @@ export function homeScreen(ctx: Ctx): View {
     },
   }, ...tabs);
   function open(id: Page) {
+    flag(sheet, 'wide', id !== 'play');
     ids.forEach((p, i) => {
       show(pages[p], p === id);
       attr(tabs[i]!, 'aria-selected', String(p === id));
@@ -141,7 +150,8 @@ export function homeScreen(ctx: Ctx): View {
   // The scanned maps and people come with a list of their makers and licences, in the packs beside them.
   const credits = h('p', { class: 'credits' }, h('a', { href: '/packs/ASSETS.md', target: '_blank', rel: 'noopener' }, 'Credits and licences'));
   show(credits, false);
-  const el = h('main', { class: 'screen home' }, top, down, h('div', { class: 'sheet home-sheet' }, tabBar, h('div', { class: 'pages' }, play, pages.maps, pages.help, credits)));
+  const el = h('main', { class: 'screen home' }, down, h('div', { class: 'home-body' }, top, h('h1', {}, logo()), stageView(), sheet));
+  sheet.append(tabBar, h('div', { class: 'pages' }, play, pages.maps, pages.help, credits));
 
   return {
     el,

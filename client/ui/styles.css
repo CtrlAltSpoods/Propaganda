@@ -21,7 +21,7 @@
 .ui [hidden] { display: none !important; }
 .ui :is(h1, h2, h3, p, ul, dl, dd, figure) { margin: 0; padding: 0; }
 .ui ul { list-style: none; }
-.ui :is(h1, h2, h3, .btn, .tabs button, .chip, .code, .time, .wait-time, .poster strong, .wordmark) { font-family: Ministry, Impact, sans-serif; font-weight: 400; line-height: 1; }
+.ui :is(h1, h2, h3, .btn, .tabs button, .chip, .code, .time, .wait-time, .poster strong) { font-family: Ministry, Impact, sans-serif; font-weight: 400; line-height: 1; }
 .ui h2 { font-size: 28px; color: var(--navy); }
 .ui h3 { font-size: 21px; color: var(--navy); }
 .ui :is(.hint, .facts) { font-size: 14px; color: #5a4632; }
@@ -69,22 +69,16 @@
 .ui .field-row output { font-variant-numeric: tabular-nums; text-align: right; }
 .ui .field-row.check { grid-template-columns: 1fr auto; }
 
-/* ---- the name */
-.ui .wordmark { white-space: nowrap; text-transform: uppercase; }
-.ui .spy { position: relative; display: inline-block; }
-.ui .spy b { position: absolute; top: .36em; left: .163em; width: .07em; height: .13em; border-radius: 50%; background: #fff6e2; overflow: hidden; animation: blink 7s infinite; }
-.ui .spy b + b { left: .247em; }
-.ui .spy i { position: absolute; left: 25%; top: 28%; width: 50%; height: 44%; border-radius: 50%; background: var(--black); }
-@keyframes blink { 0%, 96%, 100% { scale: 1 1; } 98% { scale: 1 .05; } }
-
 /* ---- boot and title */
 .ui .boot { display: grid; place-content: center; justify-items: center; gap: 16px; background: var(--red); color: var(--cream); font-size: 20px; }
 .ui .boot .logo { width: min(78vw, 150vh); height: auto; }
-.ui .title { display: flex; flex-direction: column; }
-.ui .title h1 { flex: none; padding: clamp(12px, 2.4vh, 28px) clamp(16px, 3.4vw, 48px) 0; }
-.ui .title .logo { display: block; width: min(100%, 960px, 96vh); height: auto; }
-.ui .title-body { flex: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 32px; padding: clamp(16px, 3.4vw, 48px); }
-.ui .title-card { width: min(440px, 100%); display: grid; gap: 12px; padding: 28px; }
+/* The scene plays in .stage-view, the part these menus leave empty. */
+.ui .stage-view { min-width: 0; min-height: 0; pointer-events: none; }
+.ui .title { display: grid; grid-template: 'logo view' auto 'card view' 1fr / minmax(0, min(48vw, 780px)) minmax(0, 1fr); }
+.ui .title h1 { grid-area: logo; padding: clamp(12px, 3.4vh, 40px) 0 0 clamp(16px, 3.4vw, 48px); }
+.ui .title .stage-view { grid-area: view; }
+.ui .title .logo { display: block; width: min(100%, 84vh); height: auto; }
+.ui .title-card { grid-area: card; align-self: start; margin: clamp(16px, 4vh, 48px) 0 clamp(16px, 3.4vw, 48px) clamp(16px, 3.4vw, 48px); width: min(440px, 100%); display: grid; gap: 12px; padding: 28px; }
 .ui .title-card form { display: grid; gap: 8px; }
 .ui .title-card form .btn { margin-top: 4px; }
 .ui .pitch { font-size: 19px; line-height: 1.35; }
@@ -94,7 +88,20 @@
 .ui .poster strong { font-size: 34px; text-wrap: balance; }
 .ui .poster svg { flex: 1; min-height: 0; width: 100%; }
 .ui .poster figcaption { font-size: 15px; font-weight: 700; }
-.ui .title .poster { rotate: 2deg; }
+
+/* The rays of the badge, on the one button that starts a game. They turn while it is pointed at. */
+@property --ray { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.ui .btn.rays:not(:disabled), .ui .btn.rays:hover:not(:disabled) { background: repeating-conic-gradient(from var(--ray) at 50% 120%, var(--red) 0 9deg, #bf2a22 9deg 18deg); }
+.ui .btn.rays:is(:hover, :focus-visible):not(:disabled) { animation: rays 1.6s linear infinite; }
+@keyframes rays { to { --ray: 18deg; } }
+.ui .quick { position: relative; overflow: hidden; }
+.ui .quick svg { position: absolute; right: 12px; bottom: 0; width: 62px; height: 62px; translate: 0 44%; transition: translate .22s cubic-bezier(.3, 1.6, .6, 1); }
+.ui .quick:is(:hover, :focus-visible):not(:disabled) svg { translate: 0 8%; }
+.ui .quick:disabled svg { visibility: hidden; }
+
+/* Pasted up like a bill, from the top corner. */
+.ui :is(.title-card, .home-sheet) { transform-origin: 0 0; animation: paste .34s cubic-bezier(.2, 1.5, .5, 1); }
+@keyframes paste { from { rotate: -3deg; translate: -18px 6px; } }
 
 /* ---- home */
 .ui .strip { display: flex; align-items: center; gap: 12px; padding: 10px 24px; background: var(--red); color: #fff6e2; }
@@ -104,7 +111,16 @@
 .ui .avatar { flex: none; display: grid; place-items: center; width: 34px; height: 34px; background: var(--navy); color: var(--cream); font-weight: 700; object-fit: cover; }
 .ui .banner { padding: 10px 24px; background: var(--mustard); color: var(--black); font-weight: 700; }
 .ui .home { display: flex; flex-direction: column; }
-.ui .home-sheet { margin: 24px; max-width: 1080px; min-height: 0; flex: 0 1 auto; display: flex; flex-direction: column; padding: 0; }
+.ui .home-body { flex: 1; min-height: 0; display: grid; gap: 0 28px; padding: 24px; grid-template: 'sheet account' auto 'sheet logo' auto 'sheet view' minmax(0, 1fr) / minmax(0, 760px) minmax(290px, 1fr); }
+.ui .home-body:has(.wide) { grid-template-columns: minmax(0, 1080px) minmax(290px, 1fr); }
+.ui .home-body h1 { grid-area: logo; padding-top: 18px; }
+.ui .home-body .logo { display: block; width: min(100%, 620px, 74vh); height: auto; margin: 0 auto; }
+.ui .home-body .stage-view { grid-area: view; }
+.ui .home-sheet { grid-area: sheet; align-self: start; max-height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+.ui .account { grid-area: account; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.ui .account .who { padding-right: 14px; background: var(--navy); color: var(--cream); }
+.ui .account .btn { flex: none; white-space: nowrap; }
+.ui .account .avatar { background: var(--mustard); color: var(--navy); }
 .ui .pages { overflow: auto; padding: 28px; }
 .ui .credits { margin: 14px 0 -14px; font-size: 14px; text-align: right; }
 .ui .credits a { display: inline-block; padding: 13px 0; color: var(--navy); }
@@ -224,6 +240,8 @@
 /* ---- dialogs */
 .ui dialog { border: 0; color: inherit; max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); overflow: auto; }
 .ui dialog::backdrop { background: rgb(25 22 23 / .72); }
+.ui .guest { width: 440px; }
+.ui .guest[open] { display: grid; gap: 14px; }
 .ui .settings { width: 520px; }
 .ui .settings section { margin: 18px 0; }
 .ui .settings .actions { justify-content: flex-end; }
@@ -405,7 +423,7 @@
 
 /* ---- big screens: larger, so it reads from the same distance */
 @media (min-width: 1700px) and (min-height: 900px) {
-  .ui :is(.title-body, .strip, .home-sheet, .lobby-grid, .loading-card, .clock, .status-card, .corner, .feed, .game-chat, .prompt, .watching, .scores, .pause-sheet, .toasts) { zoom: 1.25; }
+  .ui :is(.title-card, .strip, .home-body, .lobby-grid, .loading-card, .clock, .status-card, .corner, .feed, .game-chat, .prompt, .watching, .scores, .pause-sheet, .toasts) { zoom: 1.25; }
 }
 
 /* ---- smaller windows */
@@ -424,10 +442,9 @@
   .ui .pause-sheet { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
-  .ui .title .poster, .ui .loading-poster { display: none; }
+  .ui .loading-poster { display: none; }
   .ui .strip { flex-wrap: wrap; padding: 10px 14px; }
   .ui .strip h1 { flex: 1 0 100%; font-size: 14vw; }
-  .ui .home-sheet { margin: 12px; flex: none; }
   .ui .pages { padding: 18px; }
   .ui .play, .ui .import { grid-template-columns: 1fr; }
   .ui .tabs { padding: 0; }
@@ -446,16 +463,30 @@
   .ui .score-row { grid-template-columns: 34px 1fr 80px 50px; }
   .ui .score-row > :is(:nth-child(4), :nth-child(6)) { display: none; }
 }
-@media (max-height: 620px) and (min-width: 761px) {
-  .ui .title h1 { font-size: 13vw; }
-  .ui .title-card { gap: 8px; padding: 18px 22px; }
-  .ui .title-body { padding: 14px 28px; }
-  .ui .title .poster { width: 190px; }
-  .ui .title .poster strong { font-size: 26px; }
+@media (max-height: 720px) and (orientation: landscape) { .ui .title .logo { width: min(100%, 62vh); } }
+@media (max-height: 620px) and (orientation: landscape) {
+  /* Too short for the logo above the card: the card stands beside it, and the scene under it. */
+  .ui .title { grid-template: 'card logo' auto 'card view' minmax(120px, 1fr) / minmax(0, 46%) minmax(0, 1fr); }
+  .ui .title .logo { width: min(100%, 70vh); margin: 0 auto; }
+  .ui .title h1 { padding: 12px 20px 0; }
+  .ui .title-card { gap: 8px; margin: 14px 0 14px 20px; padding: 18px 22px; }
+  .ui .home-body, .ui .home-body:has(.wide) { gap: 0 16px; padding: 12px; grid-template-columns: minmax(0, 1fr) minmax(250px, 40%); }
+  .ui .home-body h1 { padding-top: 8px; }
+  .ui .home .play { grid-template-columns: 1fr; }
+}
+/* Taller than wide: logo, scene and card one under the other, and the scene in a band above the menu. */
+@media (orientation: portrait) and (max-width: 1000px) {
+  .ui .title { grid-template: 'logo' auto 'view' minmax(150px, 1fr) 'card' auto / minmax(0, 1fr); }
+  .ui .title h1 { padding: 14px 16px 0; }
+  .ui .title .logo { width: min(100%, 640px); margin: 0 auto; }
+  .ui .title-card { justify-self: center; margin: 0 16px 16px; width: min(520px, calc(100% - 32px)); }
+  .ui .home-body, .ui .home-body:has(.wide) { flex: none; padding: 12px; grid-template: 'account' auto 'logo' auto 'view' clamp(110px, 20vh, 260px) 'sheet' auto / minmax(0, 1fr); }
+  .ui .home-body h1 { padding-top: 10px; }
+  .ui .home-sheet { max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ui *, .ui *::before { animation-iteration-count: 1 !important; transition: none !important; }
-  .ui :is(.spy b, .working i) { animation: none; }
+  .ui :is(.working i, .title-card, .home-sheet, .btn.rays) { animation: none !important; }
 }
 
 /* ---- notches and rounded corners: readings keep clear, covers still reach the edge */

@@ -6,7 +6,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { BrowserContext, Page } from 'playwright-core';
-import { launchChrome } from './chrome.ts';
+import { enterAsGuest, launchChrome } from './chrome.ts';
 
 const base = process.env.URL ?? 'http://localhost:3000';
 const out = resolve(process.argv[2] ?? 'test-output');
@@ -35,7 +35,7 @@ async function open(context: BrowserContext, path = '/'): Promise<Page> {
 }
 async function signIn(page: Page, name: string): Promise<Page> {
   await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Play as guest' }).click();
+  await enterAsGuest(page);
   return page;
 }
 const guest = async (name: string, path = '/', options = {}) =>

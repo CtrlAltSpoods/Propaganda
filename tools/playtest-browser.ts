@@ -9,7 +9,7 @@
 import { mkdirSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import type { Page } from 'playwright-core';
-import { launchChrome } from './chrome.ts';
+import { enterAsGuest, launchChrome } from './chrome.ts';
 
 const base = process.env.URL ?? 'http://localhost:3000';
 const map = process.argv[2] ?? 'The Print Works';
@@ -39,7 +39,7 @@ async function player(name: string, path = '/'): Promise<Page> {
   page.on('requestfailed', (r) => issues.push(`${name}: ${r.url()} ${r.failure()?.errorText}`));
   await page.goto(base + path);
   await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Play as guest' }).click();
+  await enterAsGuest(page);
   return page;
 }
 const shot = (p: Page, n: string) => p.screenshot({ path: `${out}/${n}.png` });

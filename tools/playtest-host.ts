@@ -9,7 +9,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Locator, Page } from 'playwright-core';
 import { createSigner } from '../server/auth/session.ts';
-import { launchChrome } from './chrome.ts';
+import { enterAsGuest, launchChrome } from './chrome.ts';
 
 const base = process.env.URL ?? 'http://localhost:3000';
 const secret = new URL(base).hostname === 'localhost' ? process.env.SESSION_SECRET : undefined;
@@ -48,7 +48,7 @@ async function guest(name: string, path = '/', phone = false, discord = false): 
   await page.goto(base + path);
   if (discord) return seat;
   await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Play as guest' }).click();
+  await enterAsGuest(page);
   return seat;
 }
 async function until(what: string, ok: () => boolean | Promise<boolean>, ms = 15_000): Promise<boolean> {

@@ -180,6 +180,14 @@ app (`manifest.webmanifest` and the Apple tags in `index.html`), and keeps
 clear of notches with the safe-area insets. `tools/playtest-touch.ts` plays a
 round by touch in Chrome; it cannot stand in for Safari.
 
+## Main menu
+
+Behind the title and home screens plays a scene of its own,
+`client/render/menu-stage.ts`: furniture creeping up on an inspector. It is made
+of the game's own shapes, so it needs no download, and it is worked out from the
+time alone, so reduced motion simply freezes it. Each menu leaves a `stageView()`
+element empty, and the camera fits the scene into that part of the screen.
+
 ## Map styles
 
 Built-in maps use the retro `poster` look. Imported maps can be anything from
