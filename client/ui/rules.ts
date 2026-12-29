@@ -10,6 +10,7 @@ const NUMBERS: Record<NumberSetting, string> = {
 const CHECKS = {
   isPublic: 'Anyone can join', locked: 'Lock the room to new players',
   allowSpectators: 'Allow spectators (Discord sign-in only)', caughtBecomeHunters: 'Caught props become hunters',
+  propNames: 'Props see each other\'s names',
 };
 type CheckSetting = keyof typeof CHECKS;
 export type RuleKey = NumberSetting | CheckSetting;

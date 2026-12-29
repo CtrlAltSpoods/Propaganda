@@ -296,6 +296,8 @@ export interface RoomSettings {
   locked: boolean;
   /** Lets people signed in with Discord watch without playing. The host must turn it on. */
   allowSpectators: boolean;
+  /** Props see each other's name tags. Spectators see them, and flying cameras keep theirs, either way. Counts at once, also during a match. */
+  propNames: boolean;
 }
 
 export interface RoomPlayer {

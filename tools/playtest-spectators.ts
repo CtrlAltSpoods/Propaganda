@@ -39,6 +39,8 @@ async function person(name: string, discord: boolean, path = '/', more: BrowserC
     const session = { sid: randomBytes(16).toString('base64url'), identity: { id: `d_test_${name}_${run}`, name, avatarUrl: null, kind: 'discord' }, issued: Date.now() };
     await context.addCookies([{ name: 'propergander', value: createSigner(secret!).sign('session', session, 3600), url: base }]);
   }
+  // Every name tag is written on a canvas when it first appears.
+  await context.addInitScript('{ const P = CanvasRenderingContext2D.prototype, f = P.fillText; window.written = []; P.fillText = function (t, ...a) { window.written.push(t); return f.call(this, t, ...a); }; }');
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
   const sent: any[] = [], got: any[] = [];
@@ -58,7 +60,8 @@ async function person(name: string, discord: boolean, path = '/', more: BrowserC
 const shot = (p: Person, n: string) => p.page.screenshot({ path: `${out}/spectate-${n}-${p.name}.png` });
 const cams = (p: Person) => p.sent.filter((m) => m.t === 'camera');
 const at = (p: Person): number[] => cams(p).at(-1)?.pos ?? [0, 0, 0];
-const snap = (p: Person) => p.got.filter((m) => m.t === 'snap').at(-1);
+const last = (p: Person, t: string) => p.got.filter((m) => m.t === t).at(-1);
+const snap = (p: Person) => last(p, 'snap');
 const far = (a: number[], b: number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
 async function hold(p: Person, key: string, ms: number) {
   const from = at(p);
@@ -92,6 +95,7 @@ try {
     await host.page.getByRole('button', { name: 'Change map' }).click();
     await host.page.locator('dialog.picker article.map').filter({ hasText: process.env.MAP }).getByRole('button').first().click();
   }
+  await host.page.locator('.lobby').getByLabel('Props see each other').uncheck();
   await host.page.waitForTimeout(600);
 
   // A guest is sent to Discord. The request is stopped here, so nothing leaves this computer.
@@ -171,6 +175,10 @@ try {
   await hunter.page.locator('.blindfold').waitFor({ state: 'hidden', timeout: 30_000 });
   await hunter.page.mouse.click(640, 360);
   await hunter.page.waitForTimeout(500);
+  const written = (p: Person) => p.page.evaluate(() => (window as any).written as string[]);
+  check('names on props are off', last(wanda, 'room').room.settings.propNames === false);
+  check('spectators see the prop\'s name all the same', (await written(wanda)).includes(prop.name) && (await written(vic)).includes(prop.name));
+  check('the hunter does not', !(await written(hunter)).includes(prop.name));
   await wanda.page.mouse.down();
   await wanda.page.mouse.up();
   await finger('touchStart', 640, 150);

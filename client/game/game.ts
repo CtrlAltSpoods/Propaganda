@@ -17,6 +17,7 @@ import { InterpBuffer } from '../net/interp.ts';
 import { Predictor } from '../net/predict.ts';
 import { FIRST_PERSON_PITCH, ORBIT_DISTANCE, ORBIT_PITCH, aimOrigin, applyLook, flyStep, orbitCamera, type Flight, type Look } from './camera.ts';
 import type { Action, Input } from './input.ts';
+import { showsName } from './names.ts';
 import type { VoiceScene } from '../voice/index.ts';
 
 type Msg<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;
@@ -393,13 +394,12 @@ export class Game {
     // Everyone else, as they were a moment ago.
     const streamNow = this.stream.now();
     const others = streamNow === null ? [] : this.interp.sample(streamNow - INTERP_MS).filter((p) => p.id !== selfId);
-    const seeAll = this.role === 'spectator' || !self;
+    const viewer = { role: this.role, playing: !!self, watching, propNames: room?.settings.propNames ?? true };
     const players: RenderPlayer[] = others.map((p) => ({
       id: p.id, name: this.nameOf(p.id), pos: p.p, yaw: p.yaw, pitch: p.pitch, role: p.role, prop: p.prop,
       ...(p.role === 'hunter' && { hunter: this.deps.room()?.players.find((q) => q.id === p.id)?.hunter }),
       moving: p.moving, grounded: p.grounded, isSelf: false,
-      // Spectators see names on hunters only. A tag shows through walls, and would point out the props.
-      showName: watching ? p.role === 'hunter' : seeAll || p.role === this.role,
+      showName: showsName(viewer, p.role),
     }));
     this.footsteps(dt, others);
 

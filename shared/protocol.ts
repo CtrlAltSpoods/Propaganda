@@ -28,7 +28,7 @@ export type ClientMsg =
   /** Join any open public room, or create one. */
   | { t: 'quick' }
   | { t: 'leave' }
-  /** From the host. During a match the rules change from the next round on; `locked`, `maxPlayers` and `allowSpectators` count at once. */
+  /** From the host. During a match the rules change from the next round on; `locked`, `maxPlayers`, `allowSpectators` and `propNames` count at once. */
   | { t: 'settings'; settings: Partial<RoomSettings> }
   | { t: 'ready'; ready: boolean } // lobby
   | { t: 'prefer'; role: RolePreference } // lobby

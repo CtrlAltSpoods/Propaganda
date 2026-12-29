@@ -46,8 +46,8 @@ out, or waiting for the next round.)
 The client flies the camera through walls and sends `camera`; the server keeps it near
 the map and passes it on in `snap.cameras` to props and spectators. **Hunters are never
 sent a camera**, not even once they are out. As spectators may tell their friends what
-they see, they are told no more than a hunter: no props while those hide, and no names
-on them after that. During a round, what
+they see, they are sent no props while those hide. Once the hunt is on they see the name
+over every prop, whatever `propNames` says. During a round, what
 spectators say or write reaches only other spectators. `tools/playtest-spectators.ts`
 plays a round with two of them.
 
@@ -102,7 +102,11 @@ minutes after they leave. `tools/playtest-levels.ts` plays a round and checks al
 ## The host
 
 One person in the room is the host: whoever made it, until they hand it over,
-leave, or are gone for ten seconds; then it is whoever has been there longest.
+leave, or are gone for ten seconds; then whoever has been there longest stands in.
+When the host comes back to the room to play, they are the host again, even if it is
+locked. They are known by the id in their signed session (Discord account, or guest
+in the same browser), never by name. The claim (`Room.owner`) moves only when the host
+hands the room over with `makeHost`, and a ban ends it.
 The host menu (`client/ui/host.ts`) opens from the lobby, from the menu during a
 match, or with **H**. The round carries on meanwhile. It shows names and rules
 only, never sides, places or disguises, so a hunting host learns nothing from it.
@@ -117,8 +121,13 @@ The server takes each of these only from the current host (`Room.handle`):
 | `ban`, `unban` | Out until lifted. The host cannot lift a ban for cheating. Only the host is sent the list (`bans`), without anything about browsers. |
 | `mute` | Nobody is sent that player's voice. It outlasts leaving and coming back. |
 | `makeHost` | Hands over to a person who is connected. |
-| `settings` | Also during a match, for the next round: the current one keeps its map, times and rules (`Room.rules`), so `RoomState.mapId` may differ from `settings.mapId`. `locked`, `maxPlayers` and `allowSpectators` count at once. |
+| `settings` | Also during a match, for the next round: the current one keeps its map, times and rules (`Room.rules`), so `RoomState.mapId` may differ from `settings.mapId`. `locked`, `maxPlayers`, `allowSpectators` and `propNames` count at once. |
 | `matchControl` | `end` skips to the next round with no winner, `restart` plays the round again with its points taken back, `lobby` stops the match. It names the round, so a late or doubled press cannot hit the next one, and it is rate limited. |
+
+With `propNames` off, no player sees name tags on other props, not even once they are
+out; spectators still do (`client/game/names.ts`). The tags on flying cameras stay, and a flying prop
+still sees its own name over its disguise. This only changes what the page draws:
+props are sent each other's places and names as before.
 
 A locked room is left out of the public list and quick play and refuses anyone
 new, to play or to watch; those who drop keep their place, and those inside may

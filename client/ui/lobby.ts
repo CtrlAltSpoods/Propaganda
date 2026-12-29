@@ -18,7 +18,7 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
 
   // ---- settings
   const rules = ruleControls(ctx, drawMap);
-  const controls = rules.rows('bots', 'maxPlayers', 'hunters', 'rounds', 'hideSeconds', 'huntSeconds', 'isPublic', 'locked', 'allowSpectators', 'caughtBecomeHunters');
+  const controls = rules.rows('bots', 'maxPlayers', 'hunters', 'rounds', 'hideSeconds', 'huntSeconds', 'isPublic', 'locked', 'allowSpectators', 'caughtBecomeHunters', 'propNames');
   const hostNote = h('p', { class: 'hint' }, 'The host chooses the map and rules.');
 
   // ---- map
