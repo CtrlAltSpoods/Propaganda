@@ -370,6 +370,8 @@ export interface Ban {
   name: string;
   /** cheating: the game caught them. host: the host's choice. */
   reason: 'cheating' | 'host';
+  /** For cheating: what the game caught them at, in a sentence for the host and the admin. */
+  detail?: string;
 }
 
 /** What the admin sets for the whole server. */
@@ -387,6 +389,8 @@ export interface BanRecord {
   /** What they were called at the time. */
   name: string;
   reason: Ban['reason'];
+  /** For cheating: what the game caught them at. Absent on bans saved before this was recorded. */
+  detail?: string;
   /** Code of the room it happened in. */
   room: string;
   /** When it happened, in ms. */

@@ -127,7 +127,9 @@ On a touch screen everything has a button.
 - **Custom sounds:** the admin can replace the music, taunts, alerts and effects with MP3, M4A or WAV files, and rename
   the taunts they replace.
 - **Cheat detection:** a hunter who removes their blindfold from the page is banned from the room, with a siren for
-  everyone. The server also sends blindfolded hunters no props at all. No check catches every cheat.
+  everyone. The server also sends blindfolded hunters no props at all, runs all movement and shooting itself, and bans
+  speed hacks, aimbots and players who keep shooting bait that only a cheat can see. The admin's ban list says what
+  each one was caught at. No check catches every cheat.
 
 ![The admin's page of sounds](docs/images/admin-sounds.webp)
 

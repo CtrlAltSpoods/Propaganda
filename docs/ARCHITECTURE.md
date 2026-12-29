@@ -67,8 +67,35 @@ second, it sends `tampered`, which the server believes only about the sender and
 only while that sender has a cover. A changed client can stay silent, so this
 catches people who hide elements, not people who rewrite the game.
 
-`Room` keeps one list of bans: `ban(id, 'cheating' | 'host')`, `unban(id)` and
-`bans`. Only cheating raises the alarm (`cheater`), which fills the middle of every
+The server runs all movement, hits, ranges and cooldowns itself, so a changed page cannot
+move faster, shoot more often or reach further. What a page still decides is when it sends
+its moves and where it looks, and it is told where the hiding players are, as it must be to
+draw them. `server/game/watch.ts` holds a `Suspect` for each person, with four checks.
+Each counts many separate events before it bans, and bots are never judged.
+
+| Check | What it sees | Ban when |
+| --- | --- | --- |
+| Pace | Moves arriving faster than 66 a second, which is 60 plus a tenth. Everything a stall held back is forgiven, however much arrives at once. | Three seconds ahead of the clock, four times in three minutes |
+| Shots | A shot waits, 150 ms at most, for the shooter's next move. It must lie on the way from the view before it to the view after it. If not, it is fired from the nearest view on that way. | 5 such shots, and a quarter of all their shots |
+| Aim | A hit on a hiding player where the view turned 8 degrees or more in one step and then stopped dead, or only followed, near the middle of the target. A hand slows down first. Pages under about 25 frames a second are not judged. | 6 such hits, and a fifth of their hits |
+| Bait | Up to three ordinary objects are sent to hunters as hiding players, at the object's own place, so the page draws the same thing twice and nothing shows. Shooting one costs what any object costs. It is then taken away and another put out under a new id. | 4 or more, so many that an honest player's chance was under one in a million |
+
+Bait goes only to hunters who are still in and are being sent the props, never under the
+blindfold or leaflets. It is chosen at random among objects without glass whose place
+survives the rounding of snapshots, and only on maps with 30 or more of those, so the share
+that is bait stays under 5%. That share is what the ban is reckoned from: a player who cannot
+tell bait from objects hits it that often, whatever they choose to shoot at.
+`tools/playtest-bait.ts` makes every object near a hunter bait and compares pictures.
+
+Near misses are logged at the end of each round (`Cheat checks: noticed, not banned`), and
+each ban with its counts. `tools/sim-cheats.ts` plays whole matches with made-up honest
+players on bad connections and seven kinds of cheat. The code is public and none of this
+relies on secrecy. It does not catch a cheat that only marks the players for a person who then
+plays by hand and leaves out anyone standing exactly where an object stands, nor an aimbot
+that turns as a hand does. A hunter who is out is still sent the props, with names.
+
+`Room` keeps one list of bans: `ban(id, 'cheating' | 'host', detail?)`, `unban(id)` and
+`bans`. `detail` says in a sentence what the game caught them at, for the host and the admin. Only cheating raises the alarm (`cheater`), which fills the middle of every
 screen but lets clicks and touches through. A ban lasts as long as the
 room and covers the player's id and their browser, which `/api/me` marks with a
 cookie that outlives signing out. A guest who clears their cookies or opens a

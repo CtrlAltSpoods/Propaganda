@@ -228,7 +228,7 @@ describe('kick and ban', () => {
     }
     const cheat = [bob, cat].find((p) => ann.sees(p)!.role === 'hunter')!;
     cheat.say({ t: 'tampered', what: 'blindfold' });
-    expect(ann.last('bans')!.bans).toEqual([{ id: cheat.id, name: cheat.identity.name, reason: 'cheating' }]);
+    expect(ann.last('bans')!.bans).toEqual([{ id: cheat.id, name: cheat.identity.name, reason: 'cheating', detail: 'Hid the blindfold while the props were hiding' }]);
     expect(ann.tries({ t: 'unban', id: cheat.id })).toBe('bad_request');
     expect(cheat.tries({ t: 'join', code })).toBe('banned');
   });
