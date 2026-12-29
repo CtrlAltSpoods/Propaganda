@@ -3,6 +3,7 @@ import { BUILTIN_MAPS, builtinMap } from '../shared/maps/index.ts';
 import { isImportId } from '../shared/packs.ts';
 import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
 import type { Identity, MapSummary, RoomState, RoomSummary } from '../shared/types.ts';
+import { watchCovers } from './anticheat/covers.ts';
 import { createAudio } from './audio/index.ts';
 import type { ClientSettings, UiActions, UiState, VoiceView } from './contracts.ts';
 import { Game } from './game/game.ts';
@@ -240,6 +241,7 @@ const game = new Game({
   loadMap: mapLoader.load,
 });
 usePropIcons((id) => renderer.propIcon(game.currentMap, id));
+watchCovers({ view: canvas, root, active: () => screen === 'game', report: (what) => send({ t: 'tampered', what }) });
 
 // ------------------------------------------------------------------ screens
 
@@ -350,6 +352,8 @@ function onMessage(msg: ServerMsg): void {
       wantRoom = null;
       setRoom(null);
       if (msg.reason === 'kicked') ui.toast('You were removed from the room.', 'bad');
+      else if (msg.reason === 'banned') ui.toast('The host banned you from the room.', 'bad');
+      else if (msg.reason === 'cheating') ui.toast('You hid part of the game that keeps play fair, so you are banned from that room.', 'bad');
       else if (msg.reason === 'closed') ui.toast('The room was closed.', 'info');
       void refreshRooms();
       break;
@@ -382,6 +386,10 @@ function onMessage(msg: ServerMsg): void {
       if (role !== 'spectator') audio.play(youWon ? 'win' : 'lose');
       break;
     }
+    case 'cheater':
+      audio.play('cheater');
+      ui.cheater(msg.name);
+      break;
     case 'chat':
       ui.chat(msg.from, msg.name, msg.text);
       break;
@@ -397,7 +405,7 @@ function onMessage(msg: ServerMsg): void {
         // Open in another tab, or this page is out of date: do not fight over the seat.
         connection.stop();
         setRoom(null);
-      } else if (msg.code === 'no_room' || msg.code === 'room_full') {
+      } else if (msg.code === 'no_room' || msg.code === 'room_full' || msg.code === 'banned') {
         history.replaceState(null, '', location.pathname);
       }
       break;

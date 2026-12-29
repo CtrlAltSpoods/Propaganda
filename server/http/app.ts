@@ -131,6 +131,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
       case 'GET /api/me': {
         const session = sessions.read(req);
         if (session) sessions.renew(res, session);
+        sessions.markDevice(req, res);
         return sendJson(res, 200, { identity: session?.identity ?? null, discordEnabled: discord !== null });
       }
 
@@ -251,7 +252,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
       sockets.set(ws, info);
       ws.on('pong', () => { info.alive = true; });
       ws.on('close', () => sockets.delete(ws));
-      hub.attach(ws, session.identity);
+      hub.attach(ws, session.identity, sessions.device(req));
     });
   });
 

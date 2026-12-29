@@ -90,6 +90,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (!num(m.yaw) || !num(m.pitch) || !num(m.at) || Math.abs(m.yaw) > MAX_ANGLE) return null;
       return { t: 'shoot', yaw: m.yaw, pitch: clamp(m.pitch, -MAX_PITCH, MAX_PITCH), at: m.at };
     case 'megaphone': return { t: 'megaphone' };
+    case 'tampered': return m.what === 'blindfold' || m.what === 'leaflets' ? { t: 'tampered', what: m.what } : null;
     default: return null;
   }
 }
