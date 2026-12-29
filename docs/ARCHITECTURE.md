@@ -49,6 +49,31 @@ cookie that outlives signing out. A guest who clears their cookies or opens a
 private window is a stranger again. `tools/playtest-cheat.ts` tries the cheats and
 the honest cases that must never be taken for one.
 
+## The host
+
+One person in the room is the host: whoever made it, until they hand it over,
+leave, or are gone for ten seconds; then it is whoever has been there longest.
+The host menu (`client/ui/host.ts`) opens from the lobby, from the menu during a
+match, or with **H**. The round carries on meanwhile. It shows names and rules
+only, never sides, places or disguises, so a hunting host learns nothing from it.
+Whatever affects someone else is asked about first, and the answer cannot be
+pressed for half a second.
+
+The server takes each of these only from the current host (`Room.handle`):
+
+| Message | What it does |
+| --- | --- |
+| `kick` | Out for `KICK_MS` (a minute), then welcome back. During a match bots change through `settings` instead. |
+| `ban`, `unban` | Out until lifted. The host cannot lift a ban for cheating. Only the host is sent the list (`bans`), without anything about browsers. |
+| `mute` | Nobody is sent that player's voice. It outlasts leaving and coming back. |
+| `makeHost` | Hands over to a person who is connected. |
+| `settings` | Also during a match, for the next round: the current one keeps its map, times and rules (`Room.rules`), so `RoomState.mapId` may differ from `settings.mapId`. `locked` and `maxPlayers` count at once. |
+| `matchControl` | `end` skips to the next round with no winner, `restart` plays the round again with its points taken back, `lobby` stops the match. It names the round, so a late or doubled press cannot hit the next one, and it is rate limited. |
+
+A locked room is left out of the public list and quick play and refuses anyone
+new; players who drop keep their place. `tools/playtest-host.ts` uses the menu in
+a real match.
+
 ## HTTP API
 
 | Route | Purpose |

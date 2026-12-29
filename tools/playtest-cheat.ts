@@ -195,7 +195,7 @@ async function togetherPart(): Promise<void> {
     // Undo this one's styles, so that each case is judged by itself.
     await honest.evaluate(`document.querySelectorAll('head style').forEach((s, i) => { if (i) s.remove(); })`);
   }
-  check((await ann.locator('.clock').innerText()).includes('Hiding') || honest === ann, 'props were still hiding at the end of that');
+  check((await props[0]!.locator('.clock').innerText()).includes('Hiding'), 'props were still hiding at the end of that');
   for (const p of [honest, props[0]!]) await p.context().close();
 }
 
