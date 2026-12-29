@@ -1,6 +1,7 @@
 /** Interfaces between client modules. CONTRACT FILE. */
 import type {
-  ActiveProp, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RoomSettings, RoomState, RoomSummary, Vec3,
+  ActiveProp, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState,
+  RoomSummary, Vec3,
 } from '../shared/types.ts';
 import type { CollisionWorld } from '../shared/physics/contract.ts';
 import type { GameEvent } from '../shared/protocol.ts';
@@ -82,7 +83,7 @@ export interface GlbVisual {
 export type Sfx =
   | 'ui_hover' | 'ui_click' | 'ui_error' | 'countdown' | 'round_start' | 'hunt_start'
   | 'win' | 'lose' | 'shot' | 'shot_wrong' | 'hit' | 'hurt' | 'caught' | 'hunter_down'
-  | 'disguise' | 'decoy' | 'decoy_break' | 'leaflets' | 'megaphone' | 'footstep' | 'jump' | 'land' | 'lock';
+  | 'disguise' | 'decoy' | 'decoy_break' | 'leaflets' | 'megaphone' | 'footstep' | 'jump' | 'land' | 'lock' | 'cheater';
 
 export interface AudioEngine {
   /** Call from the first user gesture. */
@@ -113,6 +114,32 @@ export interface ClientSettings {
   sfx: number;
   music: number;
   showFps: boolean;
+  /** How loud other players' voices are, 0 - 1. */
+  voice: number;
+  /** push: the microphone is sent while the talk key is held. open: whenever the player speaks. */
+  voiceMode: 'push' | 'open';
+  /** The player turned their microphone on, so it comes on again next time where the browser allows. */
+  voiceMic: boolean;
+}
+
+/** Voice chat as the interface shows it. */
+export interface VoiceView {
+  /** insecure: the page is not on HTTPS, where browsers give no microphone. old: the browser lacks what voice needs. */
+  support: 'yes' | 'insecure' | 'old';
+  mic: 'off' | 'asking' | 'on' | 'blocked' | 'missing';
+  /** This player's voice is being sent. */
+  talking: boolean;
+  /** The talk key must be held to speak. */
+  hold: boolean;
+  /** Names of those who can be heard and may be named: never a hidden player of the other side. */
+  speakers: string[];
+  /** How many voices can be heard, named or not. */
+  heard: number;
+  /** Voice packets sent and played, for tests. */
+  sent: number;
+  played: number;
+  /** The loudest sample decoded so far, 0 - 1. */
+  peak: number;
 }
 
 export interface Hud {
@@ -162,6 +189,7 @@ export interface UiState {
   menuOpen: boolean;
   chatOpen: boolean;
   settings: ClientSettings;
+  voice?: VoiceView;
   result: { winner: 'props' | 'hunters'; survivors: string[]; reason: string; youWon: boolean } | null;
 }
 
@@ -176,6 +204,8 @@ export interface UiActions {
   leaveRoom(): void;
   updateRoom(settings: Partial<RoomSettings>): void;
   setReady(ready: boolean): void;
+  /** Asks for a side when roles are drawn. */
+  prefer(role: RolePreference): void;
   startMatch(): void;
   kick(id: string): void;
   chat(text: string): void;
@@ -190,6 +220,8 @@ export interface UiActions {
   /** Close the pause menu and take the pointer again. */
   resume(): void;
   setChatOpen(open: boolean): void;
+  /** Turns the microphone on, asking the browser for it, or off. */
+  toggleMic(): void;
 }
 
 export interface Ui {
@@ -201,4 +233,6 @@ export interface Ui {
   feed(text: string): void;
   hitMarker(kind: 'hit' | 'wrong'): void;
   damageFlash(): void;
+  /** The loud notice, on every screen, that this player was caught cheating. */
+  cheater(name: string): void;
 }

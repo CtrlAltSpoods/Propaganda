@@ -66,6 +66,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'quick': return { t: 'quick' };
     case 'leave': return { t: 'leave' };
     case 'ready': return typeof m.ready === 'boolean' ? { t: 'ready', ready: m.ready } : null;
+    case 'prefer': return m.role === 'any' || m.role === 'prop' || m.role === 'hunter' ? { t: 'prefer', role: m.role } : null;
     case 'start': return { t: 'start' };
     case 'kick': return typeof m.id === 'string' && m.id.length <= 64 ? { t: 'kick', id: m.id } : null;
     case 'chat': return typeof m.text === 'string' && m.text.length <= MAX_CHAT * 4 ? { t: 'chat', text: m.text } : null;
@@ -89,6 +90,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (!num(m.yaw) || !num(m.pitch) || !num(m.at) || Math.abs(m.yaw) > MAX_ANGLE) return null;
       return { t: 'shoot', yaw: m.yaw, pitch: clamp(m.pitch, -MAX_PITCH, MAX_PITCH), at: m.at };
     case 'megaphone': return { t: 'megaphone' };
+    case 'tampered': return m.what === 'blindfold' || m.what === 'leaflets' ? { t: 'tampered', what: m.what } : null;
     default: return null;
   }
 }

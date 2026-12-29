@@ -41,9 +41,9 @@ async function start(opts: {
   await writeFile(path.join(clientDir, 'index.html'), '<h1>game</h1>');
   await writeFile(path.join(clientDir, 'assets', 'a-1.js'), 'x();'.repeat(500));
   await writeFile(path.join(dir, 'private.txt'), 'private');
-  const attached: { ws: WebSocket; identity: Identity }[] = [];
+  const attached: { ws: WebSocket; identity: Identity; device?: string | null }[] = [];
   const hub: Hub = {
-    attach: (ws, identity) => { attached.push({ ws, identity }); ws.send('attached'); },
+    attach: (ws, identity, device) => { attached.push({ ws, identity, device }); ws.send('attached'); },
     publicRooms: () => [], stats: () => ({ rooms: 0, players: 0 }), close: () => {},
   };
   const maps: MapStore = {
@@ -115,6 +115,29 @@ describe('names and tokens', () => {
     expect(signer.verify('session', 'junk')).toBeNull();
     expect(createSigner('other').verify('session', token)).toBeNull();
     expect(signer.verify('session', signer.sign('session', 1, -1))).toBeNull();
+  });
+});
+
+describe('the mark on a browser', () => {
+  it('stays the same through signing out and coming back under another name', async () => {
+    const s = await start();
+    const mark = s.cookies(await s.get('/api/me'));
+    expect(mark).toMatch(/^propergander-device=[\w-]{22}$/);
+    expect(s.cookies(await s.get('/api/me', { headers: { cookie: mark } }))).toBe('');
+
+    const play = async (name: string) => {
+      const { cookie, identity } = await s.guest(name, mark);
+      const ws = new WebSocket(`${s.base.replace('http', 'ws')}/ws`, { headers: { cookie: `${mark}; ${cookie}` } });
+      await once(ws, 'message');
+      ws.terminate();
+      const out = await s.get('/api/logout', { method: 'POST', headers: { cookie: `${mark}; ${cookie}` } });
+      expect(s.cookies(out)).not.toContain('device');
+      return { identity, device: s.attached.at(-1)!.device };
+    };
+    const first = await play('Ada'), second = await play('Bea');
+    expect(second.identity.id).not.toBe(first.identity.id);
+    expect(first.device).toBe(mark.split('=')[1]);
+    expect(second.device).toBe(first.device);
   });
 });
 
