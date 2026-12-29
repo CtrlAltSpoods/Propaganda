@@ -115,6 +115,16 @@ export function gust(wind: readonly [number, number] | undefined, time: number):
   return [wind[0] * g, wind[1] * g];
 }
 
+/** The height of the roof over a spot, for both halves of the shader. */
+const COVER = /* glsl */ `
+uniform sampler2D uCover;
+uniform vec4 uCoverRect;
+float cover(vec2 xz) {
+  vec2 uv = (xz - uCoverRect.xy) * uCoverRect.zw;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return -1.0e5;
+  return texture2D(uCover, uv).r;
+}
+`;
 const VERTEX = /* glsl */ `
 uniform vec3 uEye;
 uniform vec3 uBox;
@@ -128,8 +138,6 @@ uniform float uSplash;
 uniform float uVeil;
 uniform float uPixel;
 uniform vec2 uFog;
-uniform sampler2D uCover;
-uniform vec4 uCoverRect;
 uniform vec3 uBase;
 uniform vec4 uLampPos[${LAMPS}];
 uniform vec3 uLampColor[${LAMPS}];
@@ -138,15 +146,11 @@ varying vec2 vUv;
 varying vec4 vColor;
 varying float vSplash;
 varying float vVeil;
-
-float cover(vec2 xz) {
-  vec2 uv = (xz - uCoverRect.xy) * uCoverRect.zw;
-  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return -1.0e5;
-  return texture2D(uCover, uv).r;
-}
-
+varying vec3 vVeilAt;
+${COVER}
 void main() {
   vUv = position.xy;
+  vVeilAt = vec3(0.0);
   bool splash = seed.w < uSplash;
   vSplash = splash ? 1.0 : 0.0;
   vVeil = 0.0;
@@ -196,7 +200,9 @@ void main() {
       vVeil = 0.0;
     }
     vec2 across = normalize(vec2(along.y, -along.x)) * width;
-    at.xy += along * position.y * 0.5 + across * position.x * 0.5;
+    vec2 corner = along * position.y * 0.5 + across * position.x * 0.5;
+    at.xy += corner;
+    vVeilAt = world + vec3(corner, 0.0) * mat3(viewMatrix);
     alpha *= 1.0 - smoothstep(0.8, 1.0, far / (uBox.x * 0.5));
     gl_Position = projectionMatrix * at;
   }
@@ -220,8 +226,11 @@ varying vec2 vUv;
 varying vec4 vColor;
 varying float vSplash;
 varying float vVeil;
-
+varying vec3 vVeilAt;
+${COVER}
 void main() {
+  // A veil is metres wide, and would reach through a wall or a roof into the room behind it.
+  if (vVeil > 0.5 && vVeilAt.y < cover(vVeilAt.xz)) discard;
   float d = length(vUv);
   // A streak is brightest down its middle; a flake is a soft dot; a splash is a ring.
   float streak = (1.0 - abs(vUv.x)) * (1.0 - vUv.y * vUv.y);
