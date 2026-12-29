@@ -182,8 +182,8 @@ try {
   await shot(wanda, '4-hunter');
   await hold(wanda, 'Space', 120);
   await hold(wanda, 'KeyA', 180);
-  await hunter.page.mouse.move(640, 360);
-  for (let i = 1; i <= 24; i++) await hunter.page.mouse.move(640 + i * 60, 360);
+  // Half a turn is more than the page is wide, so the movement is told to the game directly.
+  for (let i = 0; i < 24; i++) await hunter.page.evaluate(() => { document.dispatchEvent(new MouseEvent('mousemove', { movementX: 60 })); });
   await hunter.page.waitForTimeout(500);
   await shot(hunter, '4-sees-cameras');
   check('players are sent both cameras', [hunter, prop].every((p) => snap(p).cameras.length === 2));
