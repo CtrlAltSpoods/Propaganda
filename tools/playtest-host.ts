@@ -2,12 +2,16 @@
 //
 //   npx tsx tools/playtest-host.ts [output folder]     (env URL, default http://localhost:3000)
 //
-// Exits 1 on problems. Screenshots go to the output folder. Takes about a minute.
+// With SESSION_SECRET set to that of a test server on localhost, a pretend Discord
+// player comes to watch too. Exits 1 on problems. Screenshots go to the output folder. Takes about a minute.
+import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium, type Locator, type Page } from 'playwright-core';
+import { createSigner } from '../server/auth/session.ts';
 
 const base = process.env.URL ?? 'http://localhost:3000';
+const secret = new URL(base).hostname === 'localhost' ? process.env.SESSION_SECRET : undefined;
 const out = resolve(process.argv[2] ?? 'test-output');
 mkdirSync(out, { recursive: true });
 
@@ -19,10 +23,14 @@ const check = (ok: boolean, what: string) => { log(ok ? 'ok  ' : 'FAIL', what); 
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 
 interface Seat { page: Page; sent: string[]; snaps: number; mapId: string; round: number; room: any }
-async function guest(name: string, path = '/', phone = false): Promise<Seat> {
+async function guest(name: string, path = '/', phone = false, discord = false): Promise<Seat> {
   const context = await browser.newContext(phone
     ? { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }
     : { viewport: { width: 1280, height: 720 } });
+  if (discord) {
+    const session = { sid: randomBytes(16).toString('base64url'), identity: { id: `d_test_${name}_${began}`, name, avatarUrl: null, kind: 'discord' }, issued: Date.now() };
+    await context.addCookies([{ name: 'propergander', value: createSigner(secret!).sign('session', session, 3600), url: base }]);
+  }
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   const seat: Seat = { page, sent: [], snaps: 0, mapId: '', round: 0, room: null };
@@ -37,6 +45,7 @@ async function guest(name: string, path = '/', phone = false): Promise<Seat> {
     });
   });
   await page.goto(base + path);
+  if (discord) return seat;
   await page.getByLabel('Your name').fill(name);
   await page.getByRole('button', { name: 'Play as guest' }).click();
   return seat;
@@ -138,6 +147,21 @@ try {
   await bob.page.goto(base + path);
   await until('Bob is back once the ban is lifted', () => has(ann, 'Bob'));
   await inGame(bob);
+
+  // ---- a spectator
+  if (secret) {
+    await menu(ann).getByLabel('Allow spectators').check();
+    await until('spectators are allowed in the middle of a round', () => ann.room.settings.allowSpectators);
+    const wes = await guest('Wes', `${path}&watch`, false, true);
+    await until('the spectator is let in', () => ann.room.watchers.length === 1);
+    check((await row(ann, 'Wes').innerText()).includes('Spectator') && !(await button(row(ann, 'Wes'), 'Make host').count()), 'the menu lists them as a spectator, who cannot be made host');
+    await ann.page.screenshot({ path: `${out}/host-spectator.png` });
+    await button(row(ann, 'Wes'), 'Kick').click();
+    await ann.page.waitForTimeout(600);
+    await yes(row(ann, 'Wes'));
+    await until('the spectator is out', () => ann.room.watchers.length === 0);
+    await wes.page.context().close();
+  } else log('no SESSION_SECRET, so no spectator was tried');
 
   // ---- lock, and another map for the next round
   await menu(ann).getByLabel('Lock the room').check();

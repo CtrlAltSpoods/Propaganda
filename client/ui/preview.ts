@@ -47,12 +47,13 @@ const room: RoomState = {
   players: [
     person('g_me', 'Robin', { score: 260, role: scene.startsWith('hunt') || scene === 'blindfold' ? 'hunter' : 'prop' }), person('g_2', 'Sideboard Sid', { ready: false, score: 410, role: 'hunter', catches: 3 }),
     person('d_3', 'WWWWWWWWWWWWWWWWWWWW', { kind: 'discord', alive: false, score: 80 }), person('b_1', 'Comrade Cushion', { kind: 'bot' }), person('b_2', 'Ottoman', { kind: 'bot', role: 'hunter' }),
-  ],
+  ].filter((p) => !scene.startsWith('watch') || p.id !== 'g_me'),
+  watchers: scene.startsWith('watch') || q.has('watchers') ? [{ id: scene.startsWith('watch') ? 'g_me' : 'd_8', name: 'Robin', avatarUrl: null, connected: true, muted: false }, { id: 'd_9', name: 'Footstool Fran', avatarUrl: null, connected: true, muted: true }] : [],
 };
 const hud: Hud = {
   role: 'prop', alive: true, phase: 'hunting', secondsLeft: 143.2, round: 2, rounds: 4, hp: 74, maxHp: 98, propsLeft: 5, huntersLeft: 2,
   prop: { id: 'cafe_table', name: 'Café Table' }, target: 'Filing Cabinet', locked: false, decoys: 2, leaflets: 1, tauntIn: 0, megaphoneIn: 0, autoTauntIn: 8,
-  blinded: 0, waiting: false, spectating: null, pointerLocked: true, fps: 144, ping: 23,
+  blinded: 0, waiting: false, spectating: null, watching: false, pointerLocked: true, fps: 144, ping: 23,
 };
 const hunter: Partial<Hud> = { role: 'hunter', prop: null, target: null, hp: 24, maxHp: 100, megaphoneIn: 21 };
 const game = (h: Partial<Hud> = {}, more: Partial<UiState> = {}): Partial<UiState> => ({ screen: 'game', hud: { ...hud, ...h }, ...more });
@@ -70,6 +71,9 @@ const scenes: Record<string, Partial<UiState>> = {
   blindfold: game({ ...hunter, waiting: true, phase: 'hiding', secondsLeft: 18 }),
   hunt_leaflets: game({ ...hunter, blinded: 0.8 }),
   out: game({ alive: false, spectating: 'Sideboard Sid' }),
+  watch: game({ role: 'spectator', alive: false, watching: true, prop: null, target: null }),
+  watch_hiding: game({ role: 'spectator', alive: false, watching: true, prop: null, target: null, phase: 'hiding' }),
+  watch_lobby: { screen: 'lobby' },
   won: game({ phase: 'roundEnd' }, { result: { winner: 'props', survivors: ['g_me', 'b_1'], reason: 'time', youWon: true } }),
   lost: game({ phase: 'roundEnd' }, { result: { winner: 'hunters', survivors: [], reason: 'allCaught', youWon: false } }),
   match: game({ phase: 'matchEnd' }, { result: { winner: 'hunters', survivors: [], reason: 'allCaught', youWon: false } }),
@@ -84,7 +88,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const actions: UiActions = {
   playAsGuest: async (name) => { log('playAsGuest')(name); await pause(200); if (name === 'taken') throw new Error('Somebody is already using that name.'); ui.set({ screen: 'home' }); },
   loginDiscord: log('loginDiscord'), logout: async () => ui.set({ screen: 'title' }), refreshRooms: async () => { await pause(300); },
-  quickPlay: log('quickPlay'), createRoom: (s) => { log('createRoom')(s); ui.set({ screen: 'lobby' }); }, joinRoom: log('joinRoom'), leaveRoom: () => ui.set({ screen: 'home' }),
+  quickPlay: log('quickPlay'), createRoom: (s) => { log('createRoom')(s); ui.set({ screen: 'lobby' }); }, joinRoom: log('joinRoom'), watchRoom: log('watchRoom'), leaveRoom: () => ui.set({ screen: 'home' }),
   updateRoom: (s) => { log('updateRoom')(s); const now = { ...current.room!, settings: { ...current.room!.settings, ...s } }; current.room = now; ui.set({ room: now }); },
   prefer: (role) => { log('prefer')(role); const now = { ...current.room!, players: current.room!.players.map((p) => (p.id === 'g_me' ? { ...p, prefers: role } : p)) }; current.room = now; ui.set({ room: now }); },
   toggleMic: log('toggleMic'),
@@ -126,10 +130,10 @@ const actions: UiActions = {
 const ui = createUi(document.querySelector('#ui')!, actions, createAudio());
 usePropIcons(() => `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1 3h8v1H1zM4 4h2v5H4z" fill="#7a4a2b"/></svg>')}`);
 const current: Partial<UiState> = {
-  connection: 'online', me: { id: 'g_me', name: 'Robin', avatarUrl: null, kind: 'guest' }, discordEnabled: true, maps, room,
+  connection: 'online', me: { id: 'g_me', name: 'Robin', avatarUrl: null, kind: q.has('guest') ? 'guest' : 'discord' }, discordEnabled: true, maps, room,
   rooms: [
-    { code: 'K7PQ', hostName: 'Sideboard Sid', mapName: 'The Print Works', players: 5, maxPlayers: 12, phase: 'lobby' },
-    { code: 'M2XA', hostName: 'Ottoman', mapName: 'Abandoned hospital (photoscanned)', players: 12, maxPlayers: 12, phase: 'hunting' },
+    { code: 'K7PQ', hostName: 'Sideboard Sid', mapName: 'The Print Works', players: 5, maxPlayers: 12, phase: 'lobby', allowSpectators: false, watchers: 0 },
+    { code: 'M2XA', hostName: 'Ottoman', mapName: 'Abandoned hospital (photoscanned)', players: 12, maxPlayers: 12, phase: 'hunting', allowSpectators: true, watchers: 2 },
   ],
   settings: { sensitivity: 1, invertY: false, fov: 75, quality: 'medium', master: 0.8, sfx: 0.8, music: 0.5, showFps: true, voice: 1, voiceMode: 'push', voiceMic: false },
   voice: { support: 'yes', mic: 'on', talking: false, hold: true, speakers: ['Sideboard Sid'], heard: 1, sent: 0, played: 0, peak: 0 },

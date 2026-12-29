@@ -19,4 +19,6 @@ export interface View {
 }
 
 export const isHost = (s: UiState) => !!s.room && s.room.hostId === s.me?.id;
+/** Came only to watch. */
+export const isWatching = (s: UiState) => !!s.room?.watchers.some((w) => w.id === s.me?.id);
 export const self = (s: UiState) => s.room?.players.find((p) => p.id === s.me?.id) ?? null;

@@ -87,8 +87,8 @@ class Harness {
     await new Promise((r) => setTimeout(r, 0));
     this.hub.tick();
   }
-  join(name: string, device = `${name}-pc`): Client {
-    const c = new Client(this, { id: `g_${name}`, name, avatarUrl: null, kind: 'guest' }, device);
+  join(name: string, device = `${name}-pc`, kind: Identity['kind'] = 'guest'): Client {
+    const c = new Client(this, { id: `g_${name}`, name, avatarUrl: null, kind }, device);
     c.say({ t: 'hello', v: PROTOCOL_VERSION });
     return c;
   }
@@ -321,6 +321,58 @@ describe('a locked room', () => {
     const ann = h.join('ann');
     expect(ann.tries({ t: 'create', settings: { mapId: 'field', locked: true } })).toBe('ok');
     expect(ann.room.settings.locked).toBe(true);
+  });
+});
+
+describe('spectators', () => {
+  it('come and go with the switch, even during a match, and can be muted, kicked and banned', async () => {
+    const { h, ann, bob, cat, code } = await match();
+    const wes = h.join('wes', 'wes-pc', 'discord'), yan = h.join('yan', 'yan-pc', 'discord');
+    expect(wes.tries({ t: 'watch', code })).toBe('no_spectators');
+    ann.say({ t: 'settings', settings: { allowSpectators: true } });
+    for (const w of [wes, yan]) expect(w.tries({ t: 'watch', code })).toBe('ok');
+    expect(ann.room.watchers.map((w) => [w.id, w.muted])).toEqual([[wes.id, false], [yan.id, false]]);
+    expect(ann.room.phase).toBe('hiding');
+
+    // Spectators hear each other during a round.
+    wes.speak();
+    expect(yan.ws.voices).toBe(1);
+    expect(bob.tries({ t: 'mute', id: wes.id, muted: true })).toBe('not_host');
+    ann.say({ t: 'mute', id: wes.id, muted: true });
+    wes.speak();
+    expect(yan.ws.voices).toBe(1);
+    h.hub.tick();
+    expect(cat.room.watchers[0]!.muted).toBe(true);
+    ann.say({ t: 'makeHost', id: wes.id });
+    expect(ann.room.hostId).toBe(ann.id);
+
+    ann.say({ t: 'kick', id: wes.id });
+    expect(wes.last('left')!.reason).toBe('kicked');
+    expect(wes.tries({ t: 'watch', code })).toBe('kicked');
+    h.run(KICK_MS + 1000);
+    expect(wes.tries({ t: 'watch', code })).toBe('ok');
+    ann.say({ t: 'ban', id: yan.id });
+    expect(ann.last('bans')!.bans).toEqual([{ id: yan.id, name: 'yan', reason: 'host' }]);
+    expect(yan.tries({ t: 'watch', code })).toBe('banned');
+
+    ann.say({ t: 'settings', settings: { rounds: 3 } });
+    expect(wes.last('left')!.reason).toBe('kicked');
+    ann.say({ t: 'settings', settings: { allowSpectators: false } });
+    expect(wes.last('left')!.reason).toBe('spectators_off');
+  });
+
+  it('are kept out by a lock, unless they are in the room already', () => {
+    const { h, ann, bob, code } = lobby({ allowSpectators: true });
+    const wes = h.join('wes', 'wes-pc', 'discord'), yan = h.join('yan', 'yan-pc', 'discord');
+    wes.say({ t: 'watch', code });
+    ann.say({ t: 'settings', settings: { locked: true } });
+    expect(yan.tries({ t: 'watch', code })).toBe('locked');
+    expect(yan.tries({ t: 'join', code })).toBe('locked');
+    expect(wes.tries({ t: 'join', code })).toBe('ok');
+    expect(bob.sees(wes)).toBeDefined();
+    expect(wes.tries({ t: 'watch', code })).toBe('ok');
+    expect(bob.room.watchers).toHaveLength(1);
+    expect(bob.sees(wes)).toBeUndefined();
   });
 });
 

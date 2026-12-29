@@ -8,7 +8,8 @@ const NUMBERS: Record<NumberSetting, string> = {
   bots: 'Bots', maxPlayers: 'Most players', hunters: 'Hunters', rounds: 'Rounds', hideSeconds: 'Time to hide', huntSeconds: 'Time to hunt',
 };
 const CHECKS = {
-  isPublic: 'Anyone can join', locked: 'Lock the room to new players', caughtBecomeHunters: 'Caught props become hunters',
+  isPublic: 'Anyone can join', locked: 'Lock the room to new players',
+  allowSpectators: 'Allow spectators (Discord sign-in only)', caughtBecomeHunters: 'Caught props become hunters',
 };
 type CheckSetting = keyof typeof CHECKS;
 export type RuleKey = NumberSetting | CheckSetting;

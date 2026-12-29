@@ -23,6 +23,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const root = document.querySelector<HTMLElement>('#ui')!;
 
 const ROOM_KEY = 'propergander.room';
+const WATCH_KEY = 'propergander.watch';
 const ROOMS_REFRESH_MS = 5000;
 
 // ------------------------------------------------------------------- state
@@ -40,6 +41,8 @@ let scoreboardOpen = false;
 let result: UiState['result'] = null;
 /** Room to enter as soon as the server says hello: a share link, or the room a dropped connection left. */
 let wantRoom: string | null = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? null;
+/** Enter it as a spectator. */
+let wantWatch = new URLSearchParams(location.search).has('watch');
 let showcased: string | null = null;
 let music: 'menu' | 'hiding' | 'hunting' | 'none' | null = null;
 let toldToTurn = false;
@@ -59,6 +62,7 @@ const connection = createConnection({
     if (state !== 'online' && room) {
       // The round cannot go on without the server; come back to the room when it answers again.
       wantRoom = room.code;
+      wantWatch = isWatching();
       setRoom(null);
     }
   },
@@ -73,14 +77,19 @@ const voice = createVoice({
   onChange: showVoice,
 });
 
+const isWatching = () => room?.watchers.some((w) => w.id === selfId) ?? false;
+
 /** What the interface shows of voice chat. A hidden player of the other side is heard but never named. */
 function showVoice(): void {
   const state = voice.state();
   const mine = room?.players.find((p) => p.id === selfId)?.role;
+  const watching = isWatching();
   const speakers: string[] = [];
   for (const s of state.speakers) {
+    const w = room?.watchers.find((q) => q.id === s.id);
+    if (w) speakers.push(w.name);
     const p = room?.players.find((q) => q.id === s.id);
-    if (p && (s.flat || p.role === mine || mine === 'spectator')) speakers.push(p.name);
+    if (p && (s.flat || p.role === mine || mine === 'spectator' || (watching && p.role === 'hunter'))) speakers.push(p.name);
   }
   const view: VoiceView = {
     support: state.support, mic: state.mic, talking: state.talking, hold: !touch.on && settings.voiceMode === 'push',
@@ -107,6 +116,7 @@ const actions: UiActions = {
   },
   loginDiscord() {
     if (wantRoom) sessionStorage.setItem(ROOM_KEY, wantRoom);
+    if (wantRoom && wantWatch) sessionStorage.setItem(WATCH_KEY, '1');
     // The server brings the player back to /?room=CODE, so an invite survives signing in.
     location.href = wantRoom ? `/api/auth/discord?room=${encodeURIComponent(wantRoom)}` : '/api/auth/discord';
   },
@@ -127,6 +137,14 @@ const actions: UiActions = {
   quickPlay: () => request({ t: 'quick' }),
   createRoom: (s) => request({ t: 'create', settings: s }),
   joinRoom: (code) => request({ t: 'join', code: code.trim().toUpperCase() }),
+  watchRoom(code) {
+    const clean = code.trim().toUpperCase();
+    if (me?.kind === 'discord') return request({ t: 'watch', code: clean });
+    // Sign in first; the player comes back to this room as a spectator.
+    wantRoom = clean;
+    wantWatch = true;
+    actions.loginDiscord();
+  },
   leaveRoom: () => {
     wantRoom = null;
     request({ t: 'leave' });
@@ -342,7 +360,9 @@ function setRoom(next: RoomState | null): void {
     if (next.phase === 'lobby' && mapId !== had?.settings.mapId) mapLoader.prefetch(mapId);
     // The host chose another map during the match: fetch it once this round is over, while the result is on screen.
     if (next.phase === 'roundEnd' && mapId !== next.mapId && (had?.phase !== 'roundEnd' || mapId !== had.settings.mapId)) mapLoader.prefetch(mapId);
-    if (had?.code !== next.code) history.replaceState(null, '', `${location.pathname}?room=${encodeURIComponent(next.code)}`);
+    // A page that is loaded again comes back the same way, playing or watching.
+    const address = `?room=${encodeURIComponent(next.code)}${isWatching() ? '&watch' : ''}`;
+    if (location.search !== address) history.replaceState(null, '', location.pathname + address);
   }
   updateScreen();
 }
@@ -353,8 +373,9 @@ function onMessage(msg: ServerMsg): void {
   switch (msg.t) {
     case 'welcome':
       selfId = msg.id;
-      if (wantRoom) send({ t: 'join', code: wantRoom });
+      if (wantRoom) send({ t: wantWatch ? 'watch' : 'join', code: wantRoom });
       wantRoom = null;
+      wantWatch = false;
       break;
     case 'pong':
       break;
@@ -370,6 +391,7 @@ function onMessage(msg: ServerMsg): void {
       if (msg.reason === 'kicked') ui.toast('The host removed you from the room. You can come back in a minute.', 'bad');
       else if (msg.reason === 'banned') ui.toast('The host banned you from the room.', 'bad');
       else if (msg.reason === 'cheating') ui.toast('You hid part of the game that keeps play fair, so you are banned from that room.', 'bad');
+      else if (msg.reason === 'spectators_off') ui.toast('The host turned spectators off, so you have left the room. You can still join it to play.', 'info');
       else if (msg.reason === 'closed') ui.toast('The room was closed.', 'info');
       void refreshRooms();
       break;
@@ -407,7 +429,7 @@ function onMessage(msg: ServerMsg): void {
       ui.cheater(msg.name);
       break;
     case 'chat':
-      ui.chat(msg.from, msg.name, msg.text);
+      ui.chat(msg.from, msg.name, msg.text, msg.aside);
       break;
     case 'error':
       audio.play('ui_error');
@@ -422,6 +444,8 @@ function onMessage(msg: ServerMsg): void {
         connection.stop();
         setRoom(null);
       } else if (msg.code === 'no_room' || msg.code === 'room_full' || msg.code === 'banned' || msg.code === 'kicked' || msg.code === 'locked') {
+        history.replaceState(null, '', location.pathname);
+      } else if (!room && (msg.code === 'discord_only' || msg.code === 'no_spectators')) {
         history.replaceState(null, '', location.pathname);
       }
       break;
@@ -458,6 +482,8 @@ async function boot(): Promise<void> {
   const stored = sessionStorage.getItem(ROOM_KEY);
   sessionStorage.removeItem(ROOM_KEY);
   wantRoom ??= stored;
+  if (sessionStorage.getItem(WATCH_KEY) && wantRoom === stored) wantWatch = true;
+  sessionStorage.removeItem(WATCH_KEY);
   if (new URLSearchParams(location.search).get('error') === 'discord') {
     ui.toast('Discord sign-in did not work. You can still play as a guest.', 'bad');
     history.replaceState(null, '', location.pathname);

@@ -6,7 +6,7 @@
  * question names the player and takes the place of the buttons, and its answer
  * wakes up a moment later, so neither a slip nor a double tap does anything.
  */
-import type { Ban, RoomPlayer } from '../../shared/types.ts';
+import type { Ban, RoomPlayer, RoomWatcher } from '../../shared/types.ts';
 import type { Ctx, Slice } from './context.ts';
 import { isHost } from './context.ts';
 import { attr, button, disable, flag, h, keyed, show, text } from './dom.ts';
@@ -14,6 +14,9 @@ import { avatar } from './home.ts';
 import { ruleControls } from './rules.ts';
 
 const ARM_MS = 500;
+
+/** Anyone in the room but the bots, playing or watching. */
+type Person = Pick<RoomPlayer, keyof RoomWatcher> & { ping?: number };
 
 export function hostDialog(ctx: Ctx) {
   const { actions } = ctx;
@@ -53,7 +56,7 @@ export function hostDialog(ctx: Ctx) {
 
   // ---- players
   const people = h('ul', { class: 'host-people' });
-  const drawPeople = keyed<RoomPlayer>(people, (p) => p.id, (first) => {
+  const drawPeople = keyed<Person>(people, (p) => p.id, (first) => {
     let p = first;
     const name = h('strong'), status = h('span', { class: 'status' });
     const mute = button('', () => actions.mute(p.id, !p.muted), 'plain small');
@@ -69,7 +72,7 @@ export function hostDialog(ctx: Ctx) {
         p = n;
         const me = n.id === ctx.state.me?.id;
         text(name, n.name);
-        text(status, me ? 'You, the host' : [n.connected ? `${Math.round(n.ping)} ms` : 'Lost connection', n.muted && 'voice muted'].filter(Boolean).join(', '));
+        text(status, me ? 'You, the host' : [n.ping === undefined && 'Spectator', !n.connected ? 'Lost connection' : n.ping !== undefined && `${Math.round(n.ping)} ms`, n.muted && 'voice muted'].filter(Boolean).join(', '));
         flag(el, 'me', me);
         text(mute, n.muted ? 'Unmute voice' : 'Mute voice');
         attr(mute, 'aria-pressed', String(n.muted));
@@ -78,6 +81,7 @@ export function hostDialog(ctx: Ctx) {
           attr(b, 'aria-label', `${b.textContent}: ${n.name}`);
         }
         disable(give, !n.connected);
+        if (n.ping === undefined) show(give, false);
       },
     };
   });
@@ -115,7 +119,7 @@ export function hostDialog(ctx: Ctx) {
     h('p', { class: 'hint' }, 'The round being played keeps its own map and rules.'),
     h('div', { class: 'field-row host-map' }, h('label', { for: 'host-map' }, 'Map'), map),
     ...rules.rows('bots', 'hunters', 'rounds', 'hideSeconds', 'huntSeconds', 'caughtBecomeHunters'));
-  const room = h('section', {}, h('h3', {}, 'Who can come in'), ...rules.rows('locked', 'isPublic', 'maxPlayers'));
+  const room = h('section', {}, h('h3', {}, 'Who can come in'), ...rules.rows('locked', 'isPublic', 'allowSpectators', 'maxPlayers'));
 
   let listed = '';
   function drawMap() {
@@ -151,8 +155,9 @@ export function hostDialog(ctx: Ctx) {
     if (!s.room) return;
     const others = s.room.players.filter((p) => p.kind !== 'bot' && p.id !== s.me?.id);
     const me = s.room.players.filter((p) => p.id === s.me?.id);
-    drawPeople([...others, ...me]);
-    show(alone, others.length === 0);
+    const { watchers } = s.room;
+    drawPeople([...others, ...watchers, ...me]);
+    show(alone, others.length + watchers.length === 0);
     drawBans(s.bans);
     show(bans, s.bans.length > 0);
     const playing = s.room.phase !== 'lobby';

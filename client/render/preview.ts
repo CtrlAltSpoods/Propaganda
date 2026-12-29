@@ -10,6 +10,7 @@
  *   ?t=<seconds>         freeze the clock, for repeatable pictures
  *   ?glb=<url>           a map file instead of a built-in map
  *   ?cam=x,y,z,yaw,pitch,fov   a fixed camera
+ *   ?cams=1              spectators' cameras
  *   ?people=0            leave the test players out
  *   ?spot=<n>[,yaw]      stand on the n-th spawn
  *   ?tour=1              walk the camera from spawn to spawn, looking round
@@ -174,6 +175,9 @@ async function start(): Promise<void> {
           : { pos: [mid[0] + Math.sin(orbit) * 9, mid[1] + 3.2, mid[2] + Math.cos(orbit) * 9], yaw: orbit, pitch: -0.25, fov: 70 },
         players: q.get('people') === '0' ? [] : players(t),
         decoys: q.get('people') === '0' || chosen ? [] : [{ id: 1, prop: sample?.prop ?? 'crate', pos: [mid[0] + 1, mid[1], mid[2] + 2], yaw: 0.5 }],
+        cameras: q.get('cams') !== '1' ? [] : [0, 1, 2].map((i) => ({
+          id: `w${i}`, name: `Viewer ${i + 1}`, pos: [mid[0] - 1.2 + i * 1.2, mid[1] + 1.7 + i * 0.2, mid[2] + 6 - i * 0.6] as Vec3, yaw: Math.PI - 0.9 + i * 1.1, pitch: -0.2 + i * 0.2,
+        })),
         highlightProp: q.get('people') === '0' || q.get('mark') === '0' ? -1 : sample?.index ?? -1,
         viewModel: firstPerson,
       });

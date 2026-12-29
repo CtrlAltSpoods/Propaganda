@@ -283,6 +283,8 @@ export interface RoomSettings {
   bots: number;
   /** Nobody new may come in. Players who lost their connection still can. */
   locked: boolean;
+  /** Lets people signed in with Discord watch without playing. The host must turn it on. */
+  allowSpectators: boolean;
 }
 
 export interface RoomPlayer {
@@ -302,6 +304,16 @@ export interface RoomPlayer {
   ping: number;
 }
 
+/** Someone who came to watch. They are never a player, so they are not among `players`. */
+export interface RoomWatcher {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  connected: boolean;
+  /** The host has muted their voice for everyone. */
+  muted: boolean;
+}
+
 export interface RoomState {
   code: string;
   hostId: string;
@@ -315,6 +327,7 @@ export interface RoomState {
   phaseEndsAt: number;
   round: number;
   players: RoomPlayer[];
+  watchers: RoomWatcher[];
 }
 
 export interface RoomSummary {
@@ -324,6 +337,9 @@ export interface RoomSummary {
   players: number;
   maxPlayers: number;
   phase: Phase;
+  /** The host allows spectators. */
+  allowSpectators: boolean;
+  watchers: number;
 }
 
 export interface Decoy {

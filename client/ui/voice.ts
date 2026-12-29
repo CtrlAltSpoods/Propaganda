@@ -53,7 +53,7 @@ export function voiceChip(ctx: Ctx, root: HTMLElement) {
       show(why, !works && s.screen === 'lobby');
       if (v.support !== 'yes') text(why, WHY[v.support]);
       else {
-        const muted = self(s)?.muted ?? false;
+        const muted = (self(s) ?? s.room?.watchers.find((w) => w.id === s.me?.id))?.muted ?? false;
         text(mic, label(v, bar !== null, muted));
         flag(mic, 'on', v.mic === 'on' && !muted);
         flag(mic, 'live', v.talking && !muted);

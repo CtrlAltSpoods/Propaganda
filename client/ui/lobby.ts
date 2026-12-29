@@ -1,13 +1,15 @@
-import type { RolePreference, RoomPlayer } from '../../shared/types.ts';
+import type { RolePreference, RoomPlayer, RoomWatcher } from '../../shared/types.ts';
 import { mapPicture } from './art.ts';
 import type { chatLog } from './chat.ts';
-import { isHost, self, type Ctx, type View } from './context.ts';
+import { isHost, isWatching, self, type Ctx, type View } from './context.ts';
 import { attr, button, disable, flag, h, keyed, show, text } from './dom.ts';
 import { downloadBar } from './download.ts';
 import { plural, shareLink } from './format.ts';
 import { avatar } from './home.ts';
 import { mapLibrary } from './maps.ts';
 import { ruleControls } from './rules.ts';
+
+const people = (players: readonly RoomPlayer[]) => players.filter((p) => p.kind !== 'bot').length;
 
 const SIDES: [RolePreference, string][] = [['any', 'Either'], ['prop', 'Prop'], ['hunter', 'Hunter']];
 
@@ -16,7 +18,7 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
 
   // ---- settings
   const rules = ruleControls(ctx, drawMap);
-  const controls = rules.rows('bots', 'maxPlayers', 'hunters', 'rounds', 'hideSeconds', 'huntSeconds', 'isPublic', 'locked', 'caughtBecomeHunters');
+  const controls = rules.rows('bots', 'maxPlayers', 'hunters', 'rounds', 'hideSeconds', 'huntSeconds', 'isPublic', 'locked', 'allowSpectators', 'caughtBecomeHunters');
   const hostNote = h('p', { class: 'hint' }, 'The host chooses the map and rules.');
 
   // ---- map
@@ -59,6 +61,17 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
     };
   });
   const count = h('h2');
+  const watchers = h('ul', { class: 'players' }), watchTitle = h('h3', { class: 'watch-title' });
+  const drawWatchers = keyed<RoomWatcher>(watchers, (w) => w.id, (w) => {
+    const name = h('strong'), status = h('span', { class: 'status' });
+    return {
+      el: h('li', {}, avatar(w.avatarUrl, w.name), name, status),
+      update(n) {
+        text(name, n.id === ctx.state.me?.id ? `${n.name} (you)` : n.name);
+        text(status, n.connected ? 'Watching' : 'Reconnecting');
+      },
+    };
+  });
 
   // ---- code and start
   const code = h('strong', { class: 'code' });
@@ -83,6 +96,11 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
     h('div', { class: 'chips' }, ...sides.map((s) => s.el)));
   const hostMenu = button('Host menu', ctx.openHostMenu, 'mustard small');
   const hint = h('p', { class: 'start-hint', role: 'status' });
+  const swap = button('Watch instead', () => {
+    const { code: c } = ctx.state.room!;
+    if (isWatching(ctx.state)) actions.joinRoom(c);
+    else actions.watchRoom(c);
+  }, 'plain');
 
   const el = h('main', { class: 'screen lobby' },
     h('header', { class: 'strip' }, h('div', { class: 'room-code' }, h('span', {}, 'Room'), code), copy, linkBox, h('span', { class: 'gap' }),
@@ -90,9 +108,9 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
     h('div', { class: 'lobby-grid' },
       h('section', { class: 'sheet lobby-map' }, picture, h('div', { class: 'lobby-map-text' }, mapName, mapTag, download.el, changeMap)),
       h('section', { class: 'sheet lobby-rules' }, h('h2', {}, 'Rules'), hostNote, ...controls),
-      h('section', { class: 'sheet lobby-players' }, count, list),
+      h('section', { class: 'sheet lobby-players' }, h('div', { class: 'everyone' }, count, list, watchTitle, watchers)),
       h('section', { class: 'sheet lobby-chat' }, h('h2', {}, 'Chat'), chat.lobby.el),
-      h('section', { class: 'lobby-start' }, side, hint, ready, start)),
+      h('section', { class: 'lobby-start' }, side, hint, swap, ready, start)),
     picker);
 
   return {
@@ -108,22 +126,30 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
         text(code, room.code);
         rules.draw(host);
         drawPlayers(room.players);
-        text(count, `${room.players.length} of ${plural(room.settings.maxPlayers, 'player')}`);
+        text(count, `${room.players.length} of ${plural(room.settings.maxPlayers, 'player')}${room.watchers.length ? `, ${room.watchers.length} watching` : ''}`);
         const me = self(ctx.state);
         text(ready, me?.ready ? 'Not ready' : 'Ready');
         flag(ready, 'on', !!me?.ready);
         attr(ready, 'aria-pressed', String(!!me?.ready));
         for (const s of sides) attr(s.el, 'aria-pressed', String(s.role === (me?.prefers ?? 'any')));
-        show(ready, !host);
+        drawWatchers(room.watchers);
+        show(watchTitle, room.watchers.length > 0);
+        text(watchTitle, plural(room.watchers.length, 'spectator'));
+        const watching = isWatching(ctx.state);
+        show(side, !watching);
+        show(swap, watching || (!host && room.settings.allowSpectators && ctx.state.me?.kind === 'discord'));
+        text(swap, watching ? 'Play instead' : 'Watch instead');
+        disable(swap, watching && people(room.players) >= room.settings.maxPlayers);
+        show(ready, !host && !watching);
         show(start, host);
         show(hostMenu, host);
-        const people = room.players.filter((p) => p.kind !== 'bot');
-        const enough = Math.max(room.players.length, people.length + room.settings.bots) >= 2;
+        const humans = room.players.filter((p) => p.kind !== 'bot');
+        const enough = Math.max(room.players.length, humans.length + room.settings.bots) >= 2;
         disable(start, !enough);
-        const waiting = people.filter((p) => !p.ready && p.id !== room.hostId).length;
+        const waiting = humans.filter((p) => !p.ready && p.id !== room.hostId).length;
         text(hint, host
           ? !enough ? 'Invite someone or add a bot to start.' : waiting ? `${plural(waiting, 'player')} not ready yet. You can start anyway.` : 'Everyone is ready.'
-          : me?.ready ? 'Waiting for the host to start.' : 'Tell the host you are ready.');
+          : watching ? 'You are watching. The host starts the match.' : me?.ready ? 'Waiting for the host to start.' : 'Tell the host you are ready.');
       }
       if (changed.has('connection')) for (const b of [ready, ...sides.map((s) => s.el)]) disable(b, ctx.state.connection !== 'online');
     },
