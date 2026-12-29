@@ -9,9 +9,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { WebSocket } from 'ws';
 import { createSigner } from '../server/auth/session.ts';
+import { launchChrome } from './chrome.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
 import type { Identity } from '../shared/types.ts';
-import { launchChrome } from './chrome.ts';
 
 const PORT = '3177', base = `http://localhost:${PORT}`, SECRET = 'playtest-secret-of-no-value-whatever', BOSS = '80351110224678912';
 const out = resolve(process.argv[2] ?? 'test-output');

@@ -33,6 +33,23 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
   side in the lobby: preferring hunter makes their turn come round three times
   as often, preferring prop a third as often. It never changes how many hunt.
 
+## Spectators
+
+The host turns on `RoomSettings.allowSpectators`, which is off by default and may be
+changed at any time. Turning it off sends the spectators out. They join with `watch`
+instead of `join`, and the server accepts only a Discord identity, never one that is
+banned or removed. They are in `RoomState.watchers` and not in `players`, so they
+take no player's place and change neither the number of hunters nor the start. A
+room holds `MAX_WATCHERS`. (The role `spectator` is something else: a player who is
+out, or waiting for the next round.)
+
+The client flies the camera through walls and sends `camera`; the server keeps it near
+the map and passes it to everyone in `snap.cameras`, except to blindfolded hunters.
+As everyone can see where a camera goes, a spectator is told no more than a hunter:
+no props while they hide, and no names on them after that. During a round, what
+spectators say or write reaches only other spectators. `tools/playtest-spectators.ts`
+plays a round with two of them.
+
 ## Cheating and bans
 
 The server is what keeps secrets: while a hunter is blindfolded or under leaflets

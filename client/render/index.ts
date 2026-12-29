@@ -405,7 +405,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
         if (!stage.sight.done) stage.sight.step(sightSwitch.hurry ? 60_000 : stage.sight.urgent ? 5 : 2, eye);
         stage.world.cull(eye);
       }
-      stage.cast.update(frame?.players ?? [], frame?.decoys ?? [], dt, camera);
+      stage.cast.update(frame?.players ?? [], frame?.decoys ?? [], dt, camera, frame?.cameras);
       stage.effects.update(dt);
     }
     const falling = stage?.weather;
