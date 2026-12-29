@@ -21,15 +21,16 @@ const check = (ok: boolean, what: string) => {
 };
 
 const browser = await launchChrome();
-const sent = new WeakMap<Page, string[]>();
+const sent = new WeakMap<Page, string[]>(), inputs = new WeakMap<Page, string[]>();
 
 async function open(context: BrowserContext, path = '/'): Promise<Page> {
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
   page.on('pageerror', (e) => issues.push(e.message));
-  const frames: string[] = [];
+  const frames: string[] = [], moves: string[] = [];
   sent.set(page, frames);
-  page.on('websocket', (ws) => ws.on('framesent', (f) => { if (String(f.payload).includes('"tampered"')) frames.push(String(f.payload)); }));
+  inputs.set(page, moves);
+  page.on('websocket', (ws) => ws.on('framesent', (f) => { const said = String(f.payload); if (said.includes('"tampered"')) frames.push(said); else if (said.includes('"input"')) moves.push(said); }));
   await page.goto(base + path);
   return page;
 }
@@ -154,22 +155,41 @@ async function togetherPart(): Promise<void> {
     const said = (await el.locator('.alarm-caught').innerText()).replace(/\s+/g, ' ').trim().toUpperCase();
     check(said === `${name} has been caught cheating!!!`.toUpperCase(), `${who} reads: ${said}`);
     const box = (await el.boundingBox())!;
-    check(box.y < 60 && box.x + box.width > 1230 && box.x + box.width <= 1280, `${who}: it is in the top right corner`);
+    check(Math.abs(box.x + box.width / 2 - 640) < 4 && Math.abs(box.y + box.height / 2 - 360) < 4 && box.width > 640, `${who}: it is big, in the middle (${Math.round(box.width)} by ${Math.round(box.height)})`);
     await p.screenshot({ path: `${out}/cheat-${who}.png` });
   }
+  // Playing on under it: nothing in the middle is the alert's, a click there takes the mouse, and the keys still walk.
+  const prop = props[0]!;
+  const under = await prop.evaluate(`(() => { const b = document.querySelector('.alarm').getBoundingClientRect(); let n = 0;
+    for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) if (document.elementFromPoint(b.x + b.width * i / 10, b.y + b.height * j / 10)?.closest('.alarms')) n++;
+    return n; })()`);
+  check(under === 0, 'no part of it can be clicked or touched');
+  await prop.mouse.click(640, 360);
+  await prop.waitForTimeout(150);
+  check(await prop.evaluate('document.pointerLockElement !== null'), 'a click in the middle still goes to the game');
+  const before = inputs.get(prop)!.length;
+  await prop.keyboard.down('KeyW');
+  await prop.waitForTimeout(400);
+  await prop.keyboard.up('KeyW');
+  const walked = inputs.get(prop)!.slice(before);
+  check(new Set(walked).size > 1 && await prop.locator('.alarm').count() === 1, `the keys still reach the server under it (${walked.length} messages)`);
   for (const [turn, width, height] of [['upright', 390, 844], ['sideways', 844, 390]] as const) {
     await props[0]!.setViewportSize({ width, height });
     await props[0]!.waitForTimeout(200);
     const box = (await props[0]!.locator('.alarm').first().boundingBox())!;
-    check(box.x >= 0 && box.x + box.width <= width && box.y + box.height < height / 2, `it fits a phone held ${turn}`);
+    check(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.height <= height * 0.6, `it fits a phone held ${turn}`);
     await props[0]!.screenshot({ path: `${out}/cheat-phone-${turn}.png` });
   }
   await props[0]!.setViewportSize({ width: 1280, height: 720 });
   await props[0]!.waitForTimeout(Math.max(0, t0 + 1300 + 7000 - Date.now()));
-  const verdict = (await props[0]!.locator('.alarm-out p').innerText()).trim().toUpperCase();
-  check(verdict === `${name} has been escorted out`.toUpperCase(), `and then: ${verdict}`);
+  const verdict = (await props[0]!.locator('.alarm-out p').innerText()).replace(/\s+/g, ' ').trim().toUpperCase();
+  check(verdict === `${name} has been booted out of the game for cheating. shame.`.toUpperCase(), `and then: ${verdict}`);
   await cheat.locator('.home').waitFor();
   check(!cheat.url().includes(code), 'the cheat is out of the room');
+  const told = (await cheat.locator('.alarm-out p').innerText()).replace(/\s+/g, ' ').trim().toUpperCase();
+  check(told === 'NO CHEATING IS ALLOWED, YOU HAVE BEEN BOOTED FROM THE GAME BY THE ANTI-CHEAT.', `the cheat is told: ${told}`);
+  await cheat.screenshot({ path: `${out}/cheat-told.png` });
+  await props[0]!.screenshot({ path: `${out}/cheat-verdict.png` });
   check((await honest.locator('.alarm img').count()) === 0, 'the name is shown as text');
 
   // ---- coming back

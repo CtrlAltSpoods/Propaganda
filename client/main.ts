@@ -415,7 +415,7 @@ function onMessage(msg: ServerMsg): void {
       setRoom(null);
       if (msg.reason === 'kicked') ui.toast('The host removed you from the room. You can come back in a minute.', 'bad');
       else if (msg.reason === 'banned') ui.toast('The host banned you from the room.', 'bad');
-      else if (msg.reason === 'cheating') ui.toast('You hid part of the game that keeps play fair, so you are banned from that room.', 'bad');
+      // For 'cheating' the alarm has already said it, much louder.
       else if (msg.reason === 'spectators_off') ui.toast('The host turned spectators off, so you have left the room. You can still join it to play.', 'info');
       else if (msg.reason === 'server') ui.toast('The admin banned you from this server.', 'bad');
       else if (msg.reason === 'closed') ui.toast('The room was closed.', 'info');
@@ -459,7 +459,7 @@ function onMessage(msg: ServerMsg): void {
     }
     case 'cheater':
       audio.play('cheater');
-      ui.cheater(msg.name);
+      ui.cheater(msg.name, msg.id === selfId);
       break;
     case 'chat':
       ui.chat(msg.from, msg.name, msg.text, msg.aside);

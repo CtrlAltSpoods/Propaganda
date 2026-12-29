@@ -1,13 +1,15 @@
 /**
  * The notice everyone sees when a player is caught cheating: the accusation, a
- * hammer through their name, then a giant boot that sees them out. It stays in
- * its corner and takes no clicks, because others are still playing. The moments
- * in alarm.css match the knocks in the 'cheater' sound.
+ * hammer through their name, then a giant boot that sees them out. It fills the
+ * middle of the screen but takes no clicks, touches or keys, because others are
+ * still playing. The moments in alarm.css match the knocks in the 'cheater' sound.
  */
 import './alarm.css';
 import { h, svg } from './dom.ts';
 
 const SHOW_MS = 10_500;
+/** Longer for the one it is about: they are back on the home screen, and it is their only explanation. */
+const SHOW_YOU_MS = 20_000;
 
 const HAMMER = `<svg class="alarm-hammer" viewBox="0 0 240 100" aria-hidden="true">
   <path d="M62 41 236 37V63L62 59Z" fill="#a8652f"/><path d="M62 41 236 37V46L62 48Z" fill="#c98645"/>
@@ -45,8 +47,8 @@ function pieces(name: string): HTMLElement[] {
       const el = h('span', { class: 'alarm-piece', 'data-name': name, 'aria-hidden': 'true' });
       const side = (b + e) / 2 - 50;
       el.style.clipPath = `polygon(${half})`;
-      el.style.setProperty('--x', `${Math.round(side * 3.4 + (top ? 14 : -10))}px`);
-      el.style.setProperty('--up', `${top ? -46 - (i % 3) * 12 : -14 - (i % 2) * 10}px`);
+      el.style.setProperty('--x', `${Math.round(side * 3.4 + (top ? 14 : -10))}`);
+      el.style.setProperty('--up', `${top ? -46 - (i % 3) * 12 : -14 - (i % 2) * 10}`);
       el.style.setProperty('--turn', `${Math.round(side * 5 + (top ? 130 : -90))}deg`);
       out.push(el);
     }
@@ -55,11 +57,11 @@ function pieces(name: string): HTMLElement[] {
 }
 
 /** Returns the function that raises it. The name was typed by a player, so it only ever goes in as text. */
-export function cheaterAlarm(root: HTMLElement): (name: string) => void {
+export function cheaterAlarm(root: HTMLElement): (name: string, you: boolean) => void {
   const box = h('div', { class: 'alarms', role: 'alert' });
   // Closing the dialog the notice sits in must not take the notice with it.
   root.addEventListener('close', () => { if (box.childElementCount) root.append(box); }, true);
-  return (name) => {
+  return (name, you) => {
     const el = h('div', { class: `alarm${name.length > 13 ? ' long' : ''}` },
       h('i', { 'aria-hidden': 'true' }),
       h('div', { class: 'alarm-stage' },
@@ -68,12 +70,14 @@ export function cheaterAlarm(root: HTMLElement): (name: string) => void {
           svg(HAMMER) as unknown as HTMLElement),
         h('div', { class: 'alarm-out' },
           svg(SCENE) as unknown as HTMLElement,
-          h('p', {}, h('bdi', {}, name), ' has been escorted out'))),
+          you
+            ? h('p', {}, 'No cheating is allowed, you have been booted from the game by the anti-cheat.')
+            : h('p', {}, h('bdi', {}, name), ' has been booted out of the game for cheating. ', h('strong', {}, 'Shame.')))),
       h('i', { 'aria-hidden': 'true' }));
     // A modal dialog covers everything outside it.
     ([...root.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1) ?? root).append(box);
-    box.append(el);
-    while (box.childElementCount > 2) box.firstElementChild!.remove();
-    setTimeout(() => el.remove(), SHOW_MS);
+    // One at a time: two would fill the screen. The chat names everyone who was caught.
+    box.replaceChildren(el);
+    setTimeout(() => el.remove(), you ? SHOW_YOU_MS : SHOW_MS);
   };
 }
