@@ -220,12 +220,12 @@ export const standing = (x: number, y: number, z: number, yaw: number, scale: nu
   new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(UP, yaw).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), tilt)), new Vector3(scale, scale * 1, scale));
 
 /** Puts every plant in the file: one mesh a kind, and in each stretch of the park a list of where its copies stand. */
-export function plantAll(doc: Document, scene: Scene, list: readonly Growing[], material: (m: LeafPicture) => Material, lite: boolean, cell = 16): { triangles: number; copies: number } {
+export function plantAll(doc: Document, scene: Scene, list: readonly Growing[], material: (m: LeafPicture) => Material, cell = 16): { triangles: number; copies: number } {
   const ext = doc.createExtension(EXTMeshGPUInstancing).setRequired(true), buffer = doc.getRoot().listBuffers()[0]!;
   const acc = (type: 'VEC2' | 'VEC3' | 'VEC4' | 'SCALAR', array: Float32Array<ArrayBuffer> | Uint16Array<ArrayBuffer>) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
   let triangles = 0;
   for (const kind of new Set(list.map((g) => g.kind))) {
-    const mesh = doc.createMesh(`NOCOL_${kind}`), plant = PLANTS[kind](lite);
+    const mesh = doc.createMesh(`NOCOL_${kind}`), plant = PLANTS[kind](false);
     let each = 0;
     for (const s of plant.shapes.values()) {
       each += s.idx.length / 3;
@@ -248,4 +248,28 @@ export function plantAll(doc: Document, scene: Scene, list: readonly Growing[], 
     console.log(`  ${kind}: ${list.filter((g) => g.kind === kind).length} x ${each} triangles`);
   }
   return { triangles, copies: list.length };
+}
+
+/** Redraws the plants already in a file with far fewer leaves, for phones. Where they stand, and what of, stays as it is. */
+export function thinPlants(doc: Document): void {
+  const buffer = doc.getRoot().listBuffers()[0]!;
+  const acc = (type: 'VEC2' | 'VEC3' | 'VEC4' | 'SCALAR', array: Float32Array<ArrayBuffer> | Uint16Array<ArrayBuffer>) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
+  for (const mesh of doc.getRoot().listMeshes()) {
+    const kind = mesh.getName().replace('NOCOL_', '') as PlantKind;
+    if (!(kind in PLANTS)) continue;
+    const { shapes } = PLANTS[kind](true), prims = mesh.listPrimitives();
+    if (shapes.size !== prims.length) throw new Error(`${kind} is made of other pictures on phones.`);
+    // Coordinates are rounded over a model's own box, so the light one is fitted to exactly the box of the full one.
+    const box = (axis: number, lists: ArrayLike<number>[]) => { let lo = Infinity, hi = -Infinity; for (const l of lists) for (let i = axis; i < l.length; i += 3) { lo = Math.min(lo, l[i]!); hi = Math.max(hi, l[i]!); } return [lo, hi] as const; };
+    const full = prims.map((p) => p.getAttribute('POSITION')!.getArray()!), light = [...shapes.values()].map((s) => (s.pos = [...new Float32Array(s.pos)]));
+    for (let axis = 0; axis < 3; axis++) {
+      const [lo, hi] = box(axis, full), [from, to] = box(axis, light);
+      for (const l of light) for (let i = axis; i < l.length; i += 3) l[i] = l[i] === from ? lo : l[i] === to ? hi : lo + ((l[i]! - from) / (to - from)) * (hi - lo);
+    }    for (const p of prims) {
+      const s = shapes.get(p.getMaterial()!.getName().replace('leaf_', '') as LeafPicture);
+      if (!s) throw new Error(`${kind} is made of other pictures on phones.`);
+      p.setAttribute('POSITION', acc('VEC3', new Float32Array(s.pos))).setAttribute('NORMAL', acc('VEC3', new Float32Array(s.nor))).setAttribute('TEXCOORD_0', acc('VEC2', new Float32Array(s.uv)))
+        .setAttribute('COLOR_0', acc('VEC4', new Float32Array(s.col))).setIndices(acc('SCALAR', new Uint16Array(s.idx)));
+    }
+  }
 }

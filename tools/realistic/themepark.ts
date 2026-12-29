@@ -22,7 +22,7 @@ import { hdri, model, modelMap, PACKS, texture } from './fetch.ts';
 import { createRng } from '../../shared/rng.ts';
 import { Builder, compress, createIo, type V3, writeVariant } from './kit.ts';
 import { clearance, Mesher, smooth } from './park_mesh.ts';
-import { type Growing, type LeafPicture, NETTLES, plantAll, type PlantKind, SPRIG, standing } from './park_plants.ts';
+import { type Growing, type LeafPicture, NETTLES, plantAll, type PlantKind, SPRIG, standing, thinPlants } from './park_plants.ts';
 import { buildPark, HALF, LAMPS, type Plan, SIGNS, type SignId, SURFACE, ZONES } from './themepark_build.ts';
 import { builtMesher, cutProp, floorAt, liteTriangles, PARK_ITEMS, type ParkKey, placements, SCAN_SIZES } from './themepark_props.ts';
 import { boughs, cover, cutOut, ragged, repaint, signs, sky, type Spot } from './themepark_textures.ts';
@@ -72,7 +72,7 @@ async function materials(doc: Document, pictures: boolean): Promise<{ get: (name
   };
   if (!pictures) {
     for (const n of Object.keys(SURFACE)) plain(n, [0.6, 0.6, 0.6], 0.9);
-    for (const n of ['bough', 'cover', 'nettle', 'grassy', 'fern', 'dock', 'bark']) plain(`leaf_${n}`, [0.3, 0.5, 0.2], 0.9);
+    for (const [i, n] of ['bough', 'cover', 'nettle', 'grassy', 'fern', 'dock', 'bark'].entries()) plain(`leaf_${n}`, [0.3, 0.5, i / 10], 0.9);
     return { get: (n) => made.get(n)!, leaf: (m) => made.get(`leaf_${m}`)!, spots: blank };
   }
   const shared = new Map<string, ReturnType<Document['createTexture']>>();
@@ -218,7 +218,7 @@ function growth(p: Mesher, plan: Plan, props: Built['props']): Growing[] {
   return out;
 }
 
-export async function buildThemepark(io: NodeIO, pictures = true, lite = false): Promise<Built> {
+export async function buildThemepark(io: NodeIO, pictures = true): Promise<Built> {
   const b = new Builder(io, 'Everjoy Park'), doc = b.doc;
   const mats = await materials(doc, pictures), p = new Mesher(SURFACE);
   const plan = buildPark(p, mats.spots);
@@ -267,7 +267,7 @@ export async function buildThemepark(io: NodeIO, pictures = true, lite = false):
   for (const s of sizes.values()) for (const n of s.parts ?? []) n.dispose();
 
   p.flush(doc, b.scene, mats.get);
-  const grown = plantAll(doc, b.scene, growth(p, plan, props), mats.leaf, lite);
+  const grown = plantAll(doc, b.scene, growth(p, plan, props), mats.leaf);
   console.log(`  ${p.triangles()} triangles of park, ${Math.round(grown.triangles)} of plants in ${grown.copies} copies`);
 
   if (pictures) {
@@ -318,7 +318,7 @@ export async function parkIo(): Promise<NodeIO> {
   return (await createIo()).registerExtensions([EXTMeshGPUInstancing, KHRMaterialsSpecular, KHRMaterialsUnlit, KHRTextureTransform]);
 }
 
-export async function bakeThemepark(out: string, draft = false): Promise<void> {
+export async function bakeThemepark(out: string, draft = false, phonesOnly = false): Promise<void> {
   const io = await parkIo(), built = await buildThemepark(io), { doc, props } = built;
   for (const c of clashes(built)) console.log(`  ! ${c}`);
   console.log(`  ${props.length} props of ${new Set(props.map((q) => q.item)).size} kinds, ${props.filter((q) => q.optional).length} of them only in some rounds`);
@@ -329,13 +329,16 @@ export async function bakeThemepark(out: string, draft = false): Promise<void> {
     writeFileSync(join(out, 'map.glb'), (await compress(io, doc, null)).glb);
     return;
   }
-  const desktop = await writeVariant(io, doc, join(out, 'map.glb'), { textureSize: 1024, quality: 190, sharpNormals: false });
-  console.log(`desktop ${mb(desktop.bytes)} (textures ${mb(desktop.textures)})`);
+  if (!phonesOnly) {
+    const desktop = await writeVariant(io, doc, join(out, 'map.glb'), { textureSize: 1024, quality: 190, sharpNormals: false });
+    console.log(`desktop ${mb(desktop.bytes)} (textures ${mb(desktop.textures)})`);
+  }
   // Phones get the same plants in the same places, each drawn with far fewer leaves.
-  const small = await writeVariant(io, (await buildThemepark(io, true, true)).doc, join(out, 'map.lite.glb'), { textureSize: 512, quality: 95, sharpNormals: false, budget: liteTriangles });
+  thinPlants(doc);
+  const small = await writeVariant(io, doc, join(out, 'map.lite.glb'), { textureSize: 512, quality: 95, sharpNormals: false, budget: liteTriangles });
   console.log(`lite ${mb(small.bytes)} (textures ${mb(small.textures)})`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === join(process.argv[1])) {
-  await bakeThemepark(process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : join(PACKS, 'themepark'), process.argv.includes('--draft'));
+  await bakeThemepark(process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : join(PACKS, 'themepark'), process.argv.includes('--draft'), process.argv.includes('--phones'));
 }

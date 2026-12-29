@@ -5,7 +5,7 @@
  * one scene into a desktop file and a lighter one that plays the same.
  */
 import { readFileSync } from 'node:fs';
-import { Document, Logger, type Material, type Node, NodeIO, PropertyType, type Scene, type Texture } from '@gltf-transform/core';
+import { type Accessor, Document, Logger, type Material, type Node, NodeIO, PropertyType, type Scene, type Texture } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRLightsPunctual, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
 import { cloneDocument, dedup, listTextureSlots, mergeDocuments, meshopt, prune, reorder, unpartition } from '@gltf-transform/functions';
 import { encodeToKTX2 } from 'ktx2-encoder';
@@ -389,7 +389,16 @@ export async function compress(io: NodeIO, source: Document, v: Variant | null, 
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
   if (budget) {
     await lighten(doc, budget);
+    // Reordering lists triangles anew, but walls must come out of both files in the very same order.
+    const buffer = doc.getRoot().listBuffers()[0]!;
+    const copy = (a: Accessor) => doc.createAccessor().setType(a.getType()).setNormalized(a.getNormalized()).setArray(a.getArray()!.slice()).setBuffer(buffer);
+    const walls = doc.getRoot().listNodes().filter((n) => n.getName().startsWith('COL_')).flatMap((n) => n.getMesh()?.listPrimitives() ?? [])
+      .map((prim) => ({ prim, index: prim.getIndices() && copy(prim.getIndices()!), sides: prim.listSemantics().map((name) => [name, copy(prim.getAttribute(name)!)] as const) }));
     await doc.transform(dedup({ propertyTypes: [PropertyType.ACCESSOR] }), reorder({ encoder: MeshoptEncoder, target: 'size', cleanup: false }));
+    for (const { prim, index, sides } of walls) {
+      prim.setIndices(index);
+      for (const [name, a] of sides) prim.setAttribute(name, a);
+    }
     // The finer models must not travel along unused.
     for (const a of doc.getRoot().listAccessors()) if (a.listParents().every((p) => p === doc.getRoot())) a.dispose();
   }

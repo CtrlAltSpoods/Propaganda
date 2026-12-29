@@ -1,7 +1,14 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cloneDocument } from '@gltf-transform/functions';
 import { describe, expect, it } from 'vitest';
 import { PERSON } from '../shared/constants.ts';
 import type { PropDef, Vec3 } from '../shared/types.ts';
 import { compress } from '../tools/realistic/kit.ts';
+import { writeIndex } from '../tools/realistic/pack-index.ts';
+import { liteTriangles } from '../tools/realistic/themepark_props.ts';
+import { thinPlants } from '../tools/realistic/park_plants.ts';
 import { buildThemepark, clashes, parkIo } from '../tools/realistic/themepark.ts';
 import { ZONES } from '../tools/realistic/themepark_build.ts';
 import { type Built as Walkable, solidOf, stroll } from './map-hotel-build.ts';
@@ -96,16 +103,21 @@ describe('Everjoy Park on foot', () => {
 });
 
 describe('Everjoy Park for phones', () => {
-  it('has the same nodes, materials, solids and props as the desktop file, with fewer leaves', async () => {
-    const { built } = await parkForTests(), io = await parkIo();
-    const lite = (await buildThemepark(io, false, true)).doc;
-    const names = (doc: typeof lite) => doc.getRoot().getDefaultScene()!.listChildren().map((n) => `${n.getName()} ${n.getTranslation().map((v) => v.toFixed(3))}`);
-    expect(names(lite)).toEqual(names(built.doc));
-    expect(lite.getRoot().listMaterials().map((m) => m.getName())).toEqual(built.doc.getRoot().listMaterials().map((m) => m.getName()));
-    const leaves = (doc: typeof lite) => doc.getRoot().listMeshes().filter((m) => /^NOCOL_(Tree|Ivy|Shrub|Nettles)$/.test(m.getName())).map((m) => m.listPrimitives().reduce((n, p) => n + p.getIndices()!.getCount() / 3, 0));
-    const [much, little] = [leaves(built.doc), leaves(lite)];
-    expect(much.length).toBe(4);
-    little.forEach((n, i) => expect(n).toBeLessThan(much[i]! * 0.6));
-    expect((await compress(io, lite, null)).glb.byteLength).toBeGreaterThan(0);
+  it('passes the check that both files hold the same map, and draws far fewer leaves', async () => {
+    const io = await parkIo(), { doc } = await buildThemepark(io, false), dir = mkdtempSync(join(tmpdir(), 'park-'));
+    const leaves = () => doc.getRoot().listMeshes().filter((m) => /^NOCOL_(Tree|Ivy|Shrub|Nettles)$/.test(m.getName())).map((m) => m.listPrimitives().reduce((n, p) => n + p.getIndices()!.getCount() / 3, 0));
+    try {
+      mkdirSync(join(dir, 'themepark'));
+      writeFileSync(join(dir, 'themepark/map.glb'), (await compress(io, cloneDocument(doc), null)).glb);
+      const much = leaves();
+      thinPlants(doc);
+      const little = leaves();
+      expect(much).toHaveLength(4);
+      little.forEach((n, i) => expect(n).toBeLessThan(much[i]! * 0.6));
+      writeFileSync(join(dir, 'themepark/map.lite.glb'), (await compress(io, doc, null, liteTriangles)).glb);
+      expect((await writeIndex(dir)).maps.map((m) => m.id)).toEqual(['themepark']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
