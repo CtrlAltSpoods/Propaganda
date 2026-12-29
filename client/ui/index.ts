@@ -1,4 +1,5 @@
 import type { AudioEngine, Ui, UiActions, UiState } from '../contracts.ts';
+import { cheaterAlarm } from './alarm.ts';
 import { chatLog } from './chat.ts';
 import type { Ctx, Slice, View } from './context.ts';
 import { flag, h, show } from './dom.ts';
@@ -98,6 +99,7 @@ export function createUi(root: HTMLElement, actions: UiActions, audio: AudioEngi
     chat: chat.add,
     toast,
     feed: game.feed,
+    cheater: cheaterAlarm(root),
     hitMarker: game.hitMarker,
     damageFlash: game.damageFlash,
   };

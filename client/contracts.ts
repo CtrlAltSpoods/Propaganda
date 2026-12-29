@@ -83,7 +83,7 @@ export interface GlbVisual {
 export type Sfx =
   | 'ui_hover' | 'ui_click' | 'ui_error' | 'countdown' | 'round_start' | 'hunt_start'
   | 'win' | 'lose' | 'shot' | 'shot_wrong' | 'hit' | 'hurt' | 'caught' | 'hunter_down'
-  | 'disguise' | 'decoy' | 'decoy_break' | 'leaflets' | 'megaphone' | 'footstep' | 'jump' | 'land' | 'lock';
+  | 'disguise' | 'decoy' | 'decoy_break' | 'leaflets' | 'megaphone' | 'footstep' | 'jump' | 'land' | 'lock' | 'cheater';
 
 export interface AudioEngine {
   /** Call from the first user gesture. */
@@ -233,4 +233,6 @@ export interface Ui {
   feed(text: string): void;
   hitMarker(kind: 'hit' | 'wrong'): void;
   damageFlash(): void;
+  /** The loud notice, on every screen, that this player was caught cheating. */
+  cheater(name: string): void;
 }

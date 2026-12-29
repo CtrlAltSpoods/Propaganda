@@ -37,6 +37,10 @@ const SILENT_MS = 20_000;
 const HELLO_MS = 10_000;
 const MAX_BUFFERED = 512 * 1024;
 const OPEN = 1;
+const BANNED = {
+  cheating: 'You were caught cheating in that room, so you cannot come back to it. You can still join or create another.',
+  host: 'The host banned you from that room. You can still join or create another.',
+};
 
 class Conn implements Link {
   ping = 0;
@@ -54,7 +58,7 @@ class Conn implements Link {
   /** Voice frames, which arrive about 25 times a second while someone talks. */
   readonly voice = new Bucket(60, 120);
 
-  constructor(readonly ws: WebSocket, readonly identity: Identity, now: number) {
+  constructor(readonly ws: WebSocket, readonly identity: Identity, readonly device: string | null, now: number) {
     this.openedAt = now;
     this.lastPong = now;
   }
@@ -135,9 +139,16 @@ export function createHub(opts: HubOptions): GameHub {
     memberRoom.get(conn.identity.id)?.remove(conn.identity.id, 'left');
   }
 
+  function tellBanned(conn: Conn, room: Room): boolean {
+    const ban = room.banOn(conn.identity.id, conn.device);
+    if (ban) conn.error('banned', BANNED[ban.reason]);
+    return ban !== null;
+  }
+
   function enter(conn: Conn, room: Room): void {
-    const refused = room.addHuman(conn.identity, conn);
+    const refused = room.addHuman(conn.identity, conn, conn.device);
     if (refused === 'kicked') conn.error('kicked', 'The host removed you from that room.');
+    else if (refused === 'banned') tellBanned(conn, room);
     else if (refused) conn.error('room_full', 'That room is full.');
     else memberRoom.set(conn.identity.id, room);
   }
@@ -183,6 +194,7 @@ export function createHub(opts: HubOptions): GameHub {
         if (!room) return conn.error('no_room', 'No room has that code.');
         // Clients rejoin by code after a drop, but hello has already put them back.
         if (memberRoom.get(id) === room) return room.resend(id);
+        if (tellBanned(conn, room)) return;
         if (!room.hasSpace) return conn.error('room_full', 'That room is full.');
         leaveCurrent(conn);
         if (room.closed) return conn.error('no_room', 'No room has that code.');
@@ -195,7 +207,7 @@ export function createHub(opts: HubOptions): GameHub {
         const rank = (r: Room) => (r.phase === 'lobby' ? 1000 : 0) + r.humans;
         let best: Room | null = null;
         for (const room of rooms.values()) {
-          if (!room.settings.isPublic || !room.hasSpace || room === current) continue;
+          if (!room.settings.isPublic || !room.hasSpace || room === current || room.shuns(id, conn.device)) continue;
           if (!best || rank(room) > rank(best)) best = room;
         }
         if (!best) return create(conn, { isPublic: true });
@@ -273,9 +285,9 @@ export function createHub(opts: HubOptions): GameHub {
     memberRoom.get(id)?.detach(id);
   }
 
-  function attach(ws: WebSocket, identity: Identity): void {
+  function attach(ws: WebSocket, identity: Identity, device: string | null = null): void {
     if (shut) return ws.close(1001, 'closing');
-    const conn = new Conn(ws, identity, now());
+    const conn = new Conn(ws, identity, device, now());
     const old = conns.get(identity.id);
     conns.set(identity.id, conn);
     if (old) {
