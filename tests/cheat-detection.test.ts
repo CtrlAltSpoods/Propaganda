@@ -235,6 +235,9 @@ describe('bait in a room', () => {
   it('is sent to hunters only, only once the hunt is on, and stands exactly where an object stands', async () => {
     const { r, join, run, heard } = room(3);
     const ids = ['ann', 'bob', 'cat', 'dan'].map(join);
+    const seen: ServerMsg[] = [];
+    heard.set('g_eve', seen);
+    r.addWatcher({ id: 'g_eve', name: 'eve', avatarUrl: null, kind: 'guest' }, { ping: 0, send: (m) => seen.push(m), raw: (text) => seen.push(JSON.parse(text) as ServerMsg), binary() {}, congested: () => false }, null);
     r.handle(ids[0]!, { t: 'start' });
     await new Promise((done) => setTimeout(done, 0));
     for (const id of ids) r.handle(id, { t: 'loaded', round: 1 });
@@ -248,7 +251,8 @@ describe('bait in a room', () => {
     for (const id of hunters) expect(heard.get(id)!.filter((m) => m.t === 'snap').at(-1)!.players.every((p) => p.role === 'hunter')).toBe(true);
     run(3000);
     expect(r.phase).toBe('hunting');
-    for (const id of props) expect(strangers(id)).toEqual([]);
+    // Props and spectators see names over the props, so an extra player would show.
+    for (const id of [...props, 'g_eve']) expect(strangers(id)).toEqual([]);
     const layout = activeProps(def, heard.get(ids[0]!)!.find((m) => m.t === 'round')!.layoutSeed);
     for (const id of hunters) {
       const bait = strangers(id);
@@ -261,6 +265,12 @@ describe('bait in a room', () => {
         expect(object && baitable(getProp({ def }, object.prop), object)).toBe(true);
       }
     }
+    // A hunter who is out sees names too.
+    const out = r.members.get(hunters[1]!) as { alive: boolean };
+    out.alive = false;
+    run(200);
+    expect(strangers(hunters[1]!)).toEqual([]);
+    out.alive = true;
     // Under leaflets a hunter is sent nothing, and so no bait.
     const member = r.members.get(hunters[0]!) as { blindedUntil: number };
     member.blindedUntil = 1_000_000 + 60_000;
