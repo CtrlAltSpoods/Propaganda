@@ -1,7 +1,7 @@
 /**
  * Everyone's experience and chosen hunter, kept in one file in the data folder.
- * Discord accounts are kept for good. A guest is only a cookie in one browser,
- * so guests are forgotten once that cookie must have run out.
+ * Only Discord accounts are saved. Guests have a level while they play, in
+ * memory, and it is forgotten soon after they go.
  */
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -10,16 +10,15 @@ import { levelFor, XP } from '../../shared/levels.ts';
 import type { LevelBook, Logger } from '../contracts.ts';
 
 const DAY_MS = 24 * 3600_000;
-/** As long as a session lasts without a visit. */
-export const GUEST_MS = 180 * DAY_MS;
+/** A guest who is back within this time, after a reload or a lost connection, still has their level. */
+export const GUEST_MS = 5 * 60_000;
+const isGuest = (id: string): boolean => id.startsWith('g_');
 /** Changes come in bursts at the end of a round, and are saved together. */
 const SAVE_AFTER_MS = 1000;
 
 interface Saved {
   xp: number;
   hunter: string;
-  /** When this last changed, in ms. */
-  seen: number;
   /** The day, counted from 1970, on which `bots` was earned without other people. */
   day: number;
   bots: number;
@@ -32,11 +31,10 @@ function readSaved(v: unknown): Saved | null {
   const s = v as Partial<Saved>;
   return {
     xp: count(s.xp), hunter: typeof s.hunter === 'string' ? s.hunter : DEFAULT_HUNTER,
-    seen: count(s.seen), day: count(s.day), bots: count(s.bots),
+    day: count(s.day), bots: count(s.bots),
   };
 }
 
-/** Without a file, levels last as long as the server runs. */
 export async function openLevelBook(opts: { file: string; log: Logger; now?: () => number }): Promise<LevelBook> {
   const { file, log } = opts;
   const now = opts.now ?? Date.now;
@@ -50,7 +48,7 @@ export async function openLevelBook(opts: { file: string; log: Logger; now?: () 
       const { players: all } = JSON.parse(text) as { players: Record<string, unknown> };
       for (const [id, v] of Object.entries(all)) {
         const s = readSaved(v);
-        if (s && !(id.startsWith('g_') && now() - s.seen > GUEST_MS)) players.set(id, s);
+        if (s && !isGuest(id)) players.set(id, s);
       }
     } catch (err) {
       const aside = `${file}.broken-${now()}`;
@@ -70,7 +68,7 @@ export async function openLevelBook(opts: { file: string; log: Logger; now?: () 
       dirty = false;
       try {
         await mkdir(path.dirname(file), { recursive: true });
-        await writeFile(`${file}.tmp`, JSON.stringify({ version: 1, players: Object.fromEntries(players) }), { mode: 0o600 });
+        await writeFile(`${file}.tmp`, JSON.stringify({ version: 1, players: Object.fromEntries([...players].filter(([id]) => !isGuest(id))) }), { mode: 0o600 });
         await rename(`${file}.tmp`, file);
       } catch (err) {
         ok = false;
@@ -98,16 +96,23 @@ export async function openLevelBook(opts: { file: string; log: Logger; now?: () 
   });
 }
 
+/** Without the options, levels last as long as the server runs. */
 export function createLevelBook(opts: {
   players?: Map<string, Saved>; now?: () => number; changed?: () => void; flush?: () => Promise<boolean>;
 } = {}): LevelBook {
   const players = opts.players ?? new Map<string, Saved>();
   const now = opts.now ?? Date.now;
+  /** Guests with a level who are not connected, and since when. */
+  const left = new Map<string, number>();
+  const drop = (id: string): void => {
+    if (now() - (left.get(id) ?? Infinity) <= GUEST_MS) return;
+    if (!left.delete(id)) return;
+    players.delete(id);
+  };
   const edit = (id: string): Saved => {
     let s = players.get(id);
-    if (!s) players.set(id, (s = { xp: 0, hunter: DEFAULT_HUNTER, seen: 0, day: 0, bots: 0 }));
-    s.seen = now();
-    opts.changed?.();
+    if (!s) players.set(id, (s = { xp: 0, hunter: DEFAULT_HUNTER, day: 0, bots: 0 }));
+    if (!isGuest(id)) opts.changed?.();
     return s;
   };
   return {
@@ -142,18 +147,15 @@ export function createLevelBook(opts: {
       if ((players.get(id)?.hunter ?? DEFAULT_HUNTER) !== hunter) edit(id).hunter = hunter;
       return true;
     },
-    move(from, to) {
-      const old = players.get(from);
-      if (!old || from === to) return;
-      const isNew = !players.has(to);
-      const s = edit(to);
-      s.xp += old.xp;
-      if (isNew) s.hunter = old.hunter;
-      if (old.day > s.day) {
-        s.day = old.day;
-        s.bots = old.bots;
-      } else if (old.day === s.day) s.bots += old.bots;
-      players.delete(from);
+    present(id, here) {
+      if (!isGuest(id)) return;
+      if (here) {
+        drop(id);
+        left.delete(id);
+      } else {
+        for (const other of [...left.keys()]) drop(other);
+        if (players.has(id)) left.set(id, now());
+      }
     },
     flush: opts.flush ?? (() => Promise.resolve(true)),
   };

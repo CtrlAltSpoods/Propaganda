@@ -8,8 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket, type RawData } from 'ws';
 import { cleanName } from '../server/auth/name.ts';
 import { createSigner } from '../server/auth/session.ts';
-import type { Hub, LevelBook, Logger, MapStore } from '../server/contracts.ts';
-import { createLevelBook } from '../server/levels/book.ts';
+import type { Hub, Logger, MapStore } from '../server/contracts.ts';
 import { createApp } from '../server/http/app.ts';
 import { readConfig, resolveSessionSecret } from '../server/http/config.ts';
 import { MapImportError } from '../shared/maps/glb.ts';
@@ -34,7 +33,7 @@ async function tempDir() {
 }
 
 async function start(opts: {
-  env?: Record<string, string>; maps?: Partial<MapStore>; fetch?: typeof fetch; maxUploadBytes?: number; levels?: LevelBook;
+  env?: Record<string, string>; maps?: Partial<MapStore>; fetch?: typeof fetch; maxUploadBytes?: number;
 } = {}) {
   const dir = await tempDir();
   const clientDir = path.join(dir, 'dist');
@@ -58,7 +57,7 @@ async function start(opts: {
   const log = memoryLog();
   const config = readConfig({ DATA_DIR: path.join(dir, 'data'), PUBLIC_URL: 'http://game.test', ...opts.env }, log);
   const app = await createApp({
-    config, sessionSecret: 's'.repeat(32), maps, hub, levels: opts.levels, log, clientDir, fetch: opts.fetch, maxUploadBytes: opts.maxUploadBytes,
+    config, sessionSecret: 's'.repeat(32), maps, hub, log, clientDir, fetch: opts.fetch, maxUploadBytes: opts.maxUploadBytes,
   });
   const port = await app.listen(0);
   cleanups.push(() => app.close());
@@ -233,17 +232,6 @@ describe('Discord', () => {
       },
     });
     expect(s.log.lines.join()).not.toContain('top-secret');
-  });
-
-  it('keeps the level of a guest who signs in', async () => {
-    const levels = createLevelBook();
-    const s = await start({ env: DISCORD, fetch: fakeDiscord([]), levels });
-    const { cookie: guest, identity } = await s.guest();
-    levels.award(identity.id, 130, false);
-    const { cookie, state } = await begin(s);
-    await s.get(`/api/auth/discord/callback?code=abc&state=${state}`, { headers: { cookie: `${guest}; ${cookie}` } });
-    expect(levels.get('d_80351110224678912').xp).toBe(130);
-    expect(levels.get(identity.id).xp).toBe(0);
   });
 
   it('refuses a wrong state, a missing cookie, a cancel and a Discord error', async () => {

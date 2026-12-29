@@ -45,8 +45,8 @@ export interface LevelBook {
   takeBack(id: string, xp: number): void;
   /** False when their level does not allow it. */
   choose(id: string, hunter: string): boolean;
-  /** A guest signed in with Discord: adds what they earned to that account. */
-  move(from: string, to: string): void;
+  /** Someone connected or went. Guests are not saved, and are forgotten a few minutes after they go. */
+  present(id: string, here: boolean): void;
   /** Resolves when every change is on disk; false when that failed. */
   flush(): Promise<boolean>;
 }

@@ -76,30 +76,38 @@ describe('the book of levels', () => {
     expect(book.get('d_1').xp).toBe(0);
   });
 
-  it('moves a guest to their Discord account once', () => {
-    const book = createLevelBook();
+  it('keeps a guest through a reload, and forgets them soon after they go', () => {
+    let now = 1e12;
+    const book = createLevelBook({ now: () => now });
+    book.present('g_1', true);
     book.award('g_1', 120, false);
-    book.choose('g_1', 'gander');
-    book.move('g_1', 'd_1');
-    book.move('g_1', 'd_1');
-    expect(book.get('d_1')).toEqual({ xp: 120, hunter: 'gander' });
+    book.present('g_1', false);
+    now += GUEST_MS - 1;
+    book.present('g_1', true);
+    now += 10 * GUEST_MS;
+    expect(book.get('g_1').xp).toBe(120);
+    book.present('g_1', false);
+    now += GUEST_MS + 1;
+    book.present('g_1', true);
     expect(book.get('g_1').xp).toBe(0);
+    book.award('d_1', 120, false);
+    book.present('d_1', false);
+    now += 10 * GUEST_MS;
+    book.present('d_1', true);
+    expect(book.get('d_1').xp).toBe(120);
   });
 
-  it('survives a restart, and forgets only guests who stayed away', async () => {
+  it('saves Discord players through a restart, and never guests', async () => {
     const file = await temp();
-    let now = 1e12;
-    const book = await openLevelBook({ file, log: quiet, now: () => now });
+    const book = await openLevelBook({ file, log: quiet });
     book.award('d_1', 120, false);
     book.choose('d_1', 'gander');
     book.award('g_1', 40, false);
     expect(await book.flush()).toBe(true);
-    const again = await openLevelBook({ file, log: quiet, now: () => now });
+    expect(await readFile(file, 'utf8')).not.toContain('g_1');
+    const again = await openLevelBook({ file, log: quiet });
     expect(again.get('d_1')).toEqual({ xp: 120, hunter: 'gander' });
-    expect(again.get('g_1').xp).toBe(40);
-    now += GUEST_MS + 1;
-    const later = await openLevelBook({ file, log: quiet, now: () => now });
-    expect([later.get('d_1').xp, later.get('g_1').xp]).toEqual([120, 0]);
+    expect(again.get('g_1').xp).toBe(0);
   });
 
   it('saves by itself shortly after a change', async () => {

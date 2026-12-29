@@ -77,8 +77,8 @@ export function levelsUi(ctx: Ctx) {
     show(guest, isGuest);
     show(signIn, ctx.state.discordEnabled);
     text(guestNote, ctx.state.discordEnabled
-      ? 'As a guest, your level stays in this browser only and is lost when you sign out. Sign in with Discord to keep it for good.'
-      : 'As a guest, your level stays in this browser only and is lost when you sign out.');
+      ? 'You are playing as a guest, so your level is not saved. Sign in with Discord to keep what you earn from then on.'
+      : 'You are playing as a guest, so your level is not saved.');
     for (const c of cards) {
       const open = unlocked(c.m.id, now.level), chosen = c.m.id === worn;
       disable(c.el, !open || ctx.state.connection !== 'online');

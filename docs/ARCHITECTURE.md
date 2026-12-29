@@ -49,6 +49,23 @@ cookie that outlives signing out. A guest who clears their cookies or opens a
 private window is a stranger again. `tools/playtest-cheat.ts` tries the cheats and
 the honest cases that must never be taken for one.
 
+## Levels and hunters
+
+`shared/levels.ts` says what a round is worth and how much each level takes;
+`shared/hunters.ts` lists the hunter models and the level that unlocks each. A
+model changes only how a hunter looks, never their size, speed or reach.
+
+`Room` counts what each player does (`RoundTally`) and gives experience when a
+round ends, to people who are still connected and who took part. A round earns
+at most one point per second of hunting. With no other active person in it, it
+earns a quarter, and at most 100 a day. A cheat loses all they earned in that
+match. The server checks every choice of hunter against the level, and a choice
+made during a match is worn from the next round.
+
+`server/levels/book.ts` keeps the levels of Discord accounts in
+`DATA_DIR/levels.json`. A guest's level is held in memory only and forgotten a few
+minutes after they leave. `tools/playtest-levels.ts` plays a round and checks all this.
+
 ## HTTP API
 
 | Route | Purpose |

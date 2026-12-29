@@ -32,6 +32,7 @@ export interface AppOptions {
   sessionSecret: string;
   maps: MapStore;
   hub: Hub;
+  /** Saved before closing. */
   levels?: LevelBook;
   log: Logger;
   /** Folder of the built client. */
@@ -159,9 +160,6 @@ export async function createApp(opts: AppOptions): Promise<App> {
         if (!discord) return redirect(res, '/?error=discord');
         try {
           const { identity, room } = await discord.finish(req, res, url.searchParams);
-          // A guest who signs in keeps what they earned.
-          const before = sessions.read(req)?.identity;
-          if (before?.kind === 'guest') opts.levels?.move(before.id, identity.id);
           sessions.start(res, identity);
           return redirect(res, room ? `/?room=${room}` : '/');
         } catch (err) {

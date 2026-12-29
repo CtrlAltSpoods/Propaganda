@@ -12,7 +12,7 @@
 .ui .level-guest .btn { flex: none; }
 .ui .hunters { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 16px 0; }
 .ui .hunter { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 12px; border: 0; background: var(--paper); color: var(--ink); font: inherit; text-align: center; cursor: pointer; }
-.ui .hunter img { width: 112px; height: 112px; object-fit: contain; }
+.ui .hunter img { width: 144px; height: 144px; object-fit: contain; }
 .ui .hunter strong { font: 22px/1.1 Ministry, sans-serif; color: var(--navy); }
 .ui .hunter-state { align-self: end; margin-top: 4px; padding: 5px 12px; background: var(--navy); color: var(--cream); font-size: 15px; font-weight: 700; }
 .ui .hunter:hover:not(:disabled) { background: #dcc490; }
@@ -24,7 +24,7 @@
 
 .ui .gain { display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 2px solid #55493f; }
 .ui .gain-line { display: grid; grid-template-columns: auto auto minmax(80px, 1fr) auto; align-items: center; gap: 12px; }
-.ui .gain-line strong { font: 26px/1 Ministry, sans-serif; color: var(--mustard); }
+.ui .gain-line strong { font: 26px/1 Ministry, sans-serif; color: var(--mustard); text-align: left; }
 .ui .gain :is(.gain-why, .gain-left) { font-size: 15px; }
 .ui .gain .level-bar { background: #55493f; }
 .ui .gain-prize { justify-self: center; padding: 6px 14px; background: var(--mustard); color: var(--black); font-weight: 700; }
@@ -44,7 +44,7 @@
 }
 @media (max-height: 520px) {
   .ui .hunter img { width: 76px; height: 76px; }
-  .ui .result:has(.gain:not([hidden])) { top: 12%; }
+  .ui .result:has(.gain:not([hidden])) { top: 90px; }
   .ui .result:has(.gain:not([hidden])) .result-band { padding: 10px 24px 6px; font-size: 48px; }
   .ui .result:has(.gain:not([hidden])) .result-text { font-size: 16px; }
 }

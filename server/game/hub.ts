@@ -297,6 +297,7 @@ export function createHub(opts: HubOptions): GameHub {
     const id = conn.identity.id;
     if (conns.get(id) !== conn) return; // replaced by a newer socket
     conns.delete(id);
+    levels.present(id, false);
     memberRoom.get(id)?.detach(id);
   }
 
@@ -305,6 +306,7 @@ export function createHub(opts: HubOptions): GameHub {
     const conn = new Conn(ws, identity, device, now());
     const old = conns.get(identity.id);
     conns.set(identity.id, conn);
+    levels.present(identity.id, true);
     if (old) {
       old.error('replaced', 'You joined from another window, so this one was disconnected.');
       old.close(4001, 'replaced');

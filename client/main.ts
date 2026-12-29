@@ -107,7 +107,7 @@ const actions: UiActions = {
     enterHome();
   },
   loginDiscord() {
-    // A guest may do this from inside a room, to keep their level.
+    // A guest may do this from inside a room, and comes back to it.
     wantRoom ??= room?.code ?? null;
     if (wantRoom) sessionStorage.setItem(ROOM_KEY, wantRoom);
     // The server brings the player back to /?room=CODE, so an invite survives signing in.
