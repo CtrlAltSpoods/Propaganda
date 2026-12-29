@@ -2,7 +2,8 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { type CustomSounds, isSoundId, lengthProblem, sizeProblem, SOUND_IDS, type SoundId } from '../../shared/sounds.ts';
+import { type CustomSounds, isSoundId, isTaunt, lengthProblem, MAX_TAUNT_NAME, sizeProblem, SOUND_IDS, type SoundId } from '../../shared/sounds.ts';
+import { cleanName } from '../auth/name.ts';
 import type { Logger, SoundStore } from '../contracts.ts';
 import { probeSound, SoundError } from './probe.ts';
 
@@ -14,6 +15,7 @@ interface Saved {
   name: string;
   seconds: number;
   bytes: number;
+  label?: string;
 }
 
 export async function createSoundStore(opts: { dir: string; log: Logger }): Promise<SoundStore> {
@@ -24,14 +26,15 @@ export async function createSoundStore(opts: { dir: string; log: Logger }): Prom
   let queue: Promise<unknown> = Promise.resolve();
 
   /** Changes happen one after another. The index is written last, so a crash leaves the old sound in place. */
-  function change(id: SoundId, next: Saved | null, bytes?: Uint8Array): Promise<void> {
+  function change(id: SoundId, make: (old: Saved | undefined) => Saved | null, bytes?: Uint8Array): Promise<void> {
     const job = queue.then(async () => {
+      const old = saved.get(id);
+      const next = make(old);
       if (next && bytes) {
         const partial = path.join(dir, `${next.file}.tmp`);
         await writeFile(partial, bytes);
         await rename(partial, path.join(dir, next.file));
       }
-      const old = saved.get(id);
       const after = new Map(saved);
       if (next) after.set(id, next);
       else after.delete(id);
@@ -46,11 +49,18 @@ export async function createSoundStore(opts: { dir: string; log: Logger }): Prom
     queue = job.catch(() => {});
     return job;
   }
+  /** Turns a failure to write into words for the admin. */
+  const saving = (id: SoundId, job: Promise<void>) => job.catch((e: unknown) => {
+    if (e instanceof SoundError) throw e;
+    log.error('A sound could not be saved', { id, error: String(e) });
+    throw new SoundError((e as NodeJS.ErrnoException).code === 'ENOSPC'
+      ? 'The server has run out of disk space.' : 'The server could not save that. Try again later.');
+  });
 
   return {
     list() {
       const out: CustomSounds = {};
-      for (const [id, s] of saved) out[id] = { url: `/api/sounds/${s.file}`, name: s.name, seconds: s.seconds, bytes: s.bytes };
+      for (const [id, s] of saved) out[id] = { url: `/api/sounds/${s.file}`, name: s.name, seconds: s.seconds, bytes: s.bytes, ...(s.label && { label: s.label }) };
       return out;
     },
     filePath: (file) => ([...saved.values()].some((s) => s.file === file) ? path.join(dir, file) : null),
@@ -61,18 +71,20 @@ export async function createSoundStore(opts: { dir: string; log: Logger }): Prom
       const long = lengthProblem(id, seconds);
       if (long) throw new SoundError(long);
       const file = `${id}-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.${ext}`;
-      try {
-        await change(id, { file, name, seconds: Math.round(seconds * 100) / 100, bytes: bytes.length }, bytes);
-      } catch (e) {
-        log.error('A sound could not be saved', { id, error: String(e) });
-        throw new SoundError((e as NodeJS.ErrnoException).code === 'ENOSPC'
-          ? 'The server has run out of disk space.' : 'The server could not save the sound. Try again later.');
-      }
+      await saving(id, change(id, (old) => ({ file, name, seconds: Math.round(seconds * 100) / 100, bytes: bytes.length, label: old?.label }), bytes));
       log.info('Sound replaced', { id, ext, bytes: bytes.length });
+    },
+    async label(id, label) {
+      if (!isTaunt(id)) throw new SoundError('Only taunts have a name that players see.');
+      await saving(id, change(id, (old) => {
+        if (!old) throw new SoundError('Upload a sound for this taunt first, then name it.');
+        return { ...old, label: label || undefined };
+      }));
+      log.info('Taunt named', { id });
     },
     async reset(id) {
       if (!saved.has(id)) return;
-      await change(id, null);
+      await change(id, () => null);
       log.info('Sound back to its default', { id });
     },
   };
@@ -97,7 +109,8 @@ async function readSaved(dir: string, log: Logger): Promise<Map<SoundId, Saved>>
       log.warn('A custom sound is missing, so its default plays', { id });
       continue;
     }
-    saved.set(id, { file: s.file, name: String(s.name ?? ''), seconds: Number(s.seconds) || 0, bytes: info.size });
+    const label = isTaunt(id) ? cleanName(s.label, MAX_TAUNT_NAME) : '';
+    saved.set(id, { file: s.file, name: String(s.name ?? ''), seconds: Number(s.seconds) || 0, bytes: info.size, label: label || undefined });
   }
   const used = new Set([...saved.values()].map((s) => s.file));
   for (const name of await readdir(dir)) {

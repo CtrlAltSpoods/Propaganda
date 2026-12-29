@@ -939,6 +939,31 @@ describe('experience', () => {
     expect(a.me.hunter).toBe('inspector');
   });
 
+  it('is not given for a round the host ends or restarts, and is kept when a played round is restarted', async () => {
+    const levels = createLevelBook();
+    const { h, a, b } = await startedPair({ rounds: 4 }, levels);
+    const load = async (round: number) => {
+      await h.settle();
+      for (const c of [a, b]) c.say({ t: 'loaded', round });
+      h.run(50);
+      for (const c of [a, b]) c.walk(5, { mz: 1 });
+    };
+    const xp = () => [a, b].map((c) => levels.get(c.id).xp);
+    const again = async (what: 'end' | 'restart', round: number) => { h.run(5_000); a.say({ t: 'matchControl', what, round }); await load(what === 'end' ? round + 1 : round); };
+    for (const c of [a, b]) c.walk(5, { mz: 1 });
+    h.run(40_000);
+    await again('restart', 1);
+    h.run(40_000);
+    await again('end', 1);
+    expect(xp()).toEqual([0, 0]);
+    h.run(whole);
+    const earned = xp();
+    expect(Math.min(...earned)).toBeGreaterThan(0);
+    a.say({ t: 'matchControl', what: 'restart', round: 2 });
+    expect(a.room.phase).toBe('loading');
+    expect(xp()).toEqual(earned);
+  });
+
   it('is taken back for the whole match from a player caught cheating', async () => {
     const levels = createLevelBook();
     levels.award('g_ann', 7, false);

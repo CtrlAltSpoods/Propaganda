@@ -81,7 +81,9 @@ model changes only how a hunter looks, never their size, speed or reach.
 round ends, to people who are still connected and who took part. A round earns
 at most one point per second of hunting. With no other active person in it, it
 earns a quarter, and at most 100 a day. A cheat loses all they earned in that
-match. The server checks every choice of hunter against the level, and a choice
+match. Spectators earn nothing, and nor does anyone in a round the host ends
+or restarts before it is over. A round that was played out stays earned when
+the host has it played again, although its score is taken back. The server checks every choice of hunter against the level, and a choice
 made during a match is worn from the next round.
 
 `server/levels/book.ts` keeps the levels of Discord accounts in
@@ -140,6 +142,7 @@ no check of their own. The menu's pages are the `pages` list in `client/ui/admin
 | `GET /api/sounds` | `CustomSounds`: the admin's own sounds, by sound |
 | `GET /api/sounds/<file>` | One of them; the address changes with its content, so it is cached for good |
 | `PUT /api/admin/sounds/:id?name=...` | Admin only. Raw MP3, M4A or WAV body, returns the new `CustomSounds` |
+| `PUT /api/admin/sounds/:id/name` | Admin only: `{ name }` for a replaced taunt, empty for its usual name; returns the new `CustomSounds` |
 | `DELETE /api/admin/sounds/:id` | Admin only: back to the default, returns the new `CustomSounds` |
 | `GET /api/admin/bans` | Admin only: `BanRecord[]`, current and past, newest first |
 | `POST /api/admin/bans/:id/lift`, `.../extend` | Admin only: lift it, or extend it to the whole server; returns the new list |
@@ -170,6 +173,10 @@ lists them with the longest and largest file each takes; a new `Sfx` must be add
 there, or the type check fails. Files live in `DATA_DIR/sounds`, and `index.json`
 there says which is which. The server tells the kind and length from the bytes
 (`server/sounds/probe.ts`) and takes only what every browser plays.
+
+A replaced taunt may have a name of its own (`label`), kept when its file is
+replaced again and gone with the file. Read names through `watchTauntNames` in
+`client/ui/taunts.ts`, not from `TAUNT_NAMES`, which holds the usual ones.
 
 Pages fetch the list when they open, on connecting and at the start of each round.
 `client/audio/custom.ts` brings each file to the loudness of the sound it replaces

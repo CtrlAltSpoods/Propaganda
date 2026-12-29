@@ -4,7 +4,7 @@
  * even without a window Chrome holds the computer's own pointer when a page asks
  * for it. So pages get a stand-in for pointer lock that looks the same to them.
  */
-import { chromium, type Browser } from 'playwright-core';
+import { chromium, type Browser, type Page } from 'playwright-core';
 
 const FAKE_LOCK = `(() => {
   let held = null;
@@ -37,4 +37,12 @@ export async function launchChrome(args: string[] = []): Promise<Browser> {
   };
   browser.newPage = async (options) => (await browser.newContext(options)).newPage();
   return browser;
+}
+
+/** Presses "Play as guest", and "Continue as guest" where the server offers Discord too and the page asks. */
+export async function enterAsGuest(page: Page, press: 'click' | 'tap' = 'click'): Promise<void> {
+  await page.getByRole('button', { name: 'Play as guest' })[press]();
+  const sure = page.getByRole('button', { name: 'Continue as guest' });
+  await sure.or(page.locator('.home, .lobby, .loading').filter({ visible: true })).first().waitFor();
+  if (await sure.isVisible()) await sure[press]();
 }

@@ -8,7 +8,7 @@ import { MAX_NAME } from '../../shared/constants.ts';
 import { readChoices } from '../../shared/maps/glb-assets.ts';
 import { MapImportError } from '../../shared/maps/glb.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
-import { isSoundId, maxBytes, sizeProblem } from '../../shared/sounds.ts';
+import { isSoundId, MAX_TAUNT_NAME, maxBytes, sizeProblem } from '../../shared/sounds.ts';
 import type { Identity } from '../../shared/types.ts';
 import { isAdmin } from '../auth/admin.ts';
 import { createDiscordAuth } from '../auth/discord.ts';
@@ -116,6 +116,24 @@ export async function createApp(opts: AppOptions): Promise<App> {
           if (err instanceof SoundError) throw new HttpError(422, err.message);
           throw err;
         }
+      }
+      return sendJson(res, 200, sounds.list());
+    }
+
+    const soundName = /^\/api\/admin\/sounds\/(\w+)\/name$/.exec(url.pathname);
+    if (soundName && method === 'PUT') {
+      const id = soundName[1]!;
+      if (!isSoundId(id)) throw new HttpError(404, 'There is no such sound.');
+      limit(soundLimit, req);
+      const body = await readJson(req) as { name?: unknown } | null;
+      if (typeof body?.name !== 'string') throw new HttpError(400, 'That name could not be read.');
+      const name = cleanName(body.name, Infinity);
+      if (name.length > MAX_TAUNT_NAME) throw new HttpError(422, `A taunt's name can be at most ${MAX_TAUNT_NAME} characters.`);
+      try {
+        await sounds.label(id, name);
+      } catch (err) {
+        if (err instanceof SoundError) throw new HttpError(422, err.message);
+        throw err;
       }
       return sendJson(res, 200, sounds.list());
     }

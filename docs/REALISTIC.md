@@ -89,6 +89,13 @@ desktop, quality 170, and no model over about 25,000 triangles.
 - In the image the packs are their own layer at `/app/packs`, so an update
   that leaves them alone does not download them again.
 
+**Hunter models.** `packs/hunters/` holds the bodies of the hunter models that
+need one: `police`, `gander` and `gorilla`, each with a `.lite.glb`, baked by
+`npx tsx tools/realistic/bake-people.ts police gander gorilla`. The robot and the
+knight are built in code on the shared skeleton. A file is fetched only when
+somebody wears the model, and without it that hunter is drawn as a guard.
+`tools/playtest-hunters.ts` shows them all in a real round.
+
 **Loading.** `packs/index.json` lists every file with a hash of its content,
 and the hash goes in the address (`/packs/hotel/map.glb?v=3fa9c1d2...`), so files
 can be cached for a year like `/assets/`. An address with an old hash is not

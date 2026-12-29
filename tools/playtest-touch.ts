@@ -10,7 +10,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { CDPSession, Page } from 'playwright-core';
-import { launchChrome } from './chrome.ts';
+import { enterAsGuest, launchChrome } from './chrome.ts';
 import { BUILTIN_MAPS } from '../shared/maps/index.ts';
 import { readPackIndex, variantOf } from '../shared/packs.ts';
 
@@ -67,7 +67,7 @@ async function player(name: string, size: { width: number; height: number }, lik
   await page.goto(base + path);
   await page.getByLabel('Your name').fill(name);
   await page.screenshot({ path: `${out}/${name}-0-title.png` });
-  await page.getByRole('button', { name: 'Play as guest' }).tap();
+  await enterAsGuest(page, 'tap');
   return { name, page, mapId: () => mapId, cdp: await context.newCDPSession(page), sent, packs: files };
 }
 

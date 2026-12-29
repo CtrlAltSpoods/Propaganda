@@ -403,7 +403,7 @@ export class Game {
       players.push({
         id: selfId, name: me?.name ?? '', pos: selfPos,
         yaw: self.locked ? self.lockedYaw : this.look.yaw, pitch: this.look.pitch,
-        role: this.role, prop: prop ? prop.id : null,
+        role: this.role, prop: prop ? prop.id : null, ...(this.role === 'hunter' && { hunter: me?.hunter }),
         moving: st.grounded && Math.hypot(st.vel[0], st.vel[2]) > 0.5, grounded: st.grounded,
         // Marked as self only in first person, when the body must not be drawn. In
         // third person the player's own disguise is drawn like anyone else's.
