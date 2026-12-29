@@ -1,3 +1,4 @@
+import { bansPage } from './admin-bans.ts';
 import type { Ctx } from './context.ts';
 import { attr, button, h, show } from './dom.ts';
 
@@ -16,7 +17,7 @@ export interface AdminPage {
  * only: the server checks the admin on every request under /api/admin/.
  */
 export function adminDialog(ctx: Ctx) {
-  const pages: AdminPage[] = [];
+  const pages: AdminPage[] = [bansPage(ctx)];
 
   const tabs = pages.map((p) => h('button', { type: 'button', role: 'tab', id: `tab-admin-${p.id}`, 'aria-controls': `page-admin-${p.id}`, onclick: () => turnTo(p) }, p.label));
   const tabBar = h('div', {
@@ -34,21 +35,23 @@ export function adminDialog(ctx: Ctx) {
     p.el.setAttribute('role', 'tabpanel');
     p.el.setAttribute('aria-labelledby', `tab-admin-${p.id}`);
   }
-  let current = pages[0];
-  function turnTo(page: AdminPage | undefined) {
+  // One tab alone is no choice.
+  show(tabBar, pages.length > 1);
+  let current = pages[0]!;
+  function turnTo(page: AdminPage) {
     current = page;
     pages.forEach((p, i) => {
       show(p.el, p === page);
       attr(tabs[i]!, 'aria-selected', String(p === page));
       attr(tabs[i]!, 'tabindex', p === page ? '0' : '-1');
     });
-    page?.show();
+    page.show();
   }
 
   const el = h('dialog', { class: 'sheet admin', 'aria-labelledby': 'admin-title' },
     h('div', { class: 'head' }, h('h2', { id: 'admin-title' }, 'Admin'), button('Done', () => el.close(), 'primary small')),
     tabBar,
-    h('div', { class: 'admin-pages' }, ...pages.map((p) => p.el), pages.length === 0 && h('p', { class: 'empty' }, 'Nothing here yet.')));
+    h('div', { class: 'admin-pages' }, ...pages.map((p) => p.el)));
   // The game listens for keys too; what happens in here is not for it.
   el.addEventListener('keydown', (e) => e.stopPropagation());
   el.addEventListener('click', (e) => { if (e.target === el) el.close(); });

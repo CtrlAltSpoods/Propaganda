@@ -13,7 +13,7 @@ import { isAdmin } from '../auth/admin.ts';
 import { createDiscordAuth } from '../auth/discord.ts';
 import { cleanName } from '../auth/name.ts';
 import { createSessions, createSigner } from '../auth/session.ts';
-import type { Hub, Logger, MapStore } from '../contracts.ts';
+import type { BanBook, Hub, Logger, MapStore } from '../contracts.ts';
 import type { Config } from './config.ts';
 import { clientAddress, createLimiter, HttpError, isSameOrigin, readJson, redirect, sendJson } from './http.ts';
 import { createPacks, createStatic, sendFile } from './static.ts';
@@ -33,6 +33,7 @@ export interface AppOptions {
   sessionSecret: string;
   maps: MapStore;
   hub: Hub;
+  bans: BanBook;
   log: Logger;
   /** Folder of the built client. */
   clientDir: string;
@@ -50,7 +51,7 @@ export interface App {
 }
 
 export async function createApp(opts: AppOptions): Promise<App> {
-  const { config, maps, hub, log } = opts;
+  const { config, maps, hub, bans, log } = opts;
   const signer = createSigner(opts.sessionSecret);
   const sessions = createSessions(signer, config.secureCookies);
   const discord = config.discord ? createDiscordAuth({ ...config, discord: config.discord }, signer, opts.fetch) : null;
@@ -91,6 +92,18 @@ export async function createApp(opts: AppOptions): Promise<App> {
       if (!isAdmin(session.identity, config.admins)) throw new HttpError(403, 'Only the admin can do that.');
     }
 
+    // POST .../lift and .../extend, or DELETE. Each answers with the list as it is afterwards.
+    const banItem = /^\/api\/admin\/bans\/([\w-]{1,32})(?:\/(lift|extend))?$/.exec(url.pathname);
+    if (banItem && method === (banItem[2] ? 'POST' : 'DELETE')) {
+      const id = banItem[1]!;
+      const done = banItem[2] === 'lift' ? bans.lift(id) : banItem[2] === 'extend' ? bans.extend(id) : bans.forget(id);
+      if (done === 'missing') throw new HttpError(404, 'That ban is no longer on file.');
+      if (done === 'admin') throw new HttpError(409, 'An admin cannot be banned from the server.');
+      if (done === 'current') throw new HttpError(409, 'Lift that ban before removing it.');
+      if (done === 'done' && banItem[2] === 'extend') throw new HttpError(409, 'That player is already banned from the whole server.');
+      if (!await bans.flush()) throw new HttpError(500, 'That works for now, but the server could not save it. Check its data folder.');
+      return sendJson(res, 200, bans.list());
+    }
     const mapFile = /^\/api\/maps\/([^/]+)\/file\.glb$/.exec(url.pathname);
     if (mapFile && method === 'GET') {
       const file = maps.glbPath(mapId(mapFile[1]!));
@@ -185,6 +198,9 @@ export async function createApp(opts: AppOptions): Promise<App> {
         return sendJson(res, 200, { ok: true });
       }
 
+      case 'GET /api/admin/bans':
+        return sendJson(res, 200, bans.list());
+
       case 'GET /api/rooms':
         return sendJson(res, 200, hub.publicRooms());
 
@@ -194,6 +210,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
       case 'POST /api/maps': {
         const session = sessions.read(req);
         if (!session) throw new HttpError(401, 'Sign in before importing a map.');
+        if (bans.onServer(session.identity.id, sessions.device(req))) throw new HttpError(403, 'The admin banned you from this server.');
         limit(uploadLimit, req);
         const name = cleanName(url.searchParams.get('name'), MAX_MAP_NAME) || 'Untitled map';
         const result = await uploads.receive(req, res, name, session.identity.id);
@@ -301,7 +318,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
       }, CLOSE_GRACE_MS);
       let giveUp: NodeJS.Timeout | undefined;
       await Promise.race([
-        Promise.all([stopped, uploads.close()]),
+        Promise.all([stopped, uploads.close(), bans.flush()]),
         new Promise((resolve) => { giveUp = setTimeout(resolve, CLOSE_LIMIT_MS); }),
       ]);
       clearTimeout(drop);

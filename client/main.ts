@@ -101,6 +101,7 @@ function request(msg: ClientMsg): void {
 }
 
 const actions: UiActions = {
+  admin: { bans: api.bans, liftBan: api.liftBan, extendBan: api.extendBan, forgetBan: api.forgetBan },
   async playAsGuest(name) {
     me = (await api.guest(name)).identity;
     ui.set({ admin: false });
@@ -355,6 +356,7 @@ function onMessage(msg: ServerMsg): void {
       if (msg.reason === 'kicked') ui.toast('You were removed from the room.', 'bad');
       else if (msg.reason === 'banned') ui.toast('The host banned you from the room.', 'bad');
       else if (msg.reason === 'cheating') ui.toast('You hid part of the game that keeps play fair, so you are banned from that room.', 'bad');
+      else if (msg.reason === 'server') ui.toast('The admin banned you from this server.', 'bad');
       else if (msg.reason === 'closed') ui.toast('The room was closed.', 'info');
       void refreshRooms();
       break;

@@ -45,6 +45,9 @@ export interface RoomDeps {
   /** The member no longer belongs to this room. */
   onMemberGone(id: string): void;
   onClosed(room: Room): void;
+  /** For the server's own list of bans. */
+  onBan?(room: Room, ban: Ban, device: string | null): void;
+  onHostUnban?(room: Room, id: string): void;
 }
 
 /** Commands a player may bank, to cover a short stall. Sending faster does not move faster. */
@@ -242,6 +245,7 @@ export class Room {
     const m = this.members.get(id);
     if (!m || m.brain) return false;
     this.banned.set(id, { id, name: m.name, reason, device: m.device });
+    this.deps.onBan?.(this, { id, name: m.name, reason }, m.device);
     if (reason === 'cheating') this.broadcast({ t: 'cheater', id, name: m.name });
     this.remove(id, reason === 'cheating' ? 'cheating' : 'banned');
     return true;
@@ -249,7 +253,14 @@ export class Room {
 
   /** Lifts a ban the host made. Whoever was caught cheating stays out until there is a new room. False when nothing was lifted. */
   unban(id: string): boolean {
-    return this.banned.get(id)?.reason === 'host' && this.banned.delete(id);
+    if (this.banned.get(id)?.reason !== 'host' || !this.pardon(id)) return false;
+    this.deps.onHostUnban?.(this, id);
+    return true;
+  }
+
+  /** Lifts any ban, one for cheating included. For the admin only. */
+  pardon(id: string): boolean {
+    return this.banned.delete(id);
   }
 
   /** Adds a person. Returns an error code when they may not come in. */
@@ -301,7 +312,7 @@ export class Room {
     this.dirty = true;
   }
 
-  remove(id: string, reason: 'left' | 'kicked' | 'banned' | 'cheating'): void {
+  remove(id: string, reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'server'): void {
     const m = this.members.get(id);
     if (!m) return;
     this.members.delete(id);
@@ -320,7 +331,7 @@ export class Room {
     if (!m.brain) {
       const how = {
         left: 'has left.', kicked: 'was shown the door.', banned: 'was banned from this room by the host.',
-        cheating: 'was caught cheating and is banned from this room.',
+        cheating: 'was caught cheating and is banned from this room.', server: 'was banned from this server by the admin.',
       }[reason];
       this.system(`${m.name} ${how}`);
     }

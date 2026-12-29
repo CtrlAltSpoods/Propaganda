@@ -1,5 +1,5 @@
 /** The HTTP API. Every failure is an Error whose message can be shown to the player. */
-import type { Identity, MapSummary, PropChoices, RoomSummary } from '../../shared/types.ts';
+import type { BanRecord, Identity, MapSummary, PropChoices, RoomSummary } from '../../shared/types.ts';
 
 const OFFLINE = 'The Ministry is not answering. Check your connection and try again.';
 
@@ -38,6 +38,12 @@ export const api = {
   rooms: () => call<RoomSummary[]>('/api/rooms'),
   maps: () => call<MapSummary[]>('/api/maps'),
   deleteMap: (id: string) => call<unknown>(`/api/maps/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  /** Admin only, all four. The changes answer with the new list. */
+  bans: () => call<BanRecord[]>('/api/admin/bans'),
+  liftBan: (id: string) => call<BanRecord[]>(`/api/admin/bans/${encodeURIComponent(id)}/lift`, json('POST')),
+  extendBan: (id: string) => call<BanRecord[]>(`/api/admin/bans/${encodeURIComponent(id)}/extend`, json('POST')),
+  forgetBan: (id: string) => call<BanRecord[]>(`/api/admin/bans/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   propChoices: (id: string) => call<PropChoices>(`/api/maps/${encodeURIComponent(id)}/props`),
   savePropChoices: (id: string, choices: PropChoices) =>

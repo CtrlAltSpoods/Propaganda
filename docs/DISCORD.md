@@ -32,6 +32,8 @@ in and use their Discord name and picture. The game asks Discord only for
 The secret belongs only in `.env` or the container's settings. Never commit it or
 post it. If it leaks, choose **Reset Secret** again and update the setting.
 
+To be the admin, also set `ADMIN_DISCORD_ID` to your Discord user ID; see [the admin menu](UNRAID.md#the-admin-menu).
+
 ## Trying it on your own computer
 
 Each address needs its own redirect in the portal. An application can have several.

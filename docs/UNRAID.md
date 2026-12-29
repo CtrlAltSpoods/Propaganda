@@ -1,7 +1,7 @@
 # Running on Unraid
 
 The container serves the game, the API and multiplayer on one port. Everything
-it must keep lives in `/data`: imported maps and the key that signs sessions.
+it must keep lives in `/data`: imported maps, the ban list and the key that signs sessions.
 
 ## Install
 
@@ -43,6 +43,27 @@ Sign-in, even as a guest, no longer works at `http://<unraid address>:3000`.
 | `PUBLIC_URL` | `http://localhost:<port>` | Address players open. HTTPS here makes cookies HTTPS-only. |
 | `TRUST_PROXY` | off | `1` reads the player's address from the proxy's headers. |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | empty | Both set turns on Discord sign-in. |
+| `ADMIN_DISCORD_ID` | empty | Discord user ID of the admin, or several with commas. See [below](#the-admin-menu). |
 | `SESSION_SECRET` | created in `/data` | Signs session cookies. |
 | `PUID`, `PGID` | `99`, `100` | Owner of the data folder. |
 | `PORT`, `DATA_DIR` | `3000`, `/data` | Leave alone in Docker. |
+
+## The admin menu
+
+The admin is whoever signs in with the Discord account you name here, so
+[Discord sign-in](DISCORD.md) must work first. A guest is never the admin.
+
+1. In Discord, open **User Settings > Advanced** and turn on **Developer Mode**.
+2. Right-click your own name or picture in any chat and choose **Copy User ID**. On a phone, open
+   your profile, tap the three dots and choose **Copy User ID**. It is a number of 17 to 20 digits.
+3. In Unraid, open **Docker**, click the Propergander icon and choose **Edit**.
+4. Paste the number into **Admin's Discord user ID** and choose **Apply**.
+
+A container installed before this setting existed does not show the field. Add it once:
+at the bottom of the same page choose **Add another Path, Port, Variable, Label or Device**,
+set *Config Type* to **Variable**, *Name* to `Admin's Discord user ID`, *Key* to
+`ADMIN_DISCORD_ID` and *Value* to the number, then **Add** and **Apply**.
+
+Sign in to the game with Discord. **Admin** appears at the top of the home screen, and
+**Admin menu** in the settings window during a game. If it does not, look in the container's log:
+its line `Propergander is running` should include `"admins":1`.
