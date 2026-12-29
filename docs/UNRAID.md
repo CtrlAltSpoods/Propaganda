@@ -1,11 +1,11 @@
 # Running on Unraid
 
 The container serves the game, the API and multiplayer on one port. Everything
-it must keep lives in `/data`: imported maps, the ban list and the key that signs sessions.
+it must keep lives in `/data`: imported maps, levels, the ban list, custom sounds and the key that signs sessions.
 
 ## Install
 
-Once the image has been published to `ghcr.io/ctrlaltspoods/propergander`:
+The image is `ghcr.io/ctrlaltspoods/propergander:latest`.
 
 1. In an Unraid terminal, add the template:
 
@@ -18,7 +18,7 @@ Once the image has been published to `ghcr.io/ctrlaltspoods/propergander`:
 2. Open **Docker > Add Container** and pick **Propergander** under *User templates*.
 3. Check that the port is free, then **Apply**. The game is at `http://<unraid address>:3000`.
 
-To build on the server instead, with no published image, clone the repository
+To build it on the server yourself instead, clone the repository
 there and run `docker compose up -d --build` (needs the Compose plugin).
 
 ## Playing over the internet
