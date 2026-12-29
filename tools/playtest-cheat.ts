@@ -5,7 +5,8 @@
 // Exits 1 on problems. Screenshots go to the output folder.
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { chromium, type BrowserContext, type Page } from 'playwright-core';
+import type { BrowserContext, Page } from 'playwright-core';
+import { launchChrome } from './chrome.ts';
 
 const base = process.env.URL ?? 'http://localhost:3000';
 const out = resolve(process.argv[2] ?? 'test-output');
@@ -19,7 +20,7 @@ const check = (ok: boolean, what: string) => {
   if (!ok) issues.push(what);
 };
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launchChrome();
 const sent = new WeakMap<Page, string[]>();
 
 async function open(context: BrowserContext, path = '/'): Promise<Page> {
