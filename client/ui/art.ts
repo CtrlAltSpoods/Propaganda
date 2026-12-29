@@ -97,6 +97,16 @@ const SCENES: Record<string, string> = {
     <path fill="${INK.brown}" d="M159 0h2v16h-2z"/><path fill="${INK.brown}" d="M136 22c0-10 48-10 48 0l-8 8h-32z"/><circle cx="160" cy="34" r="5" fill="${INK.orange}"/>
     <path fill="${INK.red}" d="M258 150c0-12 34-12 34 0v8h8v18h-50v-18h8z"/><path fill="${INK.darkRed}" d="M254 172h6v8h-6zM290 172h6v8h-6z"/>
     <path fill="${INK.teal}" d="M30 152h30l4 20H26z"/><path fill="${INK.green}" d="M45 152c-14-12-12-30 0-36 12 6 14 24 0 36z"/>`,
+  castle: `<path fill="${INK.navy}" d="M0 0h320v180H0z"/><circle cx="250" cy="42" r="22" fill="${INK.cream}"/><circle cx="259" cy="36" r="19" fill="${INK.navy}"/>
+    <path fill="${INK.steel}" d="M0 78h12V68h14v10h14V68h14v10h14V68h14v10h152V68h14v10h14V68h14v10h14V68h14v10h30v102H0z"/>
+    <path fill="${INK.charcoal}" d="M52 44h10V32h14v12h12V32h14v12h12V32h14v12h10v136H52zM182 44h10V32h14v12h12V32h14v12h12V32h14v12h10v136h-86z"/>
+    <path fill="${INK.steel}" d="M130 88h12V78h12v10h12V78h12v10h12v92h-60z"/>
+    <path fill="${INK.orange}" d="M138 180v-38c0-30 44-30 44 0v38z"/><path fill="${INK.mustard}" d="M146 180v-34c0-20 28-20 28 0v34z"/>
+    <path fill="none" stroke="${INK.charcoal}" stroke-width="3" d="M138 134h44M138 146h44M146 120v32M155 118v36M165 118v36M174 120v32"/>
+    <path fill="${INK.mustard}" d="M88 76c0-10 12-10 12 0v18H88zM220 76c0-10 12-10 12 0v18h-12zM20 104c0-8 10-8 10 0v14H20zM290 104c0-8 10-8 10 0v14h-10z"/>
+    <path fill="${INK.red}" d="M84 108h20v38l-10-8-10 8zM216 108h20v38l-10-8-10 8z"/>
+    <path fill="${INK.brown}" d="M118 132h5v20h-5zM197 132h5v20h-5z"/><path fill="${INK.orange}" d="M120 134c-10-8-4-14 0-24 5 10 11 16 0 24zM199 134c-10-8-4-14 0-24 5 10 11 16 0 24z"/>
+    <path fill="${INK.tan}" d="M0 168h320v12H0z"/>`,
 };
 
 /**

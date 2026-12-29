@@ -105,8 +105,8 @@ export class Builder {
    * its four lower and four upper corners, each anticlockwise seen from
    * above, top[i] over bottom[i].
    */
-  wedge(group: string, bottom: readonly V3[], top: readonly V3[], material: Material, tile = 2): void {
-    hexInto(this.batch(group, material), bottom, top, tile);
+  wedge(group: string, bottom: readonly V3[], top: readonly V3[], material: Material, tile = 2, turn = false): void {
+    hexInto(this.batch(group, material), bottom, top, tile, turn);
   }
 
   /** An invisible solid box, joined into the object `COL_<group>`. */
@@ -117,6 +117,11 @@ export class Builder {
   /** An invisible solid shape with six sides; corners as for `wedge`. */
   colWedge(group: string, bottom: readonly V3[], top: readonly V3[]): void {
     hexInto(this.batch(group, null), bottom, top, 1);
+  }
+
+  /** One flat face, corners anticlockwise seen from its front; without a material it is solid and invisible. */
+  quad(group: string, corners: readonly V3[], material: Material | null, tile = 2, turn = false): void {
+    faceInto(this.batch(group, material), corners, tile, turn);
   }
 
   private batch(group: string, material: Material | null): Geometry {
@@ -291,22 +296,25 @@ function boxInto(g: Geometry, min: V3, max: V3, tile: number, turn: boolean): vo
   face([0, 0, -1], [-1, 0, 0], [0, 1, 0]);
 }
 
-function hexInto(g: Geometry, bottom: readonly V3[], top: readonly V3[], tile: number): void {
-  const face = (c: readonly V3[]) => {
-    const at = g.pos.length / 3;
-    const a = c[0]!, b = c[1]!, d = c[3]!;
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
-    const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
-    const len = Math.hypot(n[0]!, n[1]!, n[2]!) || 1;
-    const flat = Math.abs(n[1]!) / len > 0.5;
-    const alongX = Math.abs(n[2]!) >= Math.abs(n[0]!);
-    for (const p of c) {
-      g.pos.push(...p);
-      g.nor.push(n[0]! / len, n[1]! / len, n[2]! / len);
-      g.uv.push(...(flat ? [p[0] / tile, p[2] / tile] : [(alongX ? p[0] : p[2]) / tile, -p[1] / tile]));
-    }
-    g.idx.push(at, at + 1, at + 2, at, at + 2, at + 3);
-  };
+function faceInto(g: Geometry, c: readonly V3[], tile: number, turn = false): void {
+  const at = g.pos.length / 3;
+  const a = c[0]!, b = c[1]!, d = c[3]!;
+  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+  const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+  const len = Math.hypot(n[0]!, n[1]!, n[2]!) || 1;
+  const flat = Math.abs(n[1]!) / len > 0.5;
+  const alongX = Math.abs(n[2]!) >= Math.abs(n[0]!);
+  for (const p of c) {
+    g.pos.push(...p);
+    g.nor.push(n[0]! / len, n[1]! / len, n[2]! / len);
+    const s = flat ? p[0] / tile : (alongX ? p[0] : p[2]) / tile, t = flat ? p[2] / tile : -p[1] / tile;
+    g.uv.push(...(turn ? [t, s] : [s, t]));
+  }
+  g.idx.push(at, at + 1, at + 2, at, at + 2, at + 3);
+}
+
+function hexInto(g: Geometry, bottom: readonly V3[], top: readonly V3[], tile: number, turn = false): void {
+  const face = (c: readonly V3[]) => faceInto(g, c, tile, turn);
   face([top[0]!, top[1]!, top[2]!, top[3]!]);
   face([bottom[3]!, bottom[2]!, bottom[1]!, bottom[0]!]);
   for (let i = 0; i < 4; i++) {
