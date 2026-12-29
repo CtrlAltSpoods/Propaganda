@@ -14,6 +14,8 @@ export interface LampSpot {
   range: number;
   /** The probe zone the lamp hangs in, or -1. */
   zone: number;
+  /** How deep a fire's light dips as it burns, 0 to 1. Left out for a lamp that burns steadily. */
+  flicker?: number;
 }
 
 /**

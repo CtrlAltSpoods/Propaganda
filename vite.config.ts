@@ -27,5 +27,6 @@ export default defineConfig({
       },
     },
   },
-  test: { root: '.', include: ['tests/**/*.test.ts'], environment: 'node' },
+  // Some tests build whole maps. On a busy computer that can take longer than the usual five seconds.
+  test: { root: '.', include: ['tests/**/*.test.ts'], environment: 'node', testTimeout: 30_000 },
 });

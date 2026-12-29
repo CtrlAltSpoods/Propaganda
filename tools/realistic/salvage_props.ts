@@ -3,7 +3,7 @@
  * thing is, how far it is cut down for the download, and where every one of
  * them stands. All CC0; docs/ASSETS.md lists the authors.
  */
-import { type HotelItem, HOTEL_ITEMS, prepare } from './hotel_props.ts';
+import { type HotelItem, HOTEL_ITEMS, prepareItem } from './hotel_props.ts';
 import { type Builder, createIo, type V3 } from './kit.ts';
 
 const items = {
@@ -160,7 +160,7 @@ export function boxOf(p: Placed): { min: V3; max: V3 } {
 export async function furnishYard(b: Builder): Promise<{ props: number; kinds: number }> {
   const placed = planProps(), io = await createIo(), paths = new Map<YardItem, string>();
   // One after another: every fetch updates the same record of sources.
-  for (const key of new Set(placed.map((p) => p.item))) paths.set(key, (await prepare(io, `yard-${key}`, true, YARD_ITEMS[key])).path);
+  for (const key of new Set(placed.map((p) => p.item))) paths.set(key, (await prepareItem(io, key, YARD_ITEMS[key], 'salvage')).path);
   for (const p of placed) await b.place(paths.get(p.item)!, `PROP_${YARD_ITEMS[p.item].name}${p.optional ? '_OPT' : ''}`, p.pos, p.yaw);
   // A few scans come with bones or shapes to bend into. Nothing here moves, and the renderer cannot draw many copies of such a thing.
   for (const mesh of b.doc.getRoot().listMeshes()) {

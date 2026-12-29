@@ -337,8 +337,6 @@ function shed(y: Yard): void {
   // Floor, loft and the wall of the store beneath it.
   const slab: Shade = (p) => { const k = 0.62 + 0.38 * noise(p[0] * 0.5, p[2] * 0.5, 71); return [k, k * 0.97, k * 0.92]; };
   y.sheet(g, 'concrete', [x0, 0.018, z1], [x1 - x0, 0, 0], [0, 0, z0 - z1], { shade: slab, cell: 1.6 });
-  const stair: Rect = { a0: loftEnd - 0.001, a1: loftEnd, b0: 0, b1: 0 };
-  void stair;
   y.box(g, 'planks', [x0 + 0.05, loft - 0.08, z0 + 0.05], [loftEnd, loft, z1 - 0.05], { shade: dirt([0.95, 0.88, 0.8], 5), cell: 1.4 });
   y.solid([x0, loft - 0.2, z0], [loftEnd, loft, z1]);
   for (let x = x0 + 0.8; x < loftEnd; x += 1.2) y.beam(g, 'rust', [x, loft - 0.18, z0], [x, loft - 0.18, z1], 0.08, 0.2);
@@ -473,8 +471,6 @@ function crawler(y: Yard, cx: number, cz: number): void {
   y.block(g, 'crane', [cx - 1.2, 0.5, cz - 1.1], [cx + 1.2, 0.95, cz + 1.1]);
   y.tube(g, 'steel', [[cx, 0.95, cz], [cx, 1.2, cz]], 0.95, 20);
   const at = (a: number, h: number, b: number): V3 => [cx + a * c - b * n, h, cz + a * n + b * c];
-  const crate = (surf: Surf, a0: number, a1: number, h0: number, h1: number, b0: number, b1: number, tint: V3) => y.beam(g, surf, at((a0 + a1) / 2, h0, (b0 + b1) / 2), at((a0 + a1) / 2, h1, (b0 + b1) / 2), 1, 1, dirt(tint, 41));
-  void crate;
   // The body turns on its ring, so it is drawn from bars laid across it.
   const slab = (surf: Surf, a0: number, a1: number, h0: number, h1: number, b0: number, b1: number, tint: V3 = [1, 1, 1]) =>
     y.beam(g, surf, at(a0, (h0 + h1) / 2, (b0 + b1) / 2), at(a1, (h0 + h1) / 2, (b0 + b1) / 2), b1 - b0, h1 - h0, dirt(tint, 42));
@@ -660,7 +656,7 @@ export function buildYard(b: Builder, material: (id: Surf) => Material): Yard {
     tagline: 'Every rivet accounted for.',
     description: "A ship cut in two on a foggy slipway. Climb through its holds, over its decks and up to the bridge, or hide among the containers, scrap and salvage around it.",
     suggestedPlayers: [6, 16],
-    // Bots hunting for five minutes win four rounds in five here; in four minutes, about half.
+    // Bots hunting for five minutes win four rounds in five here; in four minutes, three in five.
     suggestedHunt: 240,
     look: LOOK,
     rooms: y.zones.map((z) => ({ id: z.id, kind: z.indoor ? 'inside' : 'yard', min: z.min, max: z.max })),

@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import type { MapDef, Vec3 } from '../../shared/types.ts';
+import { type Cover, coverAt } from './weather.ts';
 
 type Bounds = MapDef['bounds'];
 
@@ -152,8 +153,13 @@ export interface ZoneGrid {
   cell: Vec3;
 }
 
-/** A grid over the map: in each cell, the numbers of the two probes nearest its middle. */
-export function zoneGrid(specs: readonly ProbeSpec[], bounds: Bounds): ZoneGrid {
+/**
+ * A grid over the map: in each cell, the numbers of the two probes nearest its
+ * middle. With `cover`, the map's roofs seen from above, a cell out of doors
+ * and in no room takes the nearest probes that stand under open sky themselves:
+ * a roof is lit by the yard beside it and not by the room beneath it.
+ */
+export function zoneGrid(specs: readonly ProbeSpec[], bounds: Bounds, cover?: Cover): ZoneGrid {
   const min: Vec3 = [bounds.min[0] - 1, bounds.min[1] - 1, bounds.min[2] - 1];
   const span: Vec3 = [bounds.max[0] - min[0] + 1, bounds.max[1] - min[1] + 1, bounds.max[2] - min[2] + 1];
   const count = (length: number, want: number, most: number) => Math.max(1, Math.min(most, Math.ceil(length / want)));
@@ -161,11 +167,20 @@ export function zoneGrid(specs: readonly ProbeSpec[], bounds: Bounds): ZoneGrid 
   const size: [number, number, number] = one ? [1, 1, 1] : [count(span[0], 0.5, 160), count(span[1], 0.8, 32), count(span[2], 0.5, 160)];
   const cell: Vec3 = [span[0] / size[0], span[1] / size[1], span[2] / size[2]];
   const data = new Uint8Array(size[0] * size[1] * size[2] * 2);
+  const open = cover ? specs.map((s, i) => (coverAt(cover, s.pos[0], s.pos[2]) < s.pos[1] ? i : -1)).filter((i) => i >= 0) : [];
+  const outdoors = open.map((i) => specs[i]!);
   let at = 0;
   for (let z = 0; z < size[2]; z++) {
     for (let y = 0; y < size[1]; y++) {
       for (let x = 0; x < size[0]; x++) {
-        const [a, b] = one ? [0, 0] : nearestTwo(specs, [min[0] + (x + 0.5) * cell[0], min[1] + (y + 0.5) * cell[1], min[2] + (z + 0.5) * cell[2]]);
+        const p: Vec3 = [min[0] + (x + 0.5) * cell[0], min[1] + (y + 0.5) * cell[1], min[2] + (z + 0.5) * cell[2]];
+        let [a, b] = one ? [0, 0] : nearestTwo(specs, p);
+        // Sky over any part of the cell counts: what is drawn in it is the top of a roof or the outside of a wall.
+        if (outdoors.length && probeDistance(specs[a]!, p) > 0 && coverAt(cover!, p[0], p[2]) < p[1] + cell[1] / 2) {
+          const [oa, ob] = nearestTwo(outdoors, p);
+          a = open[oa]!;
+          b = open[ob]!;
+        }
         data[at++] = a;
         data[at++] = b;
       }
@@ -351,14 +366,14 @@ export class Probes {
   private readonly quadCam = new THREE.Camera();
 
   /** `side` is the width of a probe's sharpest picture, in texels. */
-  constructor(specs: readonly ProbeSpec[], bounds: Bounds, readonly side: number) {
+  constructor(specs: readonly ProbeSpec[], bounds: Bounds, readonly side: number, readonly cover?: Cover) {
     this.specs = specs.slice(0, MAX_PROBES);
     this.layout = atlasLayout(side, this.specs.length);
     this.chunk = probeChunk(this.layout, this.specs.length, this.specs);
     this.key = `probes${serial++}:${this.specs.length}:${side}`;
     this.front = makeAtlas(this.layout);
     this.back = makeAtlas(this.layout);
-    const grid = zoneGrid(this.specs, bounds);
+    const grid = zoneGrid(this.specs, bounds, cover);
     this.zones = new THREE.Data3DTexture(grid.data, grid.size[0], grid.size[1], grid.size[2]);
     this.zones.format = THREE.RGFormat;
     this.zones.type = THREE.UnsignedByteType;

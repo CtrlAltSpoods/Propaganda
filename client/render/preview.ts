@@ -10,6 +10,7 @@
  *   ?t=<seconds>         freeze the clock, for repeatable pictures
  *   ?glb=<url>           a map file instead of a built-in map
  *   ?cam=x,y,z,yaw,pitch,fov   a fixed camera
+ *   ?cams=1              spectators' cameras
  *   ?people=0            leave the test players out
  *   ?spot=<n>[,yaw]      stand on the n-th spawn
  *   ?tour=1              walk the camera from spawn to spawn, looking round
@@ -18,18 +19,22 @@
  *   ?fx=0               no shots, stamps or confetti
  *   ?cull=0              draw the furniture of every room, seen or not
  *   ?frames=<n>          draw exactly n frames, then stop and title the page "done"
+ *   ?weather=rain|snow[,amount[,windX,windZ]]   make it rain or snow on any map
+ *   ?roofs=0             let it fall indoors too
  */
 import { EYE_HEIGHT } from '../../shared/constants.ts';
 import { activeProps, BUILTIN_MAPS, builtinMap } from '../../shared/maps/index.ts';
 import type { GameEvent } from '../../shared/protocol.ts';
-import { parseGlbMap } from '../../shared/maps/glb.ts';
+import { parseGlbMap, readWeather } from '../../shared/maps/glb.ts';
 import type { LoadedMap, MapDef, MapStyle, Vec3 } from '../../shared/types.ts';
 import type { Quality, RenderPlayer } from '../contracts.ts';
 import { createRenderer, posterDataUrl } from './index.ts';
 import { sightSwitch } from './sight.ts';
+import { weatherSwitch } from './weather.ts';
 
 const q = new URLSearchParams(location.search);
 sightSwitch.on = q.get('cull') !== '0';
+weatherSwitch.roofs = q.get('roofs') !== '0';
 sightSwitch.hurry = q.has('frames') || q.get('hurry') === '1';
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const panel = document.querySelector<HTMLElement>('#panel')!;
@@ -47,6 +52,11 @@ if (q.get('glb')) {
 }
 let def: MapDef = map.def;
 if (q.get('style')) def = map.def = { ...def, look: { ...def.look, style: q.get('style') as MapStyle } };
+if (q.get('weather')) {
+  const [kind, amount = '1', wx = '0', wz = '0'] = q.get('weather')!.split(',');
+  const weather = readWeather({ kind, amount: Number(amount), wind: [Number(wx), Number(wz)] });
+  if (weather) def = map.def = { ...def, weather };
+}
 const active = activeProps(def, 42);
 const idle = q.get('idle') === '1';
 const firstPerson = q.get('fp') === '1';
@@ -174,6 +184,9 @@ async function start(): Promise<void> {
           : { pos: [mid[0] + Math.sin(orbit) * 9, mid[1] + 3.2, mid[2] + Math.cos(orbit) * 9], yaw: orbit, pitch: -0.25, fov: 70 },
         players: q.get('people') === '0' ? [] : players(t),
         decoys: q.get('people') === '0' || chosen ? [] : [{ id: 1, prop: sample?.prop ?? 'crate', pos: [mid[0] + 1, mid[1], mid[2] + 2], yaw: 0.5 }],
+        cameras: q.get('cams') !== '1' ? [] : [0, 1, 2].map((i) => ({
+          id: `w${i}`, name: `Viewer ${i + 1}`, pos: [mid[0] - 1.2 + i * 1.2, mid[1] + 1.7 + i * 0.2, mid[2] + 6 - i * 0.6] as Vec3, yaw: Math.PI - 0.9 + i * 1.1, pitch: -0.2 + i * 0.2,
+        })),
         highlightProp: q.get('people') === '0' || q.get('mark') === '0' ? -1 : sample?.index ?? -1,
         viewModel: firstPerson,
       });

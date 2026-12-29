@@ -1,6 +1,6 @@
 import type { Role } from '../../shared/types.ts';
 import { mapPicture, poster } from './art.ts';
-import { self, type Ctx, type View } from './context.ts';
+import { isWatching, self, type Ctx, type View } from './context.ts';
 import { attr, h, show, text } from './dom.ts';
 import { downloadBar } from './download.ts';
 import { hash } from './format.ts';
@@ -29,11 +29,11 @@ export function loadingScreen(ctx: Ctx): View {
       const { room, maps } = ctx.state;
       show(working, !download.update(ctx.state.download));
       if (!room) return;
-      const map = maps.find((m) => m.id === room.settings.mapId);
-      const key = `${room.settings.mapId} ${!!map}`;
+      const map = maps.find((m) => m.id === room.mapId);
+      const key = `${room.mapId} ${!!map}`;
       if (drawn !== key) {
         drawn = key;
-        picture.replaceChildren(mapPicture(map ?? { id: room.settings.mapId, imported: true }));
+        picture.replaceChildren(mapPicture(map ?? { id: room.mapId, imported: true }));
       }
       const pick = hash(room.code) + room.round;
       if (posterFor !== pick) { posterFor = pick; art.replaceChildren(poster(pick)); }
@@ -43,7 +43,7 @@ export function loadingScreen(ctx: Ctx): View {
       const mine = self(ctx.state)?.role ?? 'spectator';
       attr(orders, 'data-role', mine);
       text(role, ORDERS[mine][0]);
-      text(order, ORDERS[mine][1]);
+      text(order, isWatching(ctx.state) ? 'Fly wherever you like. Props see you as a little video camera; hunters do not.' : ORDERS[mine][1]);
     },
   };
 }

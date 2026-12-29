@@ -6,11 +6,13 @@ export type Action =
   | { a: 'fire' } // left mouse button
   | { a: 'use' } // E
   | { a: 'lock' } // F
+  | { a: 'fly' } // X: pin the disguise and fly a camera, or come back
   | { a: 'ability' } // Q: decoy for props, megaphone for hunters
   | { a: 'leaflets' } // G
   | { a: 'taunt'; id: number | null } // 1-8, or T for a random one
   | { a: 'chat' } // Enter
   | { a: 'menu' } // Esc, when the pointer is not held
+  | { a: 'host' } // H
   | { a: 'scoreboard'; open: boolean } // Tab, held
   | { a: 'talk'; held: boolean }; // V, held: voice chat
 
@@ -114,8 +116,10 @@ export function createInput(opts: InputOptions): Input {
     switch (ev.code) {
       case 'KeyE': return opts.onAction({ a: 'use' });
       case 'KeyF': return opts.onAction({ a: 'lock' });
+      case 'KeyX': return opts.onAction({ a: 'fly' });
       case 'KeyQ': return opts.onAction({ a: 'ability' });
       case 'KeyG': return opts.onAction({ a: 'leaflets' });
+      case 'KeyH': return opts.onAction({ a: 'host' });
       case 'KeyT': return opts.onAction({ a: 'taunt', id: null });
       case 'Enter':
       case 'NumpadEnter':

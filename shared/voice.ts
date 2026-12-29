@@ -44,9 +44,13 @@ export function voiceGain(distance: number): number {
 export interface VoiceParty {
   /** In this round and not out of it. */
   live: boolean;
+  /** Came only to watch. `pos` is then their camera. */
+  watching?: boolean;
   role: Role;
   /** Feet, as in a snapshot. */
   pos: readonly number[];
+  /** Where they listen from, when that is not where they are: the camera of a flying prop. */
+  ear?: readonly number[];
 }
 
 /**
@@ -58,17 +62,22 @@ export type VoiceRoute = 'flat' | 'near' | null;
 export function voiceRoute(phase: Phase, speaker: VoiceParty, listener: VoiceParty): VoiceRoute {
   // Outside the hiding and the hunt there is nothing to give away.
   if (phase !== 'hiding' && phase !== 'hunting') return 'flat';
+  // Spectators can fly up to anyone, so during a round only other spectators hear them. They hear
+  // players near their camera as a hunter there would, and not those who are out and know more.
+  if (speaker.watching) return listener.watching ? 'flat' : null;
+  if (listener.watching && (!speaker.live || (phase === 'hiding' && speaker.role === 'prop'))) return null;
   // Those who are out talk among themselves, and the players never hear them.
   if (!speaker.live) return listener.live ? null : 'flat';
   // While props hide, only props are shown where props are. The same goes for their voices.
   if (phase === 'hiding' && speaker.role === 'prop' && !(listener.live && listener.role === 'prop')) return null;
-  if (!listener.live) {
+  if (!listener.live && !listener.watching) {
     // A hunter who is out watches the other hunters only, and hears no more than that.
     if (listener.role === 'hunter' && speaker.role !== 'hunter') return null;
     // Others who watch hear whoever is near their camera, which only they know.
     return 'near';
   }
-  const d = Math.hypot(speaker.pos[0]! - listener.pos[0]!, speaker.pos[1]! - listener.pos[1]!, speaker.pos[2]! - listener.pos[2]!);
+  const ear = listener.ear ?? listener.pos;
+  const d = Math.hypot(speaker.pos[0]! - ear[0]!, speaker.pos[1]! - ear[1]!, speaker.pos[2]! - ear[2]!);
   return d <= VOICE_RANGE + RANGE_SLACK ? 'near' : null;
 }
 
