@@ -372,6 +372,12 @@ export interface Ban {
   reason: 'cheating' | 'host';
 }
 
+/** What the admin sets for the whole server. */
+export interface ServerSettings {
+  /** People may play without signing in. Without Discord sign-in they always may, whatever this says. */
+  guests: boolean;
+}
+
 /** One ban as the admin sees it, current or past. */
 export interface BanRecord {
   /** Of the record, not the player. */

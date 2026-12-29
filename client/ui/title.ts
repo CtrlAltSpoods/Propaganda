@@ -23,6 +23,10 @@ export function titleScreen(ctx: Ctx): View {
   const discord = button('Sign in with Discord', () => ctx.actions.loginDiscord(), 'navy');
   const enter = () => void busy(go, error, () => ctx.actions.playAsGuest(name.value.trim())).then((ok) => { if (!ok) ctx.audio.play('ui_error'); });
   const ask = guestDialog(ctx, enter);
+  const needed = h('div', { class: 'discord-only' },
+    h('p', {}, h('strong', {}, invite ? 'Sign in with Discord to join it.' : 'Sign in with Discord to play.'), ' This server does not take guests.'),
+    button('Sign in with Discord', () => ctx.actions.loginDiscord(), 'primary big rays'),
+    h('p', { class: 'hint' }, DISCORD_USE));
   const form = h('form', {
     onsubmit: (e: Event) => {
       e.preventDefault();
@@ -40,23 +44,32 @@ export function titleScreen(ctx: Ctx): View {
     h('section', { class: 'sheet title-card' },
       h('p', { class: 'pitch' }, 'Half of you hide as furniture. The other half stamp anything suspicious.'),
       invite && h('p', { class: 'invite' }, `You have been invited to room ${invite}.`),
-      form, discord,
+      form, discord, needed,
       isIos() && !isStandalone() && h('p', { class: 'hint' }, HOME_SCREEN)),
     ask);
 
   return {
     el,
     // The connection opens only after signing in, so its state means nothing here.
-    update() { show(discord, ctx.state.discordEnabled); },
+    update() {
+      const { discordEnabled, guestsOff = false } = ctx.state;
+      show(form, !guestsOff);
+      show(discord, discordEnabled && !guestsOff);
+      show(needed, guestsOff);
+      if (guestsOff && ask.open) ask.close();
+    },
   };
 }
 
-/** Asks before playing as a guest. What it says about Discord must stay true of server/auth/discord.ts. */
+/** Must stay true of server/auth/discord.ts. */
+const DISCORD_USE = 'Propergander only uses your name, avatar and user ID from Discord. It cannot see your email, messages or servers.';
+
+/** Asks before playing as a guest. */
 function guestDialog(ctx: Ctx, enter: () => void): HTMLDialogElement {
   const el = h('dialog', { class: 'sheet guest', 'aria-labelledby': 'guest-title', 'aria-describedby': 'guest-loss' },
     h('h2', { id: 'guest-title' }, 'Play as a guest?'),
     h('p', { id: 'guest-loss' }, 'Your progress will not be saved unless you sign in.'),
-    h('p', {}, 'Propergander only uses your name, avatar and user ID from Discord. It cannot see your email, messages or servers.'),
+    h('p', {}, DISCORD_USE),
     button('Sign in with Discord', () => ctx.actions.loginDiscord(), 'primary'),
     button('Continue as guest', () => { el.close(); enter(); }, 'navy'));
   el.addEventListener('click', (e) => { if (e.target === el) el.close(); });

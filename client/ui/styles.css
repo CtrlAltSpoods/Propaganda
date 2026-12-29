@@ -79,7 +79,7 @@
 .ui .title .stage-view { grid-area: view; }
 .ui .title .logo { display: block; width: min(100%, 84vh); height: auto; }
 .ui .title-card { grid-area: card; align-self: start; margin: clamp(16px, 4vh, 48px) 0 clamp(16px, 3.4vw, 48px) clamp(16px, 3.4vw, 48px); width: min(440px, 100%); display: grid; gap: 12px; padding: 28px; }
-.ui .title-card form { display: grid; gap: 8px; }
+.ui .title-card :is(form, .discord-only) { display: grid; gap: 8px; }
 .ui .title-card form .btn { margin-top: 4px; }
 .ui .pitch { font-size: 19px; line-height: 1.35; }
 .ui .invite { background: var(--mustard); padding: 10px 12px; font-weight: 700; }
@@ -268,6 +268,8 @@
 .ui .sound-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .ui .sound-name input[type='text'] { flex: 0 1 190px; padding: 5px 8px; }
 .ui .sound .btn.plain.on { --bg: var(--mustard); }
+.ui .signin-page { display: grid; gap: 12px; }
+.ui .signin-page .field-row { padding: 10px 12px; background: var(--paper); font-size: 18px; font-weight: 700; }
 .ui .ban-lists { display: grid; gap: 28px; margin-top: 16px; }
 .ui .bans { margin-top: 10px; }
 .ui .bans li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px; }

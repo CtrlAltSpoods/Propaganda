@@ -13,8 +13,9 @@ import type { Identity } from '../../shared/types.ts';
 import { isAdmin } from '../auth/admin.ts';
 import { createDiscordAuth } from '../auth/discord.ts';
 import { cleanName } from '../auth/name.ts';
-import { createSessions, createSigner } from '../auth/session.ts';
-import type { BanBook, Hub, LevelBook, Logger, MapStore } from '../contracts.ts';
+import { createSessions, createSigner, type Session } from '../auth/session.ts';
+import type { BanBook, Hub, LevelBook, Logger, MapStore, SettingsBook } from '../contracts.ts';
+import { GUESTS_OFF } from '../game/hub.ts';
 import { SoundError } from '../sounds/probe.ts';
 import { createSoundStore } from '../sounds/store.ts';
 import type { Config } from './config.ts';
@@ -41,6 +42,7 @@ export interface AppOptions {
   /** Saved before closing. */
   levels?: LevelBook;
   bans: BanBook;
+  settings: SettingsBook;
   log: Logger;
   /** Folder of the built client. */
   clientDir: string;
@@ -58,7 +60,7 @@ export interface App {
 }
 
 export async function createApp(opts: AppOptions): Promise<App> {
-  const { config, maps, hub, bans, log } = opts;
+  const { config, maps, hub, bans, settings, log } = opts;
   const signer = createSigner(opts.sessionSecret);
   const sessions = createSessions(signer, config.secureCookies);
   const discord = config.discord ? createDiscordAuth({ ...config, discord: config.discord }, signer, opts.fetch) : null;
@@ -80,6 +82,16 @@ export async function createApp(opts: AppOptions): Promise<App> {
   const limit = (allowed: (key: string) => boolean, req: IncomingMessage) => {
     if (!allowed(clientAddress(req, config.trustProxy))) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
   };
+  /**
+   * Who is asking. While the admin has guests turned off, a guest counts only
+   * as long as they have a place in a room. Their cookie is left alone, so they
+   * are the same player again if guests are let back in.
+   */
+  const signedIn = (req: IncomingMessage): Session | null => {
+    const session = sessions.read(req);
+    if (session?.identity.kind === 'guest' && !settings.guestsAllowed() && !hub.inRoom(session.identity.id)) return null;
+    return session;
+  };
   const mapId = (text: string) => {
     try {
       return decodeURIComponent(text);
@@ -96,7 +108,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
 
     // The one check for everything under /api/admin/, on every request. Routes there need none of their own.
     if (url.pathname.startsWith('/api/admin/')) {
-      const session = sessions.read(req);
+      const session = signedIn(req);
       if (!session) throw new HttpError(401, 'Sign in first.');
       if (!isAdmin(session.identity, config.admins)) throw new HttpError(403, 'Only the admin can do that.');
     }
@@ -171,7 +183,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
         if (!maps.has(id)) throw new HttpError(404, 'That map does not exist.');
         return sendJson(res, 200, maps.propChoices(id) ?? { on: [], off: [] });
       }
-      const session = sessions.read(req);
+      const session = signedIn(req);
       if (!session) throw new HttpError(401, 'Sign in first.');
       limit(editLimit, req);
       if (!maps.has(id)) throw new HttpError(404, 'That map does not exist.');
@@ -189,7 +201,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
 
     const mapItem = /^\/api\/maps\/([^/]+)$/.exec(url.pathname);
     if (mapItem && method === 'DELETE') {
-      const session = sessions.read(req);
+      const session = signedIn(req);
       if (!session) throw new HttpError(401, 'Sign in first.');
       const id = mapId(mapItem[1]!);
       if (!maps.has(id)) throw new HttpError(404, 'That map does not exist.');
@@ -203,18 +215,20 @@ export async function createApp(opts: AppOptions): Promise<App> {
         return sendJson(res, 200, { ok: true });
 
       case 'GET /api/me': {
-        const session = sessions.read(req);
+        const session = signedIn(req);
         if (session) sessions.renew(res, session);
         sessions.markDevice(req, res);
         return sendJson(res, 200, {
           identity: session?.identity ?? null, discordEnabled: discord !== null,
           // Only decides whether the page offers the menu. Every admin request is checked again.
           ...(isAdmin(session?.identity, config.admins) && { admin: true }),
+          ...(!settings.guestsAllowed() && { guestsOff: true }),
         });
       }
 
       case 'POST /api/guest': {
         limit(signInLimit, req);
+        if (!settings.guestsAllowed()) throw new HttpError(403, GUESTS_OFF);
         const body = await readJson(req);
         const name = cleanName((body as { name?: unknown } | null)?.name, MAX_NAME);
         if (!name) throw new HttpError(400, 'Enter a name first.');
@@ -254,6 +268,17 @@ export async function createApp(opts: AppOptions): Promise<App> {
       case 'GET /api/sounds':
         return sendJson(res, 200, sounds.list());
 
+      case 'GET /api/admin/settings':
+        return sendJson(res, 200, settings.get());
+
+      case 'PUT /api/admin/settings': {
+        const body = await readJson(req) as { guests?: unknown } | null;
+        if (typeof body?.guests !== 'boolean') throw new HttpError(400, 'Those settings could not be read.');
+        if (!body.guests && !discord) throw new HttpError(409, 'Set up Discord sign-in first, or nobody could play.');
+        if (!await settings.change({ guests: body.guests })) throw new HttpError(500, 'The server could not save that, so nothing changed. Check its data folder.');
+        return sendJson(res, 200, settings.get());
+      }
+
       case 'GET /api/admin/bans':
         return sendJson(res, 200, bans.list());
 
@@ -264,7 +289,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
         return sendJson(res, 200, maps.list());
 
       case 'POST /api/maps': {
-        const session = sessions.read(req);
+        const session = signedIn(req);
         if (!session) throw new HttpError(401, 'Sign in before importing a map.');
         if (bans.onServer(session.identity.id, sessions.device(req))) throw new HttpError(403, 'The admin banned you from this server.');
         limit(uploadLimit, req);
@@ -326,10 +351,10 @@ export async function createApp(opts: AppOptions): Promise<App> {
 
     wss.handleUpgrade(req, socket, head, (ws) => {
       ws.on('error', () => ws.terminate());
-      const session = sessions.read(req);
+      const session = signedIn(req);
       if (!session) {
         // Browsers hide the status of a refused upgrade, so say it over the socket.
-        ws.send(JSON.stringify({ t: 'error', code: 'not_signed_in', message: 'Sign in first.' } satisfies ServerMsg));
+        ws.send(JSON.stringify({ t: 'error', code: 'not_signed_in', message: sessions.read(req) ? GUESTS_OFF : 'Sign in first.' } satisfies ServerMsg));
         ws.close(4401, 'Not signed in');
         return;
       }

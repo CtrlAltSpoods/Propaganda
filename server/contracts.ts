@@ -3,6 +3,7 @@ import type { WebSocket } from 'ws';
 import type { CollisionWorld } from '../shared/physics/index.ts';
 import type {
   ActiveProp, Ban, BanRecord, Decoy, Identity, InputCmd, LoadedMap, MapSummary, MoveState, Phase, PropChoices, Role, RoomSummary,
+  ServerSettings,
 } from '../shared/types.ts';
 import type { ClientMsg } from '../shared/protocol.ts';
 import type { CustomSounds, SoundId } from '../shared/sounds.ts';
@@ -66,6 +67,15 @@ export interface SoundStore {
   reset(id: SoundId): Promise<void>;
 }
 
+// server/admin/settings.ts: export function openSettings(opts: { file; log; discord }): Promise<SettingsBook>
+export interface SettingsBook {
+  get(): ServerSettings;
+  /** The one answer to whether guests may play: the admin's choice, but always yes without Discord sign-in. */
+  guestsAllowed(): boolean;
+  /** Saves, then applies. False when it could not be saved; then nothing changed. */
+  change(next: ServerSettings): Promise<boolean>;
+}
+
 /** What the hub does when the admin changes a ban. */
 export interface BanWatcher {
   lifted(room: string, playerId: string): void;
@@ -95,10 +105,12 @@ export interface BanBook {
   flush(): Promise<boolean>;
 }
 
-// server/game/hub.ts: export function createHub(opts: { maps: MapStore; log: Logger; bans?: BanBook; levels?: LevelBook }): Hub
+// server/game/hub.ts: export function createHub(opts: { maps: MapStore; log: Logger; bans?: BanBook; levels?: LevelBook; guestsAllowed?: () => boolean }): Hub
 export interface Hub {
   /** Takes over an authenticated socket. `device` marks the browser, whoever is signed in on it. */
   attach(ws: WebSocket, identity: Identity, device?: string | null): void;
+  /** Does this person have a place in a room, connected or not? */
+  inRoom(id: string): boolean;
   publicRooms(): RoomSummary[];
   stats(): { rooms: number; players: number };
   close(): void;

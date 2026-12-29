@@ -131,12 +131,18 @@ uses the menu in a real match.
 `server/http/app.ts` checks this on every request under `/api/admin/`, so routes added there need
 no check of their own. The menu's pages are the `pages` list in `client/ui/admin.ts`.
 
+`server/admin/settings.ts` keeps what the admin sets for the whole server in `DATA_DIR/settings.json`.
+So far that is `guests`: whether people may play without signing in. `guestsAllowed()` is the one answer,
+and it is always yes without Discord sign-in, or nobody could play. While it is no, `/api/guest` refuses,
+and a guest's cookie counts only while they have a place in a room: they keep it until they leave,
+through a dropped connection or a reload, and can enter no other. `tools/playtest-guests.ts` tries this in Chrome.
+
 ## HTTP API
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/me` | `{ identity: Identity \| null, discordEnabled: boolean, admin?: true }` |
-| `POST /api/guest` `{ name }` | Creates a guest session, returns `{ identity }` |
+| `GET /api/me` | `{ identity: Identity \| null, discordEnabled: boolean, guestsOff?: true, admin?: true }` |
+| `POST /api/guest` `{ name }` | Creates a guest session, returns `{ identity }`; 403 while the admin has guests turned off |
 | `GET /api/auth/discord` | Starts Discord sign-in |
 | `GET /api/auth/discord/callback` | Finishes it, redirects to `/` (or `/?error=discord`) |
 | `POST /api/logout` | Ends the session |
@@ -153,6 +159,7 @@ no check of their own. The menu's pages are the `pages` list in `client/ui/admin
 | `PUT /api/admin/sounds/:id?name=...` | Admin only. Raw MP3, M4A or WAV body, returns the new `CustomSounds` |
 | `PUT /api/admin/sounds/:id/name` | Admin only: `{ name }` for a replaced taunt, empty for its usual name; returns the new `CustomSounds` |
 | `DELETE /api/admin/sounds/:id` | Admin only: back to the default, returns the new `CustomSounds` |
+| `GET /api/admin/settings`, `PUT` with `ServerSettings` | Admin only: `{ guests: boolean }`; 409 when turning guests off without Discord sign-in |
 | `GET /api/admin/bans` | Admin only: `BanRecord[]`, current and past, newest first |
 | `POST /api/admin/bans/:id/lift`, `.../extend` | Admin only: lift it, or extend it to the whole server; returns the new list |
 | `DELETE /api/admin/bans/:id` | Admin only: delete a past ban; returns the new list |

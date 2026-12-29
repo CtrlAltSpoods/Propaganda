@@ -20,6 +20,8 @@ export interface HubOptions {
   levels?: LevelBook;
   /** Remembers every ban, and holds those that cover the whole server. */
   bans?: BanBook;
+  /** When false, guests keep the room they are in but may enter no other. Default: always true. */
+  guestsAllowed?: () => boolean;
   /** Server clock in ms. Tests pass their own. */
   now?: () => number;
   /** Random numbers in [0, 1). */
@@ -35,6 +37,9 @@ export interface GameHub extends Hub {
   /** Advances every room to the current time. Runs by itself unless `manualTick` is set. */
   tick(): void;
 }
+
+/** Said to a guest while the admin has guests turned off. */
+export const GUESTS_OFF = 'This server now needs a Discord sign-in. Sign in with Discord to play.';
 
 const TICK_MS = 1000 / 60;
 const MAX_ROOMS = 200;
@@ -118,6 +123,7 @@ class Conn implements Link {
 
 export function createHub(opts: HubOptions): GameHub {
   const { maps, log, bans } = opts;
+  const guestsAllowed = opts.guestsAllowed ?? (() => true);
   const now = opts.now ?? Date.now;
   const rng = opts.rng ?? Math.random;
   const levels = opts.levels ?? createLevelBook({ now });
@@ -235,6 +241,11 @@ export function createHub(opts: HubOptions): GameHub {
     }
     if ((msg.t === 'create' || msg.t === 'join' || msg.t === 'watch' || msg.t === 'quick') && bans?.onServer(id, conn.device)) {
       return conn.error('banned', 'The admin banned you from this server.');
+    }
+    if ((msg.t === 'create' || msg.t === 'join' || msg.t === 'quick') && conn.identity.kind === 'guest' && !guestsAllowed()) {
+      // After a drop the page asks for its own room again, which is no new room.
+      const own = memberRoom.get(id);
+      if (msg.t !== 'join' || !own || own.code !== cleanCode(msg.code)) return conn.error('not_signed_in', GUESTS_OFF);
     }
     switch (msg.t) {
       case 'hello':
@@ -427,6 +438,7 @@ export function createHub(opts: HubOptions): GameHub {
   return {
     attach,
     tick,
+    inRoom: (id) => memberRoom.has(id),
     publicRooms(): RoomSummary[] {
       const out: RoomSummary[] = [];
       for (const room of rooms.values()) if (room.settings.isPublic && !room.settings.locked) out.push(room.summary());

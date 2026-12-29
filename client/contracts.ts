@@ -1,7 +1,7 @@
 /** Interfaces between client modules. CONTRACT FILE. */
 import type {
   ActiveProp, Ban, BanRecord, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState,
-  RoomSummary, Vec3,
+  RoomSummary, ServerSettings, Vec3,
 } from '../shared/types.ts';
 import type { CollisionWorld } from '../shared/physics/contract.ts';
 import type { Progress } from '../shared/levels.ts';
@@ -213,6 +213,8 @@ export interface UiState {
   connection: 'online' | 'connecting' | 'offline';
   me: Identity | null;
   discordEnabled: boolean;
+  /** The admin turned guests off, so playing needs a Discord sign-in. */
+  guestsOff?: boolean;
   /** This player may open the admin menu. The server checks again on every admin request. */
   admin?: boolean;
   rooms: RoomSummary[];
@@ -242,6 +244,9 @@ export interface AdminActions {
   extendBan(id: string): Promise<BanRecord[]>;
   /** Deletes a past ban. */
   forgetBan(id: string): Promise<BanRecord[]>;
+  settings(): Promise<ServerSettings>;
+  /** Resolves to the settings as they are afterwards. */
+  changeSettings(next: ServerSettings): Promise<ServerSettings>;
   /** The sounds replaced by the admin's own. The changes below resolve to the new list. */
   sounds(): Promise<CustomSounds>;
   saveSound(id: SoundId, file: File, onProgress: (fraction: number) => void): Promise<CustomSounds>;

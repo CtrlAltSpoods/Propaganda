@@ -106,6 +106,8 @@ const actions: UiActions = {
     liftBan: (id) => banned(id, { ended: { at: Date.now(), how: 'admin' } })(),
     extendBan: (id) => banned(id, { ended: null, server: true })(),
     forgetBan: async (id) => (bans = bans.filter((b) => b.id !== id)),
+    settings: async () => ({ guests: !current.guestsOff }),
+    changeSettings: async (next) => { log('changeServerSettings')(next); await pause(200); current.guestsOff = !next.guests; ui.set({ guestsOff: !next.guests }); return next; },
     sounds: async () => { await pause(150); return sounds; },
     saveSound: async (id, file, progress) => {
       log('saveSound')(id, file.name);
@@ -182,7 +184,7 @@ const current: Partial<UiState> = {
     xp, hunter: levelFor(xp) > 1 ? 'gander' : 'inspector',
     gain: { total: 85, parts: [{ why: 'part', xp: 20 }, { why: 'win', xp: 30 }, { why: 'hiding', xp: 25 }, { why: 'taunt', xp: 10 }], limit: xp < xpAt(2) ? 'bots' : null },
   },
-  connection: 'online', me: { id: 'g_me', name: 'Robin', avatarUrl: null, kind: q.has('guest') ? 'guest' : 'discord' }, discordEnabled: true, admin: q.has('admin'), maps, room,
+  connection: 'online', me: { id: 'g_me', name: 'Robin', avatarUrl: null, kind: q.has('guest') ? 'guest' : 'discord' }, discordEnabled: !q.has('nodiscord'), guestsOff: q.has('guestsoff'), admin: q.has('admin'), maps, room,
   rooms: [
     { code: 'K7PQ', hostName: 'Sideboard Sid', mapName: 'The Print Works', players: 5, maxPlayers: 12, phase: 'lobby', allowSpectators: false, watchers: 0 },
     { code: 'M2XA', hostName: 'Ottoman', mapName: 'Abandoned hospital (photoscanned)', players: 12, maxPlayers: 12, phase: 'hunting', allowSpectators: true, watchers: 2 },
