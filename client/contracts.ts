@@ -54,16 +54,19 @@ export interface Frame {
   viewModel: boolean;
 }
 
+/** A part of the page, in CSS pixels from its top left corner. */
+export interface ScreenBox { x: number; y: number; width: number; height: number }
+
 export type Quality = 'low' | 'medium' | 'high';
 
 export interface GameRenderer {
   /** Replaces the current map; resolves when it is ready to be seen. */
   loadMap(map: LoadedMap, active: ActiveProp[]): Promise<void>;
-  /** Slow flight around a map, behind the menus. */
-  showcase(map: LoadedMap): Promise<void>;
+  /** Slow flight around a map, behind the lobby. null shows the main menu's own scene. */
+  showcase(map: LoadedMap | null): Promise<void>;
   render(frame: Frame): void;
-  /** Draws the showcase or an idle scene when no game is running. */
-  renderIdle(dt: number): void;
+  /** Draws the showcase or the menu scene when no game is running. The menu scene is fitted into `view`, else the whole screen. */
+  renderIdle(dt: number, view?: ScreenBox | null): void;
   event(event: GameEvent, selfId: string): void;
   setQuality(q: Quality): void;
   resize(): void;
