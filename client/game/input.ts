@@ -11,7 +11,8 @@ export type Action =
   | { a: 'taunt'; id: number | null } // 1-8, or T for a random one
   | { a: 'chat' } // Enter
   | { a: 'menu' } // Esc, when the pointer is not held
-  | { a: 'scoreboard'; open: boolean }; // Tab, held
+  | { a: 'scoreboard'; open: boolean } // Tab, held
+  | { a: 'talk'; held: boolean }; // V, held: voice chat
 
 export interface InputOptions {
   /** Element that takes the pointer. */
@@ -86,6 +87,7 @@ export function createInput(opts: InputOptions): Input {
   window.addEventListener('blur', () => {
     keys.clear();
     firing = false;
+    opts.onAction({ a: 'talk', held: false });
   });
 
   window.addEventListener('keydown', (ev) => {
@@ -98,6 +100,11 @@ export function createInput(opts: InputOptions): Input {
     if (ev.code === 'Tab') {
       ev.preventDefault();
       if (!ev.repeat) opts.onAction({ a: 'scoreboard', open: true });
+      return;
+    }
+    // Voice works in the lobby too, so this key does not wait for a round.
+    if (ev.code === 'KeyV') {
+      if (!ev.repeat) opts.onAction({ a: 'talk', held: true });
       return;
     }
     if (!opts.active()) return;
@@ -122,6 +129,7 @@ export function createInput(opts: InputOptions): Input {
   window.addEventListener('keyup', (ev) => {
     keys.delete(ev.code);
     if (ev.code === 'Tab') opts.onAction({ a: 'scoreboard', open: false });
+    if (ev.code === 'KeyV') opts.onAction({ a: 'talk', held: false });
   });
 
   document.addEventListener('mousemove', (ev) => {
