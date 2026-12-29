@@ -252,8 +252,10 @@ describe('coming and going', () => {
 
   it('sends spectators home when the host turns them off, in the middle of a round too', async () => {
     const { s, host, w, code } = await round();
+    // Another setting leaves them where they are.
     host.say({ t: 'settings', settings: { rounds: 5 } });
-    expect(host.error).toBe('wrong_phase');
+    expect(host.error).toBeUndefined();
+    expect(w.last('left')).toBeUndefined();
     host.say({ t: 'settings', settings: { allowSpectators: false } });
     s.hub.tick();
     expect(w.last('left')!.reason).toBe('spectators_off');

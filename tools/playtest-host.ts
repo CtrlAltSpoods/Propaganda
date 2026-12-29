@@ -22,6 +22,14 @@ const check = (ok: boolean, what: string) => { log(ok ? 'ok  ' : 'FAIL', what); 
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 
+const FAKE_LOCK = `(() => {
+  let held = null;
+  const set = (el) => { held = el; setTimeout(() => document.dispatchEvent(new Event('pointerlockchange'))); };
+  Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => held });
+  Element.prototype.requestPointerLock = function () { set(this); return Promise.resolve(); };
+  Document.prototype.exitPointerLock = () => { if (held) set(null); };
+})()`;
+
 interface Seat { page: Page; sent: string[]; snaps: number; mapId: string; round: number; room: any }
 async function guest(name: string, path = '/', phone = false, discord = false): Promise<Seat> {
   const context = await browser.newContext(phone
@@ -31,6 +39,8 @@ async function guest(name: string, path = '/', phone = false, discord = false): 
     const session = { sid: randomBytes(16).toString('base64url'), identity: { id: `d_test_${name}_${began}`, name, avatarUrl: null, kind: 'discord' }, issued: Date.now() };
     await context.addCookies([{ name: 'propergander', value: createSigner(secret!).sign('session', session, 3600), url: base }]);
   }
+  // Pages believe they hold the pointer; the mouse of whoever is at this computer is left alone.
+  await context.addInitScript(FAKE_LOCK);
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   const seat: Seat = { page, sent: [], snaps: 0, mapId: '', round: 0, room: null };
