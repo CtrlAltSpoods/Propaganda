@@ -63,7 +63,7 @@ const items = {
   tins: { asset: 'russian_food_cans_01', name: 'Food_Tins', scale: 2, size: [0.28, 0.18, 0.1], triangles: 4000, texture: 512 },
   boots: { asset: 'rubber_boots', name: 'Rubber_Boots', size: [0.89, 0.37, 0.27], triangles: 3000, texture: 512 },
   bag: { asset: 'trashbag', name: 'Rubbish_Bag', size: [0.53, 0.57, 0.46], triangles: 3000, texture: 512 },
-  coffeeCart: { asset: 'CoffeeCart_01', name: 'Coffee_Cart', size: [2.17, 1.72, 1.07], triangles: 9000, texture: 1024 },
+  coffeeCart: { asset: 'CoffeeCart_01', name: 'Coffee_Cart', size: [2.17, 1.72, 1.07], triangles: 9000, texture: 512 },
   smallTable: fromHotel('kitchenTable', 'Wooden_Table'),
   cabinet: fromHotel('kitchenCabinet', 'Kitchen_Cabinet'),
   stove: fromHotel('stove'),
@@ -105,7 +105,7 @@ const items = {
   longCrate: { asset: 'wooden_military_crate', name: 'Long_Crate', size: [1.24, 0.47, 0.52], triangles: 3000, texture: 512 },
   wideUtilityBox: { asset: 'utility_box_02', name: 'Control_Cabinet', size: [0.92, 1.12, 0.43], triangles: 2000, texture: 512 },
   // ---- scenery
-  car: { asset: 'covered_car', name: 'Covered_Truck', scenery: true, solid: true, size: [1.79, 1.41, 4.38], triangles: 6000, texture: 1024, lite: 3000 },
+  car: { asset: 'covered_car', name: 'Covered_Truck', scenery: true, solid: true, size: [1.79, 1.41, 4.38], triangles: 6000, texture: 512, lite: 3000 },
   parka: { made: parka([1, 0.2, 0.03]), name: 'Parka', scenery: true, size: [0.66, 1.02, 0.25], texture: 512 },
   redParka: { made: parka([0.5, 0.04, 0.04]), name: 'Red_Parka', scenery: true, size: [0.66, 1.02, 0.25], texture: 512 },
   wallClock: fromHotel('wallClock'),

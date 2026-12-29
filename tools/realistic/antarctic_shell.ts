@@ -1105,15 +1105,15 @@ export function planStation(): Station {
     tagline: 'Nobody goes outside alone.',
     description: 'An Antarctic research station in a blizzard: bunk rooms, a mess and laboratories, with a garage, a sick bay and stores that can only be reached through the snow.',
     suggestedPlayers: [6, 16],
-    suggestedHunt: 300,
+    suggestedHunt: 240,
     look: {
       style: 'realistic',
       exposure: 1.05,
-      skyTop: '#5f6f83', skyHorizon: '#74859a', fog: '#718297', fogNear: 2, fogFar: 44,
+      skyTop: '#5f6f83', skyHorizon: '#74859a', fog: '#718297', fogNear: 2, fogFar: 38,
       sunColor: '#bcd2f0', sunIntensity: 0.6, sunDir: [-0.5, 0.7, 0.35],
       ambientSky: '#a9bdd6', ambientGround: '#8796a8', ambientIntensity: 1.3,
     },
-    weather: { kind: 'snow', amount: 0.85, wind: [12, -7] },
+    weather: { kind: 'snow', amount: 1, wind: [14, -5] },
     // For the renderer: one box per room or yard, to light each by its own reflections. The porches share their neighbours'.
     rooms: s.rooms.filter((r) => !r.id.startsWith('porch')).map((r) => ({ id: r.id, kind: r.kind, min: r.min, max: r.max })),
   };
