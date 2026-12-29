@@ -309,7 +309,7 @@ describe('a round with a spectator', () => {
     expect(hunter.all('snap').every((m) => m.cameras.length === 0)).toBe(true);
   });
 
-  it('shows a spectator no more than a hunter', async () => {
+  it('shows a spectator no props until the hunt', async () => {
     const { s, w, hunter, prop } = await round();
     prop.say({ t: 'taunt', id: 1 });
     s.run(100);

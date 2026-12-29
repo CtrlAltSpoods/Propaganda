@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { showsName, type Viewer } from '../client/game/names.ts';
 import { applyLook, aimOrigin, orbitCamera, ORBIT_PITCH } from '../client/game/camera.ts';
 import { DEFAULT_CLIENT_SETTINGS, sanitiseSettings } from '../client/game/settings.ts';
 import { ServerClock, StreamClock } from '../client/net/clock.ts';
@@ -263,4 +264,20 @@ describe('settings', () => {
 // The person collider is what the camera heights are tuned for.
 it('uses the shared person size', () => {
   expect(PERSON.height).toBeGreaterThan(1.5);
+});
+
+describe('name tags', () => {
+  const prop: Viewer = { role: 'prop', playing: true, watching: false, propNames: true };
+  const hunter: Viewer = { ...prop, role: 'hunter' };
+  const caught: Viewer = { ...prop, role: 'spectator', playing: false };
+  const spectator: Viewer = { ...caught, watching: true };
+  const sees = (v: Viewer) => [showsName(v, 'prop'), showsName(v, 'hunter')];
+
+  it('shows team mates to each other, and everyone to spectators and to a player who is out', () => {
+    expect([prop, hunter, caught, spectator].map(sees)).toEqual([[true, false], [false, true], [true, true], [true, true]]);
+  });
+
+  it('hides props from every player when the host turns their names off, but not from spectators', () => {
+    expect([prop, hunter, caught, spectator].map((v) => sees({ ...v, propNames: false }))).toEqual([[false, false], [false, true], [false, true], [true, true]]);
+  });
 });

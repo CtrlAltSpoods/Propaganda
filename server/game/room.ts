@@ -223,6 +223,11 @@ export class Room {
   readonly watchers = new Map<string, Watcher>();
   settings: RoomSettings;
   hostId = '';
+  /**
+   * Whom the role of host belongs to: the maker of the room, or whoever was handed it on purpose. While they are
+   * away someone else stands in, and coming back gives it back. Known by the id in their signed session.
+   */
+  private owner = '';
   phase: Phase = 'lobby';
   phaseEndsAt = 0;
   round = 0;
@@ -320,12 +325,12 @@ export class Room {
 
   /**
    * Why this person may not come in now, or null. A lock does not hold for
-   * those who belong here and swap playing for watching, nor for the maker of a room nobody is in yet.
+   * those who belong here and swap playing for watching, nor for the host who comes back, nor for the maker of a room nobody is in yet.
    */
   shuns(id: string, device: string | null, belongs = false): 'banned' | 'kicked' | 'locked' | null {
     if (this.banOn(id, device)) return 'banned';
     if (this.kickedFor(id) > 0) return 'kicked';
-    return this.settings.locked && !belongs && this.humans > 0 ? 'locked' : null;
+    return this.settings.locked && !belongs && id !== this.owner && this.humans > 0 ? 'locked' : null;
   }
 
   /** Milliseconds until a kicked player may come back; 0 when they may. */
@@ -362,6 +367,7 @@ export class Room {
       m.link?.send({ t: 'progress', progress: { ...this.deps.levels.get(id), gain: null } });
     }
     this.remove(id, reason === 'cheating' ? 'cheating' : 'banned');
+    this.disown(id);
     this.tellBans();
     return true;
   }
@@ -395,6 +401,11 @@ export class Room {
     this.tellBans();
   }
 
+  /** Someone who was banned gets nothing back: whoever is host now stays it. */
+  private disown(id: string): void {
+    if (this.owner === id) this.owner = this.hostId;
+  }
+
   private isMuted(m: Pick<Member, 'id' | 'device'>): boolean {
     return this.muted.has(m.id) || (m.device !== null && this.muted.has(m.device));
   }
@@ -402,8 +413,12 @@ export class Room {
   /** Removes every person, player or spectator, whom a ban from the whole server covers. */
   expel(covers: (id: string, device: string | null) => boolean): void {
     for (const m of [...this.watchers.values(), ...this.members.values()]) {
-      if (!('brain' in m && m.brain) && covers(m.id, m.device)) this.remove(m.id, 'server');
+      if (!('brain' in m && m.brain) && covers(m.id, m.device)) {
+        this.remove(m.id, 'server');
+        this.disown(m.id);
+      }
     }
+    if (covers(this.owner, null)) this.disown(this.owner);
   }
 
   /** Adds a person. Returns an error code when they may not come in. */
@@ -417,10 +432,12 @@ export class Room {
     this.readLevel(m);
     this.members.set(m.id, m);
     if (!this.members.has(this.hostId) || this.members.get(this.hostId)!.brain) this.hostId = m.id;
+    this.owner ||= m.id;
     if (this.phase === 'lobby') this.syncBots();
     this.flushRoom();
     if (this.phase !== 'lobby' && this.phase !== 'matchEnd') this.sendRoundTo(m);
     this.system(`${m.name} has reported for duty.`);
+    if (m.id === this.owner) this.setHost(m.id);
     return null;
   }
 
@@ -527,6 +544,7 @@ export class Room {
     m.held = null;
     link.send({ t: 'room', room: this.state() });
     if (id === this.hostId) this.tellBans();
+    else if (id === this.owner) this.setHost(id);
     if (this.phase !== 'lobby' && this.phase !== 'matchEnd') this.sendRoundTo(m);
     this.dirty = true;
     return true;
@@ -825,6 +843,8 @@ export class Room {
         const target = this.members.get(msg.id);
         if (!target || target.brain) return;
         if (!target.link) return this.fail(m, 'bad_request', `${target.name} is not connected right now.`);
+        // Someone who only stands in passes on no more than that.
+        if (this.owner === id) this.owner = target.id;
         this.setHost(target.id);
         return;
       }
@@ -1739,8 +1759,8 @@ export class Room {
       m.link.send({ t: 'snap', now, self, players, decoys: blind ? [] : this.decoys, events, cameras: blind || m.role === 'hunter' ? [] : m.inRound && m.alive ? cameras : clear });
     }
     if (this.watchers.size) {
-      // Spectators know no more than a hunter, so whatever they tell their friends gives nobody away: they are
-      // shown no props until the hunt, and then a disguised one looks like any other object.
+      // Spectators are shown no props until the hunt, so they cannot tell a hunter where anyone hid. After that
+      // their page draws a name over each one, so they do know which objects are players.
       const text = JSON.stringify({
         t: 'snap', now, self: null, players: all.filter((e) => !hiding || e.m.role === 'hunter').map((e) => e.snap),
         decoys: hiding ? [] : this.decoys, events: this.events.filter((q) => !q.only && !q.hidden).map((q) => q.ev), cameras: clear,
