@@ -25,6 +25,7 @@ function readRecord(value: unknown): Saved | null {
   return {
     id: r.id, playerId: r.playerId, name: r.name, reason: r.reason, room: r.room, at: r.at, server: r.server === true,
     ended: ended && { at: ended.at, how: ended.how }, device: typeof r.device === 'string' ? r.device : null,
+    ...(typeof r.detail === 'string' && { detail: r.detail.slice(0, 300) }),
   };
 }
 
@@ -107,7 +108,7 @@ export async function createBanBook(opts: {
     add(room: string, ban: Ban, device) {
       records.push({
         id: randomBytes(9).toString('base64url'), playerId: ban.id, name: ban.name, reason: ban.reason, room, at: now(),
-        server: false, ended: null, device,
+        server: false, ended: null, device, ...(ban.detail && { detail: ban.detail }),
       });
       changed();
     },

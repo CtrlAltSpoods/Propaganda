@@ -49,7 +49,7 @@ export const downloadText = ({ done, total }: { done: number; total: number }) =
 /** Who a banned player is, beyond the name they used. */
 export const banWho = (b: BanRecord) => (b.playerId.startsWith('d_') ? `Discord ID ${b.playerId.slice(2)}` : 'Guest');
 
-export const banWhy = (b: BanRecord) => (b.reason === 'cheating' ? `Caught cheating in room ${b.room}` : `Banned by the host of room ${b.room}`);
+export const banWhy = (b: BanRecord) => (b.reason === 'cheating' ? `Caught cheating in room ${b.room}${b.detail ? `. ${b.detail}` : ''}` : `Banned by the host of room ${b.room}`);
 
 /** How far a current ban reaches, or how a past one ended. `when` writes a time. */
 export function banState(b: BanRecord, when: (ms: number) => string): string {

@@ -19,8 +19,9 @@ import type {
 } from '../../shared/types.ts';
 import { packVoiceDown, voiceRoute, type VoiceParty } from '../../shared/voice.ts';
 import type { BotBrain, BotView, LevelBook, Logger, MapStore, NavGrid } from '../contracts.ts';
-import { History, resolveShot, type ShotTarget } from './combat.ts';
+import { History, PERSON_BOX, resolveShot, type ShotTarget } from './combat.ts';
 import { Bucket, cleanChat, mergeSettings, parseClientMsg, parseCmd, setsHunt } from './validate.ts';
+import { Suspect } from './watch.ts';
 
 /** How the room talks to one connected player. */
 export interface Link {
@@ -76,6 +77,12 @@ const HUNTER_SHARE: Record<RolePreference, number> = { any: 1, hunter: 3, prop: 
 const TAMPER_LATE_MS = 2000;
 /** Leaflets begin to clear before they run out; by then the hunter must have been sent the props again. */
 const LEAFLET_CLEAR_MS = 900;
+/** Bait is only put out where it is a small share of the objects, so that hitting it by chance stays rare. */
+const BAIT_MIN_OBJECTS = 30;
+/** A shot waits this long at most for the move that follows it. */
+const HELD_MS = 150;
+const BAIT_SHARE = 0.035;
+const MAX_BAIT = 3;
 const BOT_NAMES = [
   'Comrade Lamp', 'Citizen Stool', 'Inspector Bucket', 'Deputy Teapot', 'Agent Turnip', 'Clerk Cabinet',
   'Officer Bollard', 'Minister Sofa', 'Auditor Crate', 'Warden Barrel', 'Delegate Gnome', 'Marshal Vase',
@@ -143,6 +150,24 @@ interface Member {
   history: History;
   heard: { pos: Vec3; at: number }[];
   botSeq: number;
+  /** What the server has noticed about how they play. Kept for as long as they are in the room. */
+  suspect: Suspect;
+  /** A shot that waits for their next move. */
+  held: { yaw: number; pitch: number; at: number; since: number } | null;
+}
+
+/**
+ * An ordinary object that hunters are told is a hiding player. It stands exactly where the object stands, so
+ * an honest hunter sees one object and nothing else. Only a page that marks the players can tell it apart.
+ */
+interface Bait {
+  /** Index of the object in MapDef.props. */
+  index: number;
+  snap: PlayerSnap;
+  /** Where in the list of players it is sent. */
+  slot: number;
+  /** Once shot, it is taken away at this time; 0 until then. */
+  goneAt: number;
 }
 
 /**
@@ -181,6 +206,18 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const finite3 = (p: Vec3) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2]);
 
+/**
+ * Whether drawing this object a second time, where a snapshot says it stands, changes nothing on screen.
+ * Glass drawn twice is darker. Snapshots round places to a millimetre, so an object qualifies only when
+ * rounding moves no corner of it by more than a twentieth of that, which no screen shows.
+ * tools/playtest-bait.ts checks it in a browser.
+ */
+export function baitable(def: PropDef | null, a: ActiveProp): def is PropDef {
+  if (!def || def.parts.some((p) => p.surface === 'glass')) return false;
+  const moved = Math.hypot(a.pos[0] - r3(a.pos[0]), a.pos[1] - r3(a.pos[1]), a.pos[2] - r3(a.pos[2]));
+  return moved + Math.abs(a.yaw - r3(a.yaw)) * Math.hypot(def.size[0], def.size[2]) / 2 < 0.00005;
+}
+
 export class Room {
   readonly members = new Map<string, Member>();
   readonly watchers = new Map<string, Watcher>();
@@ -206,6 +243,12 @@ export class Room {
   private rules: RoomSettings;
   /** Everyone banned from this room, by player id, with the browser they played in. It lasts as long as the room. */
   private readonly banned = new Map<string, Ban & { device: string | null }>();
+  private baits: Bait[] = [];
+  /** The objects that may be bait this round, and how many are at a time. */
+  private baitPool: ActiveProp[] = [];
+  private baitCount = 0;
+  /** When each missing bait is put out again. */
+  private baitDue: number[] = [];
   private huntingSince = 0;
   /** Experience each person was given in this match, in case they turn out to be cheating. */
   private readonly earned = new Map<string, number>();
@@ -303,7 +346,7 @@ export class Room {
 
   /** Everyone banned, oldest first. Says nothing about their browsers. */
   get bans(): Ban[] {
-    return [...this.banned.values()].map(({ id, name, reason }) => ({ id, name, reason }));
+    return [...this.banned.values()].map(({ device: _, ...ban }) => ban);
   }
 
   /**
@@ -311,11 +354,12 @@ export class Room {
    * alarm. False when there is no such person here. Checking who may ask for
    * this is up to the caller.
    */
-  ban(id: string, reason: Ban['reason']): boolean {
+  ban(id: string, reason: Ban['reason'], detail?: string): boolean {
     const m = this.members.get(id) ?? this.watchers.get(id);
     if (!m || ('brain' in m && m.brain)) return false;
-    this.banned.set(id, { id, name: m.name, reason, device: m.device });
-    this.deps.onBan?.(this, { id, name: m.name, reason }, m.device);
+    const ban: Ban = { id, name: m.name, reason, ...(detail && { detail }) };
+    this.banned.set(id, { ...ban, device: m.device });
+    this.deps.onBan?.(this, ban, m.device);
     if (reason === 'cheating') {
       this.broadcast({ t: 'cheater', id, name: m.name });
       this.deps.levels.takeBack(id, this.earned.get(id) ?? 0);
@@ -496,6 +540,8 @@ export class Room {
     m.ack = 0;
     m.queue.length = 0;
     m.loadedRound = 0;
+    m.suspect.forgetView();
+    m.held = null;
     link.send({ t: 'room', room: this.state() });
     if (id === this.hostId) this.tellBans();
     else if (id === this.owner) this.setHost(id);
@@ -600,7 +646,7 @@ export class Room {
       ack: 0, lastSeq: 0, queue: [], tokens: 0, lastCmdAt: 0,
       hp: 0, maxHp: 0, prop: null, locked: false, lockedYaw: 0, flying: false, cam: null, moves: new Bucket(20, 40), decoys: 0, leaflets: 0,
       tauntReadyAt: 0, megaphoneReadyAt: 0, shootReadyAt: 0, disguiseReadyAt: 0, autoTauntAt: 0, blindedUntil: 0,
-      history: new History(), heard: [], botSeq: 0,
+      history: new History(), heard: [], botSeq: 0, suspect: new Suspect(), held: null,
     };
   }
 
@@ -866,7 +912,18 @@ export class Room {
       : m.blindedUntil > 0 && now < m.blindedUntil + TAMPER_LATE_MS;
     if (!covered) return;
     this.deps.log.info('A player was caught cheating', { room: this.code, player: m.id, what });
-    this.ban(m.id, 'cheating');
+    this.ban(m.id, 'cheating', what === 'blindfold' ? 'Hid the blindfold while the props were hiding' : 'Cleared the leaflets off their screen');
+  }
+
+  /** Acts on what a check found: detail is its sentence for the ban list, or null. True when the player is gone. */
+  private judge(m: Member, detail: string | null): boolean {
+    if (!detail || m.brain || !this.members.has(m.id)) return false;
+    const s = m.suspect;
+    this.deps.log.info('A player was caught cheating', {
+      room: this.code, player: m.id, what: detail, shots: s.shots, offShots: s.offShots, hits: s.judgedHits, snaps: s.snaps,
+      objects: s.objects, baits: s.baits, paceStrikes: s.paceStrikes, ping: Math.round(m.link?.ping ?? 0),
+    });
+    return this.ban(m.id, 'cheating', detail);
   }
 
   // ------------------------------------------------------------ round flow
@@ -1018,6 +1075,8 @@ export class Room {
     m.yaw = spawn?.yaw ?? 0;
     m.pitch = 0;
     m.history.clear();
+    m.suspect.forgetView();
+    m.held = null;
   }
 
   private respawn(m: Member): void {
@@ -1074,6 +1133,7 @@ export class Room {
       if (m.inRound && m.role === 'prop') m.autoTauntAt = now + AUTO_TAUNT_MS;
       if (m.inRound && m.role === 'hunter') m.shootReadyAt = now;
     }
+    this.layBait(now);
     this.setPhase('hunting', now + this.rules.huntSeconds * 1000);
   }
 
@@ -1095,12 +1155,22 @@ export class Room {
     const now = this.deps.now();
     const hunted = this.phase === 'hunting' ? (now - this.huntingSince) / 1000 : 0;
     const survivors: string[] = [];
+    this.baits = [];
+    this.baitDue = [];
     for (const m of this.members.values()) {
       this.land(m);
       if (m.inRound && m.alive && m.role === 'prop') {
         survivors.push(m.id);
         if (winner === 'props') m.score += SCORE_SURVIVE;
       }
+    }
+    // Near misses go in the log, so that whoever runs the server can see how close an honest player came.
+    for (const m of this.members.values()) {
+      const s = m.suspect;
+      if (m.brain || !(s.offShots || s.snaps || s.paceStrikes || s.baits)) continue;
+      this.deps.log.info('Cheat checks: noticed, not banned', {
+        room: this.code, player: m.id, shots: s.shots, offShots: s.offShots, hits: s.judgedHits, snaps: s.snaps, objects: s.objects, baits: s.baits, paceStrikes: s.paceStrikes,
+      });
     }
     this.setPhase('roundEnd', now + ROUND_END_MS);
     this.broadcast({ t: 'roundEnd', winner, survivors, reason });
@@ -1169,6 +1239,9 @@ export class Room {
     this.decoys = [];
     this.events = [];
     this.staticObjects = [];
+    this.baits = [];
+    this.baitPool = [];
+    this.baitDue = [];
   }
 
   // ------------------------------------------------------------------ tick
@@ -1245,11 +1318,24 @@ export class Room {
   private queueInput(m: Member, cmds: InputCmd[]): void {
     if (!m.inRound || !m.alive || !this.world) return;
     if (this.phase !== 'hiding' && this.phase !== 'hunting' && this.phase !== 'roundEnd') return;
+    const before = m.queue.length;
     for (const cmd of cmds) {
       if (cmd.seq <= m.lastSeq) continue; // resent or out of order
       m.lastSeq = cmd.seq;
       m.queue.push(cmd);
     }
+    const fresh = m.queue.slice(before);
+    if (!fresh.length) return;
+    const now = this.deps.now();
+    const held = m.held;
+    if (held) {
+      // The shot leaves from where they look, whatever the message said.
+      m.held = null;
+      const aim = m.suspect.settle(held.yaw, held.pitch, fresh[0]!);
+      this.fire(m, aim.yaw, aim.pitch, held.at, held.since, now, aim.verdict);
+      if (!this.members.has(m.id)) return;
+    }
+    if (this.judge(m, m.suspect.input(now, fresh))) return;
     // Too far behind: drop the oldest, and tell the client they are gone.
     while (m.queue.length > MAX_QUEUE) m.ack = m.queue.shift()!.seq;
   }
@@ -1262,6 +1348,8 @@ export class Room {
         m.queue.length = 0;
         continue;
       }
+      if (m.held && now - m.held.since > HELD_MS) this.release(m, now);
+      if (!this.members.has(m.id)) continue;
       m.tokens = Math.min(MAX_BURST, m.tokens + dt * 60);
       if (m.brain) {
         while (m.tokens >= 1 && m.alive && this.world) {
@@ -1477,7 +1565,25 @@ export class Room {
   private shoot(m: Member, yaw: number, pitch: number, at: number, now: number): void {
     if (now < m.shootReadyAt - COOLDOWN_SLACK_MS) return;
     m.shootReadyAt = now + SHOT_COOLDOWN_MS;
-    const when = Math.min(now, Math.max(now - MAX_REWIND_MS, at));
+    if (m.brain) return this.fire(m, yaw, pitch, at, now, now, null);
+    // A person's shot waits for their next move, a sixtieth of a second away, which shows where they were looking.
+    this.release(m, now);
+    m.held = { yaw, pitch, at, since: now };
+  }
+
+  /** Fires a shot that has waited long enough for a move that did not come. */
+  private release(m: Member, now: number): void {
+    const held = m.held;
+    if (!held) return;
+    m.held = null;
+    m.suspect.shots++;
+    this.fire(m, held.yaw, held.pitch, held.at, held.since, now, null);
+  }
+
+  /** `arrived` is when the shot reached the server, which is what its rewind is measured from. */
+  private fire(m: Member, yaw: number, pitch: number, at: number, arrived: number, now: number, verdict: string | null): void {
+    if (!this.world || !m.inRound || !m.alive || m.role !== 'hunter' || this.phase !== 'hunting') return;
+    const when = Math.min(arrived, Math.max(arrived - MAX_REWIND_MS, at));
     const origin: Vec3 = [m.move.pos[0], m.move.pos[1] + EYE_HEIGHT, m.move.pos[2]];
     const dir = forward(yaw, pitch);
     const targets: ShotTarget[] = [];
@@ -1495,6 +1601,11 @@ export class Room {
 
     if (result.hit === 'player') {
       const victim = this.members.get(result.id)!;
+      if (!m.brain) {
+        const { pos, prop } = targets.find((t) => t.id === result.id)!.pose;
+        const size = prop ? prop.size : PERSON_BOX;
+        verdict ??= m.suspect.struck(origin, yaw, pitch, [pos[0], pos[1] + size[1] / 2, pos[2]], Math.min(size[0], size[1], size[2]) / 2);
+      }
       victim.hp -= SHOT_DAMAGE;
       this.land(victim); // so that they can run
       this.emit({ e: 'damage', victim: victim.id, amount: SHOT_DAMAGE }, [m.id, victim.id]);
@@ -1504,6 +1615,7 @@ export class Room {
         this.decoys = this.decoys.filter((d) => d !== result.decoy);
         this.emit({ e: 'decoyBroken', id: result.decoy.id, pos: result.decoy.pos });
       }
+      if (result.hit === 'prop' && !m.brain) verdict ??= this.stamped(m, result.propIndex, origin, yaw, pitch, now);
       m.hp -= WRONG_HIT_COST;
       this.emit({ e: 'damage', victim: m.id, amount: WRONG_HIT_COST }, [m.id]);
       if (m.hp <= 0) {
@@ -1513,6 +1625,55 @@ export class Room {
         this.dirty = true;
       }
     }
+    this.judge(m, verdict);
+  }
+
+  // ------------------------------------------------------------------ bait
+
+  /** Chooses this round's bait. Small maps get none, as there a hunter would shoot it by chance too often. */
+  private layBait(now: number): void {
+    this.baits = [];
+    this.baitPool = this.active.filter((a) => baitable(getProp(this.map, a.prop), a));
+    const n = this.baitPool.length;
+    this.baitCount = n < BAIT_MIN_OBJECTS ? 0 : Math.max(1, Math.min(MAX_BAIT, Math.round(n * BAIT_SHARE)));
+    this.baitDue = new Array<number>(this.baitCount).fill(now);
+  }
+
+  /** Takes away bait that was shot, and puts new bait out somewhere else under a new name. */
+  private tendBait(now: number): void {
+    if (this.baits.some((b) => b.goneAt && now >= b.goneAt)) {
+      for (const b of this.baits) if (b.goneAt && now >= b.goneAt) this.baitDue.push(now + 2000 + this.deps.rng() * 4000);
+      this.baits = this.baits.filter((b) => !b.goneAt || now < b.goneAt);
+    }
+    while (this.baitDue.some((t) => now >= t)) {
+      this.baitDue.splice(this.baitDue.findIndex((t) => now >= t), 1);
+      const free = this.baitPool.filter((a) => !this.baits.some((b) => b.index === a.index));
+      const a = free[Math.floor(this.deps.rng() * free.length)];
+      if (!a) continue;
+      // Named as a guest is, and facing as a player who keeps still.
+      let id = 'g_';
+      for (let i = 0; i < 16; i++) id += 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[Math.floor(this.deps.rng() * 64)];
+      this.baits.push({
+        index: a.index, slot: Math.floor(this.deps.rng() * 64), goneAt: 0,
+        snap: {
+          id, p: [r3(a.pos[0]), r3(a.pos[1]), r3(a.pos[2])], yaw: r3(a.yaw), pitch: r3(-0.5 + this.deps.rng() * 0.6),
+          prop: a.prop, role: 'prop', moving: false, grounded: true,
+        },
+      });
+    }
+  }
+
+  /** A person shot an ordinary object. To them it is the same whether it was bait or not. */
+  private stamped(m: Member, index: number, origin: Vec3, yaw: number, pitch: number, now: number): string | null {
+    const bait = this.baits.find((b) => b.index === index);
+    const odds = this.baitPool.length ? this.baitCount / this.baitPool.length : 0;
+    let verdict = m.suspect.stamp(`${this.round}:${index}:${bait?.snap.id ?? ''}`,bait !== undefined, odds);
+    if (!bait) return verdict;
+    bait.goneAt ||= now + 800 + this.deps.rng() * 2200;
+    const size = getProp(this.map, bait.snap.prop)?.size;
+    const [x, y, z] = bait.snap.p;
+    if (size) verdict ??= m.suspect.struck(origin, yaw, pitch, [x, y + size[1] / 2, z], Math.min(size[0], size[1], size[2]) / 2);
+    return verdict;
   }
 
   private caught(victim: Member, by: Member): void {
@@ -1547,6 +1708,7 @@ export class Room {
 
   private sendSnaps(now: number): void {
     const hiding = this.phase === 'hiding';
+    if (this.phase === 'hunting') this.tendBait(now);
     const all: { m: Member; snap: PlayerSnap }[] = [];
     for (const m of this.members.values()) {
       if (!m.inRound || !m.alive) continue;
@@ -1580,6 +1742,10 @@ export class Room {
       const players: PlayerSnap[] = [];
       // The receiver is in the list too: the client reads its own facing and role from it.
       for (const e of all) if (!blind || e.m.role === 'hunter') players.push(e.snap);
+      // Bait goes to hunters who are still in, and only while they are sent the props. One who is out is shown names.
+      if (!blind && !m.brain && m.inRound && m.alive && m.role === 'hunter') {
+        for (const b of this.baits) players.splice(b.slot % (players.length + 1), 0, b.snap);
+      }
       const events: GameEvent[] = [];
       for (const q of this.events) {
         if (q.only ? q.only.includes(m.id) : !(q.hidden && !(m.inRound && m.role === 'prop'))) events.push(q.ev);

@@ -464,7 +464,7 @@ describe('a prop that pins itself and flies', () => {
     s.run(10_000);
     // The hunter stands 20 m from the props and looks straight at them.
     hunter.say({ t: 'shoot', yaw: 0, pitch: -0.05, at: s.t });
-    s.run(100);
+    s.run(300);
     const hurt = [prop, mate].find((c) => c.all('snap').some((m) => m.events.some((e) => e.e === 'damage')))!;
     expect(hurt).toBe(prop);
     expect(prop.last('snap')!.self!.flying).toBe(false);

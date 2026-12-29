@@ -701,14 +701,15 @@ describe('rounds', () => {
 
     hunter.clear();
     hunter.say({ t: 'shoot', yaw, pitch: -0.03, at: h.t });
-    h.run(60);
+    // A shot waits a moment for the shooter's next move.
+    h.run(200);
     expect(hunter.events().find((e) => e.e === 'shot')).toMatchObject({ hit: 'world' });
 
     // Claims from too long ago are not honoured.
     h.run(SHOT_COOLDOWN_MS + 400);
     hunter.clear();
     hunter.say({ t: 'shoot', yaw, pitch: -0.03, at: sawAt });
-    h.run(60);
+    h.run(200);
     expect(hunter.events().find((e) => e.e === 'shot')).toMatchObject({ hit: 'world' });
   });
 
