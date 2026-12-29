@@ -1,6 +1,6 @@
 /** Interfaces between client modules. CONTRACT FILE. */
 import type {
-  ActiveProp, Ban, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState,
+  ActiveProp, Ban, BanRecord, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState,
   RoomSummary, Vec3,
 } from '../shared/types.ts';
 import type { CollisionWorld } from '../shared/physics/contract.ts';
@@ -192,6 +192,8 @@ export interface UiState {
   connection: 'online' | 'connecting' | 'offline';
   me: Identity | null;
   discordEnabled: boolean;
+  /** This player may open the admin menu. The server checks again on every admin request. */
+  admin?: boolean;
   rooms: RoomSummary[];
   maps: MapSummary[];
   room: RoomState | null;
@@ -208,7 +210,19 @@ export interface UiState {
   result: { winner: 'props' | 'hunters'; survivors: string[]; reason: string; youWon: boolean } | null;
 }
 
+/** What the admin menu can do. Each rejects with an Error whose message can be shown as is. */
+export interface AdminActions {
+  /** Current and past, newest first. The changes below resolve to the new list. */
+  bans(): Promise<BanRecord[]>;
+  liftBan(id: string): Promise<BanRecord[]>;
+  /** Makes a current or past ban cover the whole server. */
+  extendBan(id: string): Promise<BanRecord[]>;
+  /** Deletes a past ban. */
+  forgetBan(id: string): Promise<BanRecord[]>;
+}
+
 export interface UiActions {
+  admin: AdminActions;
   playAsGuest(name: string): Promise<void>;
   loginDiscord(): void;
   logout(): Promise<void>;

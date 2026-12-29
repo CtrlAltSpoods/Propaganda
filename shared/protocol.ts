@@ -136,7 +136,8 @@ export type ServerMsg =
   | { t: 'room'; room: RoomState }
   /** The room's ban list. Sent to the host only: when they become host and when it changes. */
   | { t: 'bans'; bans: Ban[] }
-  | { t: 'left'; reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'closed' | 'spectators_off' }
+  /** server: the admin banned them from every room. */
+  | { t: 'left'; reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'server' | 'closed' | 'spectators_off' }
   /** Someone was caught cheating and is about to be removed. Sent to everyone in the room, them included. */
   | { t: 'cheater'; id: string; name: string }
   /**

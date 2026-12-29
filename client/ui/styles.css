@@ -227,6 +227,17 @@
 .ui .settings { width: 520px; }
 .ui .settings section { margin: 18px 0; }
 .ui .settings .actions { justify-content: flex-end; }
+.ui .admin[open] { display: flex; flex-direction: column; width: 860px; height: calc(100dvh - 32px); padding: 0; overflow: hidden; }
+.ui .admin > .head { padding: 18px 24px 14px; }
+.ui .admin-pages { flex: 1; min-height: 0; overflow: auto; padding: 24px; }
+.ui .ban-lists { display: grid; gap: 28px; margin-top: 16px; }
+.ui .bans { margin-top: 10px; }
+.ui .bans li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px; }
+.ui .bans li:nth-child(odd) { background: var(--paper); }
+.ui .bans li:nth-child(odd) .btn.plain { background: var(--cream); }
+.ui .bans li > div:first-child { flex: 1 1 280px; display: grid; min-width: 0; overflow-wrap: anywhere; }
+.ui .bans strong { font-size: 18px; }
+.ui .bans .who-id { user-select: text; }
 .ui .picker { width: 1000px; }
 .ui .picker .head { margin-bottom: 16px; }
 

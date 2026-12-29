@@ -7,7 +7,7 @@ import type { CollisionWorld } from '../shared/physics/index.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
 import type { Identity, LoadedMap, MapDef, RoomSettings, RoomState, Vec3 } from '../shared/types.ts';
 import { packVoiceUp } from '../shared/voice.ts';
-import type { Logger, MapStore } from '../server/contracts.ts';
+import type { BanBook, Logger, MapStore } from '../server/contracts.ts';
 import { createHub, type GameHub } from '../server/game/hub.ts';
 import { parseClientMsg } from '../server/game/validate.ts';
 
@@ -64,14 +64,14 @@ const quiet: Logger = { info() {}, warn() {}, error(msg, extra) { console.error(
 class Harness {
   t = 1_000_000;
   hub: GameHub;
-  constructor() {
+  constructor(bans?: BanBook) {
     let a = 7;
     const rng = () => {
       a = (a * 1664525 + 1013904223) >>> 0;
       return a / 4294967296;
     };
     this.hub = createHub({
-      maps: fakeMaps(), log: quiet, now: () => this.t, rng, manualTick: true, createWorld: still,
+      maps: fakeMaps(), log: quiet, bans, now: () => this.t, rng, manualTick: true, createWorld: still,
       createBot: () => ({ think: () => ({ cmd: { seq: 1, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0 }, actions: [] }) }),
       buildNav: () => null,
     });
@@ -116,8 +116,7 @@ class Client {
 }
 
 /** Ann is the host; Bob and Cat are guests in her room. */
-function lobby(settings: Partial<RoomSettings> = {}) {
-  const h = new Harness();
+function lobby(settings: Partial<RoomSettings> = {}, h = new Harness()) {
   const ann = h.join('ann'), bob = h.join('bob'), cat = h.join('cat');
   ann.say({ t: 'create', settings: { mapId: 'field', hideSeconds: 10, huntSeconds: 60, rounds: 2, hunters: 1, ...settings } });
   h.hub.tick();
@@ -373,6 +372,32 @@ describe('spectators', () => {
     expect(wes.tries({ t: 'watch', code })).toBe('ok');
     expect(bob.room.watchers).toHaveLength(1);
     expect(bob.sees(wes)).toBeUndefined();
+  });
+});
+
+describe('the admin of the server', () => {
+  it('lifts a ban on the host\'s list too, and a ban from the server covers spectators', () => {
+    let watcher: Parameters<BanBook['watch']>[0];
+    const barred = new Set<string>(), noted: string[] = [];
+    const book: BanBook = {
+      watch: (w) => { watcher = w; }, add: (_, ban) => void noted.push(ban.id), hostLifted: (_, id) => void noted.push(`-${id}`),
+      roomClosed() {}, onServer: (id) => barred.has(id), list: () => [], lift: () => 'ok', extend: () => 'ok', forget: () => 'ok', flush: async () => true,
+    };
+    const { h, ann, bob, cat, code } = lobby({ allowSpectators: true }, new Harness(book));
+    ann.say({ t: 'ban', id: bob.id });
+    ann.say({ t: 'ban', id: cat.id });
+    ann.say({ t: 'unban', id: cat.id });
+    expect(noted).toEqual([bob.id, cat.id, `-${cat.id}`]);
+    expect(ann.last('bans')!.bans).toHaveLength(1);
+    watcher!.lifted(code, bob.id);
+    expect(ann.last('bans')!.bans).toEqual([]);
+
+    const wes = h.join('wes', 'wes-pc', 'discord');
+    expect(wes.tries({ t: 'watch', code })).toBe('ok');
+    barred.add(wes.id);
+    watcher!.extended();
+    expect(wes.last('left')!.reason).toBe('server');
+    expect(wes.tries({ t: 'watch', code })).toBe('banned');
   });
 });
 

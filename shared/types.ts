@@ -356,3 +356,22 @@ export interface Ban {
   /** cheating: the game caught them. host: the host's choice. */
   reason: 'cheating' | 'host';
 }
+
+/** One ban as the admin sees it, current or past. */
+export interface BanRecord {
+  /** Of the record, not the player. */
+  id: string;
+  /** `d_<Discord user ID>`, or `g_...` for a guest. */
+  playerId: string;
+  /** What they were called at the time. */
+  name: string;
+  reason: Ban['reason'];
+  /** Code of the room it happened in. */
+  room: string;
+  /** When it happened, in ms. */
+  at: number;
+  /** The admin extended it to the whole server. It then lasts until the admin lifts it. */
+  server: boolean;
+  /** Null while it keeps the player out. admin or host: who lifted it. room: the room closed. */
+  ended: { at: number; how: 'admin' | 'host' | 'room' } | null;
+}

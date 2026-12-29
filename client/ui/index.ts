@@ -1,4 +1,5 @@
 import type { AudioEngine, Ui, UiActions, UiState } from '../contracts.ts';
+import { adminDialog } from './admin.ts';
 import { cheaterAlarm } from './alarm.ts';
 import { chatLog } from './chat.ts';
 import { isHost, type Ctx, type Slice, type View } from './context.ts';
@@ -16,7 +17,7 @@ import './styles.css';
 export { usePropIcons } from './icons.ts';
 
 const initial = (): UiState => ({
-  screen: 'boot', connection: 'offline', me: null, discordEnabled: false, rooms: [], maps: [], room: null, bans: [], download: null, hud: null,
+  screen: 'boot', connection: 'offline', me: null, discordEnabled: false, admin: false, rooms: [], maps: [], room: null, bans: [], download: null, hud: null,
   scoreboardOpen: false, menuOpen: false, chatOpen: false, result: null,
   settings: { sensitivity: 1, invertY: false, fov: 75, quality: 'medium', master: 0.8, sfx: 0.8, music: 0.5, showFps: false, voice: 1, voiceMode: 'push', voiceMic: false },
 });
@@ -38,9 +39,11 @@ export function createUi(root: HTMLElement, actions: UiActions, audio: AudioEngi
     setTimeout(() => el.remove(), Math.max(4000, message.length * 70));
   };
 
-  const ctx: Ctx = { state: initial(), actions, audio, toast, openSettings: () => settings.open(), openHostMenu: () => host.open() };
+  const ctx: Ctx = { state: initial(), actions, audio, toast, openSettings: () => settings.open(), openHostMenu: () => host.open(),
+    openAdmin: () => { settings.close(); admin.open(); } };
   const settings = settingsDialog(ctx);
   const host = hostDialog(ctx);
+  const admin = adminDialog(ctx);
   const chat = chatLog(ctx);
   const game = gameScreen(ctx, chat);
   const voice = voiceChip(ctx, root);
@@ -49,7 +52,7 @@ export function createUi(root: HTMLElement, actions: UiActions, audio: AudioEngi
   };
 
   root.classList.add('ui');
-  root.replaceChildren(...Object.values(screens).map((s) => s.el), settings.el, host.el, voice.el, toasts);
+  root.replaceChildren(...Object.values(screens).map((s) => s.el), settings.el, host.el, admin.el, voice.el, toasts);
   voice.update();
   for (const [name, s] of Object.entries(screens)) show(s.el, name === 'boot');
   // Closing the dialog a notice sits in must not take the notice with it.
@@ -105,9 +108,10 @@ export function createUi(root: HTMLElement, actions: UiActions, audio: AudioEngi
         screens[s.screen].update(EVERYTHING);
         return;
       }
-      if (changed.has('menuOpen') && !s.menuOpen) { settings.close(); host.close(); }
+      if (changed.has('menuOpen') && !s.menuOpen) { settings.close(); host.close(); admin.close(); }
       host.update(changed);
-      if (changed.has('settings')) settings.update();
+      if (changed.has('settings') || changed.has('admin')) settings.update();
+      if (changed.has('admin') && !s.admin) admin.close();
       screens[s.screen].update(changed);
     },
     chat: chat.add,

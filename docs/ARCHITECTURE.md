@@ -63,7 +63,12 @@ catches people who hide elements, not people who rewrite the game.
 `bans`. Only cheating raises the alarm (`cheater`). A ban lasts as long as the
 room and covers the player's id and their browser, which `/api/me` marks with a
 cookie that outlives signing out. A guest who clears their cookies or opens a
-private window is a stranger again. `tools/playtest-cheat.ts` tries the cheats and
+private window is a stranger again.
+
+`server/admin/bans.ts` remembers every ban in `DATA_DIR/bans.json`: name, player id, browser
+mark, room, reason and times, and nothing else. Past bans go after 90 days. The admin can lift
+any ban, one for cheating included, and extend one to the whole server, which then lasts until
+it is lifted. The browser marks are never sent to the page. `tools/playtest-cheat.ts` tries the cheats and
 the honest cases that must never be taken for one.
 
 ## The host
@@ -89,14 +94,20 @@ The server takes each of these only from the current host (`Room.handle`):
 
 A locked room is left out of the public list and quick play and refuses anyone
 new, to play or to watch; those who drop keep their place, and those inside may
-still swap playing for watching. Kick, ban and mute work on spectators as well. `tools/playtest-host.ts` uses the menu in
-a real match.
+still swap playing for watching. Kick, ban and mute work on spectators as well. `tools/playtest-host.ts`
+uses the menu in a real match.
+
+## The admin
+
+`ADMIN_DISCORD_ID` names the Discord accounts that may use the admin menu. `api()` in
+`server/http/app.ts` checks this on every request under `/api/admin/`, so routes added there need
+no check of their own. The menu's pages are the `pages` list in `client/ui/admin.ts`.
 
 ## HTTP API
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/me` | `{ identity: Identity \| null, discordEnabled: boolean }` |
+| `GET /api/me` | `{ identity: Identity \| null, discordEnabled: boolean, admin?: true }` |
 | `POST /api/guest` `{ name }` | Creates a guest session, returns `{ identity }` |
 | `GET /api/auth/discord` | Starts Discord sign-in |
 | `GET /api/auth/discord/callback` | Finishes it, redirects to `/` (or `/?error=discord`) |
@@ -109,6 +120,9 @@ a real match.
 | `GET /api/maps/:id/props` | The uploader's `PropChoices` for an imported map |
 | `PUT /api/maps/:id/props` `PropChoices` | Uploader only, returns `{ summary, warnings }` |
 | `DELETE /api/maps/:id` | Uploader only |
+| `GET /api/admin/bans` | Admin only: `BanRecord[]`, current and past, newest first |
+| `POST /api/admin/bans/:id/lift`, `.../extend` | Admin only: lift it, or extend it to the whole server; returns the new list |
+| `DELETE /api/admin/bans/:id` | Admin only: delete a past ban; returns the new list |
 | `GET /packs/index.json` | `PackIndex`: the realistic maps and people that ship with the game |
 | `GET /packs/<name>?v=<hash>` | One of its files, cached for good; an old hash gives 404 |
 
@@ -122,6 +136,7 @@ It ships as one Docker container for Unraid ([UNRAID.md](UNRAID.md)). The server
 - `PUBLIC_URL` (`http://localhost:PORT`): builds the Discord redirect; `https:` turns on Secure cookies. Empty means unset.
 - `TRUST_PROXY=1`: take the client address from `X-Forwarded-For`. Otherwise ignore that header.
 - `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`: both or neither; empty means unset.
+- `ADMIN_DISCORD_ID`: the admin's Discord user ID, or several with commas; empty means there is no admin.
 - `SESSION_SECRET`: if unset, create a random one and keep it in `DATA_DIR`, so restarts do not sign players out.
 
 On `SIGTERM` the server closes rooms and exits within five seconds. Runtime code may

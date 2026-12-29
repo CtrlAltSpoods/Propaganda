@@ -110,8 +110,10 @@ function request(msg: ClientMsg): void {
 }
 
 const actions: UiActions = {
+  admin: { bans: api.bans, liftBan: api.liftBan, extendBan: api.extendBan, forgetBan: api.forgetBan },
   async playAsGuest(name) {
     me = (await api.guest(name)).identity;
+    ui.set({ admin: false });
     enterHome();
   },
   loginDiscord() {
@@ -129,7 +131,7 @@ const actions: UiActions = {
     } finally {
       me = null;
       selfId = '';
-      ui.set({ me: null });
+      ui.set({ me: null, admin: false });
       updateScreen();
     }
   },
@@ -392,6 +394,7 @@ function onMessage(msg: ServerMsg): void {
       else if (msg.reason === 'banned') ui.toast('The host banned you from the room.', 'bad');
       else if (msg.reason === 'cheating') ui.toast('You hid part of the game that keeps play fair, so you are banned from that room.', 'bad');
       else if (msg.reason === 'spectators_off') ui.toast('The host turned spectators off, so you have left the room. You can still join it to play.', 'info');
+      else if (msg.reason === 'server') ui.toast('The admin banned you from this server.', 'bad');
       else if (msg.reason === 'closed') ui.toast('The room was closed.', 'info');
       void refreshRooms();
       break;
@@ -437,7 +440,7 @@ function onMessage(msg: ServerMsg): void {
       if (msg.code === 'not_signed_in') {
         connection.stop();
         me = null;
-        ui.set({ me: null });
+        ui.set({ me: null, admin: false });
         setRoom(null);
       } else if (msg.code === 'replaced' || msg.code === 'version') {
         // Open in another tab, or this page is out of date: do not fight over the seat.
@@ -491,7 +494,7 @@ async function boot(): Promise<void> {
   for (let wait = 1000; ; wait = Math.min(wait * 2, 8000)) {
     try {
       const res = await api.me();
-      ui.set({ discordEnabled: res.discordEnabled });
+      ui.set({ discordEnabled: res.discordEnabled, admin: res.admin === true });
       me = res.identity;
       break;
     } catch {

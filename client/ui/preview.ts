@@ -4,7 +4,7 @@
  */
 import { DEFAULT_SETTINGS } from '../../shared/constants.ts';
 import { BUILTIN_MAPS, summarise } from '../../shared/maps/index.ts';
-import type { MapSummary, RoomPlayer, RoomState } from '../../shared/types.ts';
+import type { BanRecord, MapSummary, RoomPlayer, RoomState } from '../../shared/types.ts';
 import type { Hud, UiActions, UiState } from '../contracts.ts';
 import { createAudio } from '../audio/index.ts';
 import { createUi, usePropIcons } from './index.ts';
@@ -83,9 +83,24 @@ const scenes: Record<string, Partial<UiState>> = {
   unfocused: game({ pointerLocked: false }),
 };
 
+const ago = (hours: number) => Date.now() - hours * 3600_000;
+let bans: BanRecord[] = [
+  { id: 'a', playerId: 'g_x1', name: 'Peeking Pete', reason: 'cheating', room: 'K7PQA', at: ago(0.2), server: false, ended: null },
+  { id: 'b', playerId: 'd_80351110224678912', name: 'WWWWWWWWWWWWWWWWWWWW', reason: 'host', room: 'M2XAB', at: ago(30), server: true, ended: null },
+  { id: 'c', playerId: 'd_80351110224678913', name: 'Ottoman', reason: 'host', room: 'M2XAB', at: ago(50), server: false, ended: { at: ago(49), how: 'room' } },
+  { id: 'd', playerId: 'g_x2', name: 'Sideboard Sid', reason: 'cheating', room: 'Q4RST', at: ago(80), server: false, ended: { at: ago(79), how: 'admin' } },
+];
+const banned = (id: string, change: Partial<BanRecord>) => async () => (bans = bans.map((b) => (b.id === id ? { ...b, ...change } : b)));
+
 const log = (name: string) => (...args: unknown[]) => { (window as any).calls = [...((window as any).calls ?? []), [name, ...args]]; };
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const actions: UiActions = {
+  admin: {
+    bans: async () => bans,
+    liftBan: (id) => banned(id, { ended: { at: Date.now(), how: 'admin' } })(),
+    extendBan: (id) => banned(id, { ended: null, server: true })(),
+    forgetBan: async (id) => (bans = bans.filter((b) => b.id !== id)),
+  },
   playAsGuest: async (name) => { log('playAsGuest')(name); await pause(200); if (name === 'taken') throw new Error('Somebody is already using that name.'); ui.set({ screen: 'home' }); },
   loginDiscord: log('loginDiscord'), logout: async () => ui.set({ screen: 'title' }), refreshRooms: async () => { await pause(300); },
   quickPlay: log('quickPlay'), createRoom: (s) => { log('createRoom')(s); ui.set({ screen: 'lobby' }); }, joinRoom: log('joinRoom'), watchRoom: log('watchRoom'), leaveRoom: () => ui.set({ screen: 'home' }),
@@ -130,7 +145,7 @@ const actions: UiActions = {
 const ui = createUi(document.querySelector('#ui')!, actions, createAudio());
 usePropIcons(() => `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1 3h8v1H1zM4 4h2v5H4z" fill="#7a4a2b"/></svg>')}`);
 const current: Partial<UiState> = {
-  connection: 'online', me: { id: 'g_me', name: 'Robin', avatarUrl: null, kind: q.has('guest') ? 'guest' : 'discord' }, discordEnabled: true, maps, room,
+  connection: 'online', me: { id: 'g_me', name: 'Robin', avatarUrl: null, kind: q.has('guest') ? 'guest' : 'discord' }, discordEnabled: true, admin: q.has('admin'), maps, room,
   rooms: [
     { code: 'K7PQ', hostName: 'Sideboard Sid', mapName: 'The Print Works', players: 5, maxPlayers: 12, phase: 'lobby', allowSpectators: false, watchers: 0 },
     { code: 'M2XA', hostName: 'Ottoman', mapName: 'Abandoned hospital (photoscanned)', players: 12, maxPlayers: 12, phase: 'hunting', allowSpectators: true, watchers: 2 },

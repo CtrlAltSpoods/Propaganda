@@ -45,6 +45,9 @@ export interface RoomDeps {
   /** The member no longer belongs to this room. */
   onMemberGone(id: string): void;
   onClosed(room: Room): void;
+  /** For the server's own list of bans. */
+  onBan?(room: Room, ban: Ban, device: string | null): void;
+  onHostUnban?(room: Room, id: string): void;
 }
 
 /** Commands a player may bank, to cover a short stall. Sending faster does not move faster. */
@@ -160,7 +163,7 @@ const finite3 = (p: Vec3) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && N
 
 export class Room {
   readonly members = new Map<string, Member>();
-  private readonly watchers = new Map<string, Watcher>();
+  readonly watchers = new Map<string, Watcher>();
   settings: RoomSettings;
   hostId = '';
   phase: Phase = 'lobby';
@@ -285,6 +288,7 @@ export class Room {
     const m = this.members.get(id) ?? this.watchers.get(id);
     if (!m || ('brain' in m && m.brain)) return false;
     this.banned.set(id, { id, name: m.name, reason, device: m.device });
+    this.deps.onBan?.(this, { id, name: m.name, reason }, m.device);
     if (reason === 'cheating') this.broadcast({ t: 'cheater', id, name: m.name });
     this.remove(id, reason === 'cheating' ? 'cheating' : 'banned');
     this.tellBans();
@@ -293,7 +297,14 @@ export class Room {
 
   /** Lifts a ban the host made. Whoever was caught cheating stays out until there is a new room. False when nothing was lifted. */
   unban(id: string): boolean {
-    const was = this.banned.get(id)?.reason === 'host' && this.banned.delete(id);
+    if (this.banned.get(id)?.reason !== 'host' || !this.pardon(id)) return false;
+    this.deps.onHostUnban?.(this, id);
+    return true;
+  }
+
+  /** Lifts any ban, one for cheating included. For the admin only. */
+  pardon(id: string): boolean {
+    const was = this.banned.delete(id);
     if (was) this.tellBans();
     return was;
   }
@@ -371,12 +382,12 @@ export class Room {
     this.dirty = true;
   }
 
-  private removeWatcher(w: Watcher, reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'spectators_off'): void {
+  private removeWatcher(w: Watcher, reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'server' | 'spectators_off'): void {
     this.watchers.delete(w.id);
     w.link?.send({ t: 'left', reason });
     this.deps.onMemberGone(w.id);
     if (reason === 'left') this.system(`${w.name} has stopped watching.`);
-    else if (reason !== 'spectators_off') this.system(`${w.name} was ${reason === 'kicked' ? 'shown the door' : 'banned from this room'}.`);
+    else if (reason !== 'spectators_off') this.system(`${w.name} was ${reason === 'kicked' ? 'shown the door' : reason === 'server' ? 'banned from this server by the admin' : 'banned from this room'}.`);
     this.dirty = true;
   }
 
@@ -453,7 +464,7 @@ export class Room {
     this.dirty = true;
   }
 
-  remove(id: string, reason: 'left' | 'kicked' | 'banned' | 'cheating'): void {
+  remove(id: string, reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'server'): void {
     const w = this.watchers.get(id);
     if (w) return this.removeWatcher(w, reason);
     const m = this.members.get(id);
@@ -473,7 +484,7 @@ export class Room {
     if (!m.brain) {
       const how = {
         left: 'has left.', kicked: 'was shown the door.', banned: 'was banned from this room by the host.',
-        cheating: 'was caught cheating and is banned from this room.',
+        cheating: 'was caught cheating and is banned from this room.', server: 'was banned from this server by the admin.',
       }[reason];
       this.system(`${m.name} ${how}`);
     }
