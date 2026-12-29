@@ -152,10 +152,10 @@ export interface Prepared { path: string; size: V3; triangles: number }
 /**
  * Cuts one scan down to what the hotel needs and keeps the result in the
  * asset cache: the chosen parts, fewer triangles, one mesh per material and
- * smaller textures. The kit places the file like any other model.
+ * smaller textures. The kit places the file like any other model. Another map
+ * passes its own item, under a name of its own.
  */
-export async function prepare(io: NodeIO, key: ItemKey, check = true): Promise<Prepared> {
-  const item = HOTEL_ITEMS[key];
+export async function prepare(io: NodeIO, key: string, check = true, item: HotelItem = HOTEL_ITEMS[key as ItemKey]): Promise<Prepared> {
   const source = await model(item.asset);
   const { size: _, name: __, scenery: ___, lite: ____, ...recipe } = item;
   const hash = createHash('sha256').update(JSON.stringify([RECIPE, ERROR, { ...recipe, pick: String(item.pick), without: String(item.without) }])).digest('hex').slice(0, 10);

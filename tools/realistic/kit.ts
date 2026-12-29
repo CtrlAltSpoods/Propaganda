@@ -389,7 +389,14 @@ export async function compress(io: NodeIO, source: Document, v: Variant | null, 
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
   if (budget) {
     await lighten(doc, budget);
+    // Ordering depends a little on the meshes that came before, and those are simpler here. The walls have to match the full file exactly, so they keep the order they have.
+    const walls = doc.getRoot().listNodes().filter((n) => n.getName().startsWith('COL_')).flatMap((n) => n.getMesh()?.listPrimitives() ?? [])
+      .map((p) => ({ p, index: p.getIndices()?.clone() ?? null, corners: p.listSemantics().map((s) => [s, p.getAttribute(s)!.clone()] as const) }));
     await doc.transform(dedup({ propertyTypes: [PropertyType.ACCESSOR] }), reorder({ encoder: MeshoptEncoder, target: 'size', cleanup: false }));
+    for (const { p, index, corners } of walls) {
+      p.setIndices(index);
+      for (const [s, a] of corners) p.setAttribute(s, a);
+    }
     // The finer models must not travel along unused.
     for (const a of doc.getRoot().listAccessors()) if (a.listParents().every((p) => p === doc.getRoot())) a.dispose();
   }
