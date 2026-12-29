@@ -5,10 +5,13 @@
  * the Discord callback. The server owns all state: clients send intent only.
  */
 import type {
-  Decoy, InputCmd, MoveState, Phase, PropChoices, Role, RoomSettings, RoomState, Vec3,
+  Decoy, InputCmd, MoveState, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState, Vec3,
 } from './types.ts';
 
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
+
+/** What must block a hunter's view: the blindfold while props hide, and a prop's leaflets. */
+export type Cover = 'blindfold' | 'leaflets';
 
 // -------------------------------------------------------- client -> server
 
@@ -22,6 +25,7 @@ export type ClientMsg =
   | { t: 'leave' }
   | { t: 'settings'; settings: Partial<RoomSettings> } // host, lobby only
   | { t: 'ready'; ready: boolean } // lobby
+  | { t: 'prefer'; role: RolePreference } // lobby
   | { t: 'start' } // host, lobby only
   | { t: 'kick'; id: string } // host
   | { t: 'chat'; text: string }
@@ -38,7 +42,9 @@ export type ClientMsg =
   // Hunter actions
   /** `at` is the server time (ms) the shooter was viewing, for lag compensation. */
   | { t: 'shoot'; yaw: number; pitch: number; at: number }
-  | { t: 'megaphone' };
+  | { t: 'megaphone' }
+  /** This page found one of its own covers hidden. It speaks only for the player who sends it. */
+  | { t: 'tampered'; what: Cover };
 
 // -------------------------------------------------------- server -> client
 
@@ -93,14 +99,16 @@ export type GameEvent =
 
 export type ErrorCode =
   | 'bad_request' | 'not_signed_in' | 'no_room' | 'room_full' | 'not_host'
-  | 'wrong_phase' | 'need_players' | 'bad_map' | 'rate_limited' | 'kicked' | 'replaced' | 'version';
+  | 'wrong_phase' | 'need_players' | 'bad_map' | 'rate_limited' | 'kicked' | 'banned' | 'replaced' | 'version';
 
 export type ServerMsg =
   | { t: 'welcome'; id: string; now: number }
   | { t: 'pong'; at: number; now: number }
   /** Full room state: on join and whenever anything in it changes. */
   | { t: 'room'; room: RoomState }
-  | { t: 'left'; reason: 'left' | 'kicked' | 'closed' }
+  | { t: 'left'; reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'closed' }
+  /** Someone was caught cheating and is about to be removed. Sent to everyone in the room, them included. */
+  | { t: 'cheater'; id: string; name: string }
   /**
    * Begin loading. Collision uses activeProps(map, layoutSeed). An imported map
    * must be read with exactly these `propChoices`, because its uploader may
@@ -108,7 +116,7 @@ export type ServerMsg =
    */
   | { t: 'round'; round: number; mapId: string; layoutSeed: number; role: Role; propChoices?: PropChoices }
   | { t: 'phase'; phase: Phase; endsAt: number }
-  /** 20 per second during hiding/hunting/roundEnd. While hiding, hunters are not sent props. */
+  /** 20 per second during hiding/hunting/roundEnd. Hunters are not sent props while they are blindfolded or under leaflets. */
   | { t: 'snap'; now: number; self: SelfSnap | null; players: PlayerSnap[]; decoys: Decoy[]; events: GameEvent[] }
   | { t: 'roundEnd'; winner: 'props' | 'hunters'; survivors: string[]; reason: 'time' | 'allCaught' | 'huntersOut' | 'left' }
   | { t: 'chat'; from: string | null; name: string; text: string }

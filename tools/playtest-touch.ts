@@ -9,7 +9,8 @@
 // it cannot show what Safari itself does.
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { chromium, type CDPSession, type Page } from 'playwright-core';
+import type { CDPSession, Page } from 'playwright-core';
+import { launchChrome } from './chrome.ts';
 import { BUILTIN_MAPS } from '../shared/maps/index.ts';
 import { readPackIndex, variantOf } from '../shared/packs.ts';
 
@@ -26,7 +27,7 @@ const issues: string[] = [];
 const log = (...a: unknown[]) => console.log(((Date.now() - began) / 1000).toFixed(1).padStart(6), ...a);
 const check = (who: string, what: string, ok: boolean) => { log(who, ok ? 'ok  ' : 'FAIL', what); if (!ok) issues.push(`${who}: ${what}`); };
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launchChrome();
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 const NO_LOCK = `
@@ -165,6 +166,11 @@ async function play(p: Player) {
 
   // Jump and crouch.
   from = p.sent.length;
+  const covered = await p.page.evaluate(() => {
+    const boxes = [...document.querySelectorAll('.tp-bar button')].filter((b) => b.checkVisibility()).map((b) => ({ name: b.textContent, r: b.getBoundingClientRect() }));
+    return boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom && b.r.top < a.r.bottom).map((b) => a.name + ' and ' + b.name));
+  });
+  check(name, 'the buttons along the top do not cover each other' + (covered.length ? ': ' + covered.join(', ') : ''), covered.length === 0);
   check(name, 'Jump button shows', await press(p, 'jump', 250));
   check(name, 'Jump reaches the server', inputs(p, from).some((c) => c.buttons & 1));
   from = p.sent.length;

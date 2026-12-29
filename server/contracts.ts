@@ -37,8 +37,8 @@ export interface MapStore {
 
 // server/game/hub.ts: export function createHub(opts: { maps: MapStore; log: Logger }): Hub
 export interface Hub {
-  /** Takes over an authenticated socket. */
-  attach(ws: WebSocket, identity: Identity): void;
+  /** Takes over an authenticated socket. `device` marks the browser, whoever is signed in on it. */
+  attach(ws: WebSocket, identity: Identity, device?: string | null): void;
   publicRooms(): RoomSummary[];
   stats(): { rooms: number; players: number };
   close(): void;
