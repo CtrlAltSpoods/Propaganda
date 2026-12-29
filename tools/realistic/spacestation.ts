@@ -18,7 +18,7 @@ import { PACKS } from './fetch.ts';
 import { Builder, compress, createIo, writeVariant } from './kit.ts';
 import { furnish } from './spacestation_layout.ts';
 import { liteTriangles } from './spacestation_props.ts';
-import { material, pictures, Shape, type Stuff } from './spacestation_shapes.ts';
+import { material, pictures, Shape, type Stuff, welded } from './spacestation_shapes.ts';
 import { buildStation, planStation, type Station, stuffOf } from './spacestation_shell.ts';
 import { planetMap } from './spacestation_textures.ts';
 
@@ -27,7 +27,7 @@ async function addPlanet(b: Builder, s: Station): Promise<void> {
   const map = b.doc.createTexture('planet').setImage(readFileSync(await planetMap(s.sun))).setMimeType('image/png');
   const m = b.doc.createMaterial('planet').setBaseColorFactor([0, 0, 0, 1]).setRoughnessFactor(1).setMetallicFactor(0).setEmissiveTexture(map).setEmissiveFactor([1, 1, 1]);
   const ball = new Shape().add('glowWhite', new THREE.SphereGeometry(s.planet.radius, 96, 64), s.planet.pos, true);
-  for (const g of ball.parts.values()) b.shape('NOCOL_Planet', g, m);
+  for (const g of ball.parts.values()) b.shape('NOCOL_Planet', welded(g), m);
 }
 
 export async function bakeStation(out: string): Promise<void> {
@@ -45,6 +45,11 @@ export async function bakeStation(out: string): Promise<void> {
   buildStation(b, station, get);
   await addPlanet(b, station);
   await b.finish();
+  // Where a picture lies on a surface, to the nearest pixel of it: finer than that only makes the file bigger.
+  for (const prim of b.doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
+    const uv = prim.getAttribute('TEXCOORD_0')?.getArray();
+    if (uv instanceof Float32Array) for (let i = 0; i < uv.length; i++) uv[i] = Math.round(uv[i]! * 1024) / 1024;
+  }
   console.log(`${props} props of ${kinds} kinds. Compressing`);
   if (process.env.DRAFT) {
     // For looking at while working on it: pictures as they are, and no file for phones.

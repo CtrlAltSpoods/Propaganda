@@ -4445,60 +4445,6 @@
       }
     }
   },
-  "texture/metal_plate_02@2k": {
-    "id": "metal_plate_02",
-    "kind": "texture",
-    "source": "Poly Haven",
-    "licence": "CC0-1.0",
-    "page": "https://polyhaven.com/a/metal_plate_02",
-    "authors": [
-      "Rob Tuytel"
-    ],
-    "files": {
-      "color.jpg": {
-        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/metal_plate_02/metal_plate_02_diff_2k.jpg",
-        "sha256": "2bf77bbcf18c862bf1e1501d1953ce9d511e80df6305b46e2f38b788bd37b581",
-        "bytes": 2604239
-      },
-      "normal.jpg": {
-        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/metal_plate_02/metal_plate_02_nor_gl_2k.jpg",
-        "sha256": "1da6ddb0f455d53636754b3b629942e6aec2f77fafaf6a53cee102ec107854c1",
-        "bytes": 565185
-      },
-      "arm.jpg": {
-        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/metal_plate_02/metal_plate_02_arm_2k.jpg",
-        "sha256": "7224eb8f7563ba0822fc882dff8d287049929a5cb17299f08004b1a3c3fe9e55",
-        "bytes": 4445975
-      }
-    }
-  },
-  "texture/metal_plate@2k": {
-    "id": "metal_plate",
-    "kind": "texture",
-    "source": "Poly Haven",
-    "licence": "CC0-1.0",
-    "page": "https://polyhaven.com/a/metal_plate",
-    "authors": [
-      "Rob Tuytel"
-    ],
-    "files": {
-      "color.jpg": {
-        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/metal_plate/metal_plate_diff_2k.jpg",
-        "sha256": "864c9a653acd1f5034c9bbe7f955b18cc9687a81bbdfa805e7a2319939676910",
-        "bytes": 2670774
-      },
-      "normal.jpg": {
-        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/metal_plate/metal_plate_nor_gl_2k.jpg",
-        "sha256": "146f8c00874a584bcc4a184643e72f160da2a7568d469198e02b26c9ff93cf43",
-        "bytes": 2516654
-      },
-      "arm.jpg": {
-        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/metal_plate/metal_plate_arm_2k.jpg",
-        "sha256": "3b944444e12815f96c6850b385ba0e8f2f805338d8ad9e750907474b494f1ebe",
-        "bytes": 3926194
-      }
-    }
-  },
   "texture/painted_plaster_wall@2k": {
     "id": "painted_plaster_wall",
     "kind": "texture",

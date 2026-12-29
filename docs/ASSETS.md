@@ -128,8 +128,6 @@ the bake tools fetch them from their source.
 | [herringbone_parquet](https://polyhaven.com/a/herringbone_parquet) | texture | Poly Haven | Jenelle van Heerden, Sergej Majboroda | CC0-1.0 | 7.5 MB |
 | [large_sandstone_blocks](https://polyhaven.com/a/large_sandstone_blocks) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 7.4 MB |
 | [marble_tiles](https://polyhaven.com/a/marble_tiles) | texture | Poly Haven | Charlotte Baglioni | CC0-1.0 | 8.5 MB |
-| [metal_plate](https://polyhaven.com/a/metal_plate) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 8.7 MB |
-| [metal_plate_02](https://polyhaven.com/a/metal_plate_02) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 7.3 MB |
 | [painted_plaster_wall](https://polyhaven.com/a/painted_plaster_wall) | texture | Poly Haven | Amal Kumar | CC0-1.0 | 8.9 MB |
 | [rubber_tiles](https://polyhaven.com/a/rubber_tiles) | texture | Poly Haven | Amal Kumar | CC0-1.0 | 6.7 MB |
 

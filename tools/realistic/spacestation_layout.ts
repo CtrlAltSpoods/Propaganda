@@ -242,12 +242,12 @@ async function plantBeds(io: NodeIO, b: Builder, beds: readonly Bed[], props: re
       const salad = n % 2 ? z < split : z > split;
       if (salad) for (let i = 0; i < 4; i++) {
         const x = x0 + ((x1 - x0) * i) / 3 + (r() - 0.5) * 0.04;
-        if (free(x, z, 0.15)) lettuce(crops, [x, SOIL - 0.005, z], 0.17 + r() * 0.05, row * 9 + i + n * 40, (Math.floor(row / 2) + n) % 3 ? 'leaf' : 'leafRed', 8, false);
-      } else if (row % 2) for (let i = 0; i < 2; i++) {
-        const x = x0 + (x1 - x0) * (0.22 + 0.56 * i) + (r() - 0.5) * 0.2, at = z + (r() - 0.5) * 0.2, kind = kinds[Math.floor(r() * kinds.length)]!;
-        if (!free(x, at, 0.35)) continue;
+        if (free(x, z, 0.15)) lettuce(crops, [x, SOIL - 0.005, z], 0.22 + r() * 0.07, row * 9 + i + n * 40, (Math.floor(row / 2) + n) % 3 ? 'leaf' : 'leafRed', 8, false);
+      } else for (let i = row % 2; i < 3; i += 2) {
+        const x = x0 + (x1 - x0) * (0.1 + 0.4 * i) + (r() - 0.5) * 0.2, at = z + (r() - 0.5) * 0.2, kind = kinds[Math.floor(r() * kinds.length)]!;
+        if (!free(x, at, 0.3)) continue;
         if (!spots.has(kind)) spots.set(kind, []);
-        spots.get(kind)!.push({ pos: [x, SOIL - 0.02, at], yaw: r() * 6.28, scale: 0.8 + r() * 0.45 });
+        spots.get(kind)!.push({ pos: [x, SOIL - 0.02, at], yaw: r() * 6.28, scale: 0.75 + r() * 0.6 });
       }
     }
   });

@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 import { Document, type NodeIO } from '@gltf-transform/core';
 import { simplify, unpartition, weld } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import sharp from 'sharp';
 import { type HotelItem, prepareItem } from './hotel_props.ts';
 import type { V3 } from './kit.ts';
 import { build, type ModelKey, MODELS, sizeOf } from './spacestation_models.ts';
@@ -53,10 +52,10 @@ const scans = {
   wateringCan: { asset: 'watering_can_metal_01', name: 'Watering_Can', size: [0.19, 0.2, 0.45], triangles: 5000, texture: 512 },
   seedTray: { asset: 'seeding_tray_01', name: 'Seed_Tray', size: [0.44, 0.12, 0.44], scale: 2, triangles: 4000, texture: 512 },
   // ---- planted in the beds, joined into one object for each bed
-  fernA: { asset: 'fern_02', name: 'Fern', scenery: true, size: [0.55, 0.29, 0.61], pick: /fern_02_a/, texture: 512, triangles: 700, error: 0.02 },
-  fernB: { asset: 'fern_02', name: 'Fern', scenery: true, size: [0.99, 0.43, 0.89], pick: /fern_02_b/, texture: 512, triangles: 700, error: 0.02 },
-  calatheaA: { asset: 'calathea_orbifolia_01', name: 'Calathea', scenery: true, size: [0.6, 0.42, 0.53], pick: /_01_a/, texture: 512, triangles: 900, error: 0.02 },
-  calatheaB: { asset: 'calathea_orbifolia_01', name: 'Calathea', scenery: true, size: [0.38, 0.28, 0.38], pick: /_01_c/, texture: 512, triangles: 900, error: 0.02 },
+  fernA: { asset: 'fern_02', name: 'Fern', scenery: true, size: [0.55, 0.29, 0.61], pick: /fern_02_a/, texture: 512, triangles: 420, error: 0.03 },
+  fernB: { asset: 'fern_02', name: 'Fern', scenery: true, size: [0.99, 0.43, 0.89], pick: /fern_02_b/, texture: 512, triangles: 420, error: 0.03 },
+  calatheaA: { asset: 'calathea_orbifolia_01', name: 'Calathea', scenery: true, size: [0.6, 0.42, 0.53], pick: /_01_a/, texture: 512, triangles: 520, error: 0.03 },
+  calatheaB: { asset: 'calathea_orbifolia_01', name: 'Calathea', scenery: true, size: [0.38, 0.28, 0.38], pick: /_01_c/, texture: 512, triangles: 520, error: 0.03 },
 } satisfies Record<string, HotelItem>;
 
 export type ScanKey = keyof typeof scans;
@@ -96,11 +95,7 @@ async function writeModel(io: NodeIO, key: ModelKey): Promise<string> {
     mesh.addPrimitive(prim);
   }
   doc.createScene(key).addChild(doc.createNode(key).setMesh(mesh));
-  // Things are smaller than walls, so half the detail does.
-  for (const t of doc.getRoot().listTextures()) {
-    if (/decal|screen/.test(t.getName())) continue;
-    t.setImage(await sharp(t.getImage()!).resize(512, 512).png().toBuffer()).setMimeType('image/png');
-  }
+  // The pictures stay as they are, the same as on the walls, so that the map holds each of them once.
   await MeshoptSimplifier.ready;
   // Drops only triangles nobody could miss: the error allowed is a fraction of a millimetre.
   await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.3, error: 0.0004 }), unpartition());

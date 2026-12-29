@@ -365,7 +365,7 @@ class Plan {
 const round = (v: number) => Math.round(v * 1000) / 1000;
 const bolted = (s: Shape, at: At, heights: number[]) => {
   const b = new Shape();
-  for (const h of heights) b.add('metal', new THREE.CylinderGeometry(0.011, 0.013, 0.012, 6, 1).rotateX(Math.PI / 2), [0, h, 0]);
+  for (const h of heights) b.add('metal', new THREE.ConeGeometry(0.015, 0.01, 6, 1, true).rotateX(Math.PI / 2), [0, h, 0]);
   s.put(b, at);
 };
 
@@ -380,13 +380,13 @@ function doorFrame(): Shape {
     return s;
   };
   const s = frame = new Shape(), W = DOOR_W, H = DOOR_H;
-  s.slab('grey', arch(W + 0.42, H + 0.115, 0.2, W, H, 0.17), HALF + 0.05, [0, 0, -HALF], 0.012, 8);
-  s.slab('white', arch(W + 0.3, H + 0.085, 0.18, W + 0.06, H + 0.03, 0.19), 0.03, [0, 0, 0.045], 0.008, 8);
-  s.slab('rubber', arch(W + 0.03, H + 0.015, 0.18, W - 0.012, H - 0.006, 0.17), 0.035, [0, 0, -HALF], 0.004, 8);
+  s.slab('grey', arch(W + 0.42, H + 0.115, 0.2, W, H, 0.17), HALF + 0.05, [0, 0, -HALF], 0.012, 5);
+  s.slab('white', arch(W + 0.3, H + 0.085, 0.18, W + 0.06, H + 0.03, 0.19), 0.03, [0, 0, 0.045], 0.008, 5);
+  s.slab('rubber', arch(W + 0.03, H + 0.015, 0.18, W - 0.012, H - 0.006, 0.17), 0.035, [0, 0, -HALF], 0, 5);
   // Bolts round it, a light over it, a warning strip and handholds beside it, and a plate underfoot.
   const spots: [number, number][] = [];
   for (const m of [-1, 1]) for (const y of [0.2, 0.7, 1.2, 1.7, 2.1]) spots.push([m * (W / 2 + 0.175), y]);
-  for (const [x, y] of spots) s.add('metal', new THREE.CylinderGeometry(0.012, 0.014, 0.012, 6).rotateX(Math.PI / 2), [x, y, 0.053]);
+  for (const [x, y] of spots) s.add('metal', new THREE.ConeGeometry(0.016, 0.01, 6, 1, true).rotateX(Math.PI / 2), [x, y, 0.053]);
   s.box('glowGreen', 0.2, 0.02, 0.012, [0, H + 0.055, 0.076], 0.004);
   for (const m of [-1, 1]) {
     s.label('hazard', 0.9, 0.05, [m * (W / 2 + 0.085), 1.05, 0.0761, 0, 0, Math.PI / 2], [0, 0, 0.9, 1]);
@@ -399,11 +399,11 @@ function doorFrame(): Shape {
 /** A window's frame, standing on its sill, wide side to the room, with a cover's worth of bolts. */
 function windowFrame(w: number, h: number): Shape {
   const s = new Shape(), r = Math.min(0.24, h * 0.28);
-  s.slab('grey', hole(roundRect(w + 0.18, h + 0.18, r + 0.06, -0.09), roundRect(w - 0.08, h - 0.08, r, 0.04)), 0.05, [0, 0, -0.012], 0.012, 8);
-  s.slab('white', hole(roundRect(w + 0.002, h + 0.002, 0.03), roundRect(w - 0.08, h - 0.08, r, 0.04)), HALF + SKIN + 0.03, [0, 0, -HALF - SKIN - 0.03], 0, 8);
-  s.slab('rubber', hole(roundRect(w - 0.05, h - 0.05, r, 0.025), roundRect(w - 0.12, h - 0.12, r, 0.06)), 0.04, [0, 0, -HALF - 0.12], 0.005, 8);
+  s.slab('grey', hole(roundRect(w + 0.18, h + 0.18, r + 0.06, -0.09), roundRect(w - 0.08, h - 0.08, r, 0.04)), 0.05, [0, 0, -0.012], 0.012, 6);
+  s.slab('white', hole(roundRect(w + 0.002, h + 0.002, 0.03), roundRect(w - 0.08, h - 0.08, r, 0.04)), HALF + SKIN + 0.03, [0, 0, -HALF - SKIN - 0.03], 0, 6);
+  s.slab('rubber', hole(roundRect(w - 0.05, h - 0.05, r, 0.025), roundRect(w - 0.12, h - 0.12, r, 0.06)), 0.04, [0, 0, -HALF - 0.12], 0, 6);
   const nx = Math.max(2, Math.round(w / 0.3)), ny = Math.max(2, Math.round(h / 0.3));
-  const bolt = (x: number, y: number) => s.add('metal', new THREE.CylinderGeometry(0.01, 0.012, 0.012, 6).rotateX(Math.PI / 2), [x, y, 0.041]);
+  const bolt = (x: number, y: number) => s.add('metal', new THREE.ConeGeometry(0.014, 0.01, 6, 1, true).rotateX(Math.PI / 2), [x, y, 0.041]);
   for (let i = 1; i < nx; i++) for (const y of [-0.045, h + 0.045]) bolt(-w / 2 + (w * i) / nx, y);
   for (let i = 1; i < ny; i++) for (const x of [-w / 2 - 0.045, w / 2 + 0.045]) bolt(x, (h * i) / ny);
   return s;
@@ -416,14 +416,17 @@ function fittings(p: Plan, c: Cell, seed: number): void {
     const [r0, r1] = p.range(c, side);
     for (let a = r0 + 0.55; a < r1 - 0.5; a += 1.0) {
       if (c.holes[side].some((h) => h.from < a + 0.62 && h.to > a - 0.62)) continue;
+      // Benches have their own shelves, cupboards and mirrors above them.
+      const spot = p.onSide(c, side, a, a, -0.3, -0.3, 0, 0).min;
+      if (c.counters.some((k) => spot[0] > k.min[0] - 0.5 && spot[0] < k.max[0] + 0.5 && spot[2] > k.min[2] - 0.5 && spot[2] < k.max[2] + 0.5)) continue;
       const pick = r(), at = p.atWall(c, side, a, 0);
       const one = new Shape();
       if (pick < 0.34) one.pipe('blue', 0.013, [[-0.38, 1.36, 0], [-0.38, 1.36, 0.05], [-0.33, 1.36, 0.065], [0.33, 1.36, 0.065], [0.38, 1.36, 0.05], [0.38, 1.36, 0]], [0, 0, 0], 6, 11, 0.2);
       else if (pick < 0.5) {
         const k = (['power', 'air', 'text', 'orbit', 'camera'] as Screen[])[Math.floor(r() * 5)]!;
-        one.box('dark', 0.5, 0.34, 0.035, [0, 1.72, 0.03], 0.012, 2).screen(k, 0.46, 0.29, [0, 1.72, 0.0482]).box('metal', 0.1, 0.1, 0.02, [0, 1.72, 0.008], 0.004);
+        one.box('dark', 0.5, 0.34, 0.035, [0, 1.72, 0.03], 0.012).screen(k, 0.46, 0.29, [0, 1.72, 0.0482]).box('metal', 0.1, 0.1, 0.02, [0, 1.72, 0.008], 0.004);
       } else if (pick < 0.66) {
-        one.box('grey', 0.3, 0.4, 0.09, [0, 1.75, 0.045], 0.012, 2).label('caution', 0.16, 0.08, [0, 1.83, 0.0908]).box('dark', 0.05, 0.03, 0.02, [0.09, 1.65, 0.092], 0.004).box('glowGreen', 0.014, 0.014, 0.006, [-0.09, 1.65, 0.0915], 0.002);
+        one.box('grey', 0.3, 0.4, 0.09, [0, 1.75, 0.045], 0.012).label('caution', 0.16, 0.08, [0, 1.83, 0.0908]).box('dark', 0.05, 0.03, 0.02, [0.09, 1.65, 0.092], 0.004).box('glowGreen', 0.014, 0.014, 0.006, [-0.09, 1.65, 0.0915], 0.002);
         one.pipe('rubber', 0.011, [[-0.06, 1.95, 0.04], [-0.06, 2.15, 0.035], [-0.06, 2.45, 0.03]], [0, 0, 0], 6, 5);
         one.pipe('rubber', 0.011, [[0.06, 1.95, 0.04], [0.07, 2.2, 0.035], [0.06, 2.45, 0.03]], [0, 0, 0], 6, 5);
       } else if (pick < 0.76) one.label((['noStep', 'arrow', 'rescue', 'tag'] as Decal[])[Math.floor(r() * 4)]!, 0.26, 0.12, [0, 1.62, 0.0012]);
@@ -432,7 +435,7 @@ function fittings(p: Plan, c: Cell, seed: number): void {
         for (let i = 0; i < 4; i++) one.box('black', 0.54, 0.012, 0.01, [0, 2.15 + i * 0.032, 0.048], 0);
       } else {
         one.box('plastic', 0.44, 0.3, 0.012, [0, 1.62, 0.006], 0.004);
-        for (let i = 0; i < 3; i++) one.box(i === 1 ? 'clothBlue' : 'cloth', 0.13, 0.22, 0.05, [-0.145 + i * 0.145, 1.61, 0.03], 0.02, 2);
+        for (let i = 0; i < 3; i++) one.box(i === 1 ? 'clothBlue' : 'cloth', 0.13, 0.22, 0.05, [-0.145 + i * 0.145, 1.61, 0.03], 0.02);
       }
       s.put(one, at);
     }
@@ -450,7 +453,7 @@ function services(p: Plan, c: Cell, seed: number): void {
   for (let k = 0; k < 3; k++) {
     const pts: V3[] = [];
     for (let a = a0; a <= a1 + 0.01; a += (a1 - a0) / Math.max(2, Math.round((a1 - a0) / 1))) pts.push(at(a, y - 0.05 - (pts.length % 2) * (0.018 + r() * 0.03), -d0 + k * 0.03 + r() * 0.012));
-    s.pipe((['rubber', 'orange', 'rubber'] as Stuff[])[k]!, 0.011, pts, [0, 0, 0], 5, pts.length * 3);
+    s.pipe((['rubber', 'orange', 'rubber'] as Stuff[])[k]!, 0.011, pts, [0, 0, 0], 5, pts.length * 2);
   }
   for (let a = a0 + 0.5; a < a1; a += 1.0) {
     const q = at(a, y - 0.06, d0 - side * 0.035);
@@ -532,7 +535,7 @@ function space(p: Plan): void {
         s.bar('metal', 0.025, at(t0, -0.5, q), at(t1, 0.5, q), 5);
         s.bar('metal', 0.025, at(t0, q, -0.5), at(t0, q, 0.5), 5);
       }
-      if (i % 3 === 1) s.box('gold', 0.7, 0.6, 0.7, at((t0 + t1) / 2, 0, 0), 0.05, 2);
+      if (i % 3 === 1) s.box('gold', 0.7, 0.6, 0.7, at((t0 + t1) / 2, 0, 0), 0.05);
     }
   };
   for (const m of [-1, 1]) {
@@ -557,12 +560,12 @@ function space(p: Plan): void {
   for (const m of [-1, 1]) {
     for (let x = -21; x < 21; x += 3.1) {
       const z = m * 12.68;
-      s.pipe('yellow', 0.02, [[x, 3.1, z - m * 0.6], [x, 3.25, z - m * 0.6], [x + 1.6, 3.25, z - m * 0.6], [x + 1.6, 3.1, z - m * 0.6]], [0, 0, 0], 6, 18, 0.1);
-      s.box(Math.floor(x) % 2 ? 'gold' : 'white', 0.9, 0.4, 0.7, [x + 2.3, 3.25, m * 10.4], 0.06, 2);
+      s.pipe('yellow', 0.02, [[x, 3.1, z - m * 0.6], [x, 3.25, z - m * 0.6], [x + 1.6, 3.25, z - m * 0.6], [x + 1.6, 3.1, z - m * 0.6]], [0, 0, 0], 5, 9, 0.1);
+      s.box(Math.floor(x) % 2 ? 'gold' : 'white', 0.9, 0.4, 0.7, [x + 2.3, 3.25, m * 10.4], 0.06);
     }
     // Between the hub and the ring.
     for (const e of [-1, 1]) {
-      s.box('gold', 3.4, 1.5, 0.35, [e * 9, 1.4, m * 7.75], 0.12, 3);
+      s.box('gold', 3.4, 1.5, 0.35, [e * 9, 1.4, m * 7.75], 0.12);
       s.pipe('metal', 0.06, [[e * 5.4, 0.7, m * 6.9], [e * 7, 0.7, m * 6.9], [e * 8.4, 0.5, m * 7.2], [e * 12.4, 0.5, m * 7.2]], [0, 0, 0], 10, 30);
       s.pipe('white', 0.09, [[e * 5.4, 2.3, m * 6.4], [e * 9, 2.35, m * 6.4], [e * 12.4, 2.3, m * 6.4]], [0, 0, 0], 12, 16);
       s.turned('white', [[0, 0], [0.42, 0], [0.5, 0.1], [0.5, 0.9], [0.42, 1.0], [0, 1.0]], [e * 10.8, 0.4, m * 5.9], 24);
@@ -830,8 +833,8 @@ export function planStation(): Station {
   p.panel('tunnel_s', 0, 6.15, 4, COOL, 'glowBlue', false);
   p.lamp('hub', 0, 3.2, 0, 16, 9, WHITE);
   for (const x of [-3.6, 3.6]) p.lamp('hub', x, 3.2, 0, 5, 7, COOL);
-  for (const [x, z] of [[-21.8, -3.6], [-21.8, 3.6], [-17.9, -3.6], [-17.9, 3.6], [-25.2, 0]] as const) p.lamp('greenhouse', x, 2.25, z, 9, 7, GROW);
-  p.lamp('greenhouse', -15.2, 3.4, 0, 10, 10, WHITE);
+  for (const [x, z] of [[-21.8, -3.6], [-21.8, 3.6], [-17.9, -3.6], [-17.9, 3.6], [-25.2, 0]] as const) p.lamp('greenhouse', x, 2.25, z, 15, 9, GROW);
+  p.lamp('greenhouse', -15.2, 3.4, 0, 18, 13, WHITE);
   for (const x of [16.6, 24.2]) for (const z of [-3.2, 3.2]) {
     bay.box('grey', 0.9, 0.12, 0.5, [x, 6.1, z], 0.03, 2).box('glowWhite', 0.8, 0.02, 0.4, [x, 6.03, z], 0.006);
     p.lamp('cargo', x, 5.8, z, 42, 14, WHITE);

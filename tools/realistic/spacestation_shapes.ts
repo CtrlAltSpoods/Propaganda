@@ -40,10 +40,10 @@ const looks = {
   ceiling: { drawn: 'ceiling', tint: [0.85, 0.86, 0.86], tile: 1.2 },
   ceilingDark: { drawn: 'ceiling', tint: [0.3, 0.32, 0.35], tile: 1.2 },
   isogrid: { drawn: 'isogrid', tint: [0.85, 0.87, 0.88], tile: 1 },
-  deck: { scan: 'rubber_tiles', tint: [0.62, 0.65, 0.7], tile: 1.6 },
-  plate: { scan: 'metal_plate_02', tint: [0.5, 0.52, 0.55], tile: 1.5 },
+  deck: { scan: 'rubber_tiles', tint: [1, 1, 1], tile: 1.6 },
+  plate: { drawn: 'ceiling', tint: [0.27, 0.285, 0.31], tile: 1.2 },
   soil: { scan: 'farm_soil', tint: [0.6, 0.55, 0.5], tile: 1.6 },
-  blanket: { drawn: 'blanket', tint: [0.6, 0.6, 0.6], tile: 2 },
+  blanket: { drawn: 'blanket', tint: [0.34, 0.34, 0.35], tile: 2 },
   glass: { tint: [0.1, 0.12, 0.14], rough: 0.03, metal: 0, alpha: 0.02 },
   // ---- things
   white: { drawn: 'enamel', tint: [0.86, 0.87, 0.87] },
@@ -215,7 +215,7 @@ export class Shape {
 
   box(stuff: Stuff, w: number, h: number, d: number, at: At, r = 0.008, steps = 1): this {
     const least = Math.min(w, h, d);
-    return this.add(stuff, r <= 0 || least < 0.004 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, steps, Math.min(r, least * 0.49)), at);
+    return this.add(stuff, r <= 0 || least < 0.004 ? new THREE.BoxGeometry(w, h, d) : steps === 1 ? softBox(w, h, d, Math.min(r, least * 0.49)) : new RoundedBoxGeometry(w, h, d, steps, Math.min(r, least * 0.49)), at);
   }
 
   /** An upright drum with softened rims, standing on its position. */
@@ -286,6 +286,49 @@ export class Shape {
     }
     return { min, max };
   }
+}
+
+/**
+ * A box with its edges cut off, shaded as if they were round: each side keeps
+ * its own direction to its corners, and the light blends over the cut between.
+ */
+function softBox(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
+  const half = [w / 2, h / 2, d / 2], pos: number[] = [], nor: number[] = [];
+  // The corner of the side facing `axis`, in the direction of the three signs.
+  const corner = (axis: number, s: readonly number[]) => {
+    for (let a = 0; a < 3; a++) {
+      pos.push(s[a]! * (half[a]! - (a === axis ? 0 : r)));
+      nor.push(a === axis ? s[a]! : 0);
+    }
+  };
+  type Corner = readonly [number, readonly number[]];
+  const face = (out: readonly number[], ...c: Corner[]) => {
+    const p = c.slice(0, 3).map(([axis, s]) => s.map((v, a) => v * (half[a]! - (a === axis ? 0 : r))));
+    const u = p[1]!.map((v, a) => v - p[0]![a]!), v = p[2]!.map((q, a) => q - p[0]![a]!);
+    const turn = (u[1]! * v[2]! - u[2]! * v[1]!) * out[0]! + (u[2]! * v[0]! - u[0]! * v[2]!) * out[1]! + (u[0]! * v[1]! - u[1]! * v[0]!) * out[2]!;
+    const ring = turn < 0 ? [...c].reverse() : c;
+    for (let i = 1; i + 1 < ring.length; i++) for (const k of [ring[0]!, ring[i]!, ring[i + 1]!]) corner(...k);
+  };
+  const signs = (a: number, sa: number, b: number, sb: number, c: number, sc: number) => {
+    const s = [0, 0, 0];
+    s[a] = sa;
+    s[b] = sb;
+    s[c] = sc;
+    return s;
+  };
+  for (let a = 0; a < 3; a++) {
+    const b = (a + 1) % 3, c = (a + 2) % 3;
+    for (const s of [-1, 1]) {
+      face(signs(a, s, b, 0, c, 0), [a, signs(a, s, b, -1, c, -1)], [a, signs(a, s, b, 1, c, -1)], [a, signs(a, s, b, 1, c, 1)], [a, signs(a, s, b, -1, c, 1)]);
+      for (const q of [-1, 1]) {
+        const lo = signs(a, s, b, q, c, -1), hi = signs(a, s, b, q, c, 1);
+        face(signs(a, s, b, q, c, 0), [a, lo], [a, hi], [b, hi], [b, lo]);
+      }
+    }
+  }
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) face([x, y, z], [0, [x, y, z]], [1, [x, y, z]], [2, [x, y, z]]);
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+    .setAttribute('uv', new THREE.Float32BufferAttribute(new Array((pos.length / 3) * 2).fill(0), 2));
 }
 
 /** Joins corners that are the same in every way, which halves the download. */
