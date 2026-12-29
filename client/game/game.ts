@@ -3,19 +3,19 @@
  * everyone else a little in the past, and turns input into actions.
  */
 import {
-  DISGUISE_RANGE, INTERP_MS, SHOT_COOLDOWN_MS, STEP, TAUNT_COUNT, eyeHeight, moveParams,
+  DISGUISE_RANGE, EYE_HEIGHT, INTERP_MS, SHOT_COOLDOWN_MS, STEP, TAUNT_COUNT, eyeHeight, moveParams,
 } from '../../shared/constants.ts';
 import { activeProps } from '../../shared/maps/index.ts';
 import { createCollisionWorld, type CollisionWorld } from '../../shared/physics/index.ts';
 import { getProp } from '../../shared/props/catalog.ts';
-import type { ClientMsg, GameEvent, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
+import type { CameraSnap, ClientMsg, GameEvent, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
 import type { Decoy, LoadedMap, MoveParams, Phase, PropChoices, Role, RoomState, Vec3 } from '../../shared/types.ts';
 import type { AudioEngine, ClientSettings, GameRenderer, Hud, RenderPlayer, Ui } from '../contracts.ts';
 import type { ServerClock } from '../net/clock.ts';
 import { StreamClock } from '../net/clock.ts';
 import { InterpBuffer } from '../net/interp.ts';
 import { Predictor } from '../net/predict.ts';
-import { FIRST_PERSON_PITCH, ORBIT_DISTANCE, ORBIT_PITCH, aimOrigin, applyLook, orbitCamera, type Look } from './camera.ts';
+import { FIRST_PERSON_PITCH, ORBIT_DISTANCE, ORBIT_PITCH, aimOrigin, applyLook, flyStep, orbitCamera, type Flight, type Look } from './camera.ts';
 import type { Action, Input } from './input.ts';
 import type { VoiceScene } from '../voice/index.ts';
 
@@ -43,6 +43,11 @@ const MAX_CATCH_UP = 0.25;
 const ORBIT_LIFT = 0.25;
 const FOOTSTEP_SECONDS = 0.36;
 const BLIND_FADE_MS = 600;
+/** How often a spectator's camera is reported while it moves, and while it hangs still. */
+const CAMERA_EVERY_MS = 66;
+const CAMERA_STILL_MS = 1000;
+/** How far behind a player a spectator arrives. */
+const HOP_DISTANCE = 3.5;
 
 const FIRST_PERSON_LIMITS: readonly [number, number] = [-FIRST_PERSON_PITCH, FIRST_PERSON_PITCH];
 
@@ -77,6 +82,12 @@ export class Game {
 
   private spectateId: string | null = null;
   private spectateShift = 0;
+
+  /** The camera of someone who came only to watch. Null until the round's first frame. */
+  private flight: Flight | null = null;
+  private cameras: CameraSnap[] = [];
+  private cameraSentAt = 0;
+  private cameraSent = '';
 
   private wasGrounded = true;
   private airSeconds = 0;
@@ -126,6 +137,9 @@ export class Game {
     this.acc = 0;
     this.spectateId = null;
     this.lastCamera = null;
+    this.flight = null;
+    this.cameras = [];
+    this.cameraSent = '';
   }
 
   // ---------------------------------------------------------------- messages
@@ -181,6 +195,7 @@ export class Game {
     this.stream.sample(msg.now);
     this.interp.push(msg.now, msg.players);
     this.decoys = msg.decoys;
+    this.cameras = msg.cameras;
 
     const mine = msg.players.find((p) => p.id === selfId);
     const role = mine?.role ?? this.deps.room()?.players.find((p) => p.id === selfId)?.role ?? this.role;
@@ -324,12 +339,13 @@ export class Game {
     const now = clock.now();
     const self = this.controlling() ? this.self : null;
     const firstPerson = self !== null && this.role === 'hunter';
+    const watching = this.watching();
 
     // Look.
     const mouse = input.takeLook();
     this.look = applyLook(
       this.look, mouse.dx, mouse.dy, settings.sensitivity, settings.invertY,
-      firstPerson ? FIRST_PERSON_LIMITS : ORBIT_PITCH,
+      firstPerson || watching ? FIRST_PERSON_LIMITS : ORBIT_PITCH,
     );
     this.orbit = clamp(this.orbit + input.takeWheel() * 0.4, ORBIT_DISTANCE[0], ORBIT_DISTANCE[1]);
 
@@ -361,7 +377,8 @@ export class Game {
     const seeAll = this.role === 'spectator' || !self;
     const players: RenderPlayer[] = others.map((p) => ({
       id: p.id, name: this.nameOf(p.id), pos: p.p, yaw: p.yaw, pitch: p.pitch, role: p.role, prop: p.prop,
-      moving: p.moving, grounded: p.grounded, isSelf: false, showName: seeAll || p.role === this.role,
+      moving: p.moving, grounded: p.grounded, isSelf: false, // Spectators see names on hunters only. A tag shows through walls, and would lead their camera to a prop.
+      showName: watching ? p.role === 'hunter' : seeAll || p.role === this.role,
     }));
     this.footsteps(dt, others);
 
@@ -391,6 +408,8 @@ export class Game {
         // third person the player's own disguise is drawn like anyone else's.
         isSelf: firstPerson, showName: false,
       });
+    } else if (watching) {
+      camera = this.fly(dt, map, world, others);
     } else {
       const subject = this.pickSpectated(others);
       if (subject) {
@@ -412,6 +431,8 @@ export class Game {
       camera: { pos: camera, yaw: this.look.yaw, pitch: this.look.pitch, fov: settings.fov },
       players,
       decoys: this.decoys,
+      cameras: this.cameras.filter((c) => c.id !== selfId)
+        .map((c) => ({ id: c.id, name: room?.watchers.find((w) => w.id === c.id)?.name ?? 'Spectator', pos: c.p, yaw: c.yaw, pitch: c.pitch })),
       highlightProp: highlight,
       viewModel: firstPerson,
     });
@@ -444,9 +465,52 @@ export class Game {
       blinded: clamp(blindMs / BLIND_FADE_MS, 0, 1),
       waiting: this.role === 'hunter' && this.phase === 'hiding',
       spectating,
+      watching,
       pointerLocked: input.locked,
       fps: renderer.stats().fps,
       ping: Math.round(clock.rtt),
+    };
+  }
+
+  // ------------------------------------------------------------- spectating
+
+  /** True for someone who came only to watch, not for a player who is out. */
+  private watching(): boolean {
+    const id = this.deps.selfId();
+    return this.deps.room()?.watchers.some((w) => w.id === id) ?? false;
+  }
+
+  private fly(dt: number, map: LoadedMap, world: CollisionWorld, others: { id: string; p: Vec3; yaw: number; role: Role }[]): Vec3 {
+    if (!this.flight) {
+      const start = map.def.spawns.hunters[0];
+      this.flight = { pos: start ? [start.pos[0], start.pos[1] + EYE_HEIGHT + 0.4, start.pos[2]] : this.overview(map), vel: [0, 0, 0] };
+      this.look = { yaw: start?.yaw ?? 0, pitch: -0.1 };
+    }
+    if (this.spectateShift) this.hop(world, others);
+    this.flight = flyStep(this.flight, this.look, this.deps.input.move(), dt, map.def.bounds);
+
+    const { pos } = this.flight;
+    const cm = (v: number) => Math.round(v * 100) / 100;
+    const msg: ClientMsg = { t: 'camera', pos: [cm(pos[0]), cm(pos[1]), cm(pos[2])], yaw: cm(this.look.yaw), pitch: cm(this.look.pitch) };
+    const text = JSON.stringify(msg), now = this.deps.clock.localNow();
+    if (now - this.cameraSentAt >= (text === this.cameraSent ? CAMERA_STILL_MS : CAMERA_EVERY_MS)) {
+      this.cameraSentAt = now;
+      this.cameraSent = text;
+      this.deps.send(msg);
+    }
+    return pos;
+  }
+
+  /** Goes to the next hunter. Never to a prop, not even one without a disguise: hunters see where the camera goes. */
+  private hop(world: CollisionWorld, others: { id: string; p: Vec3; yaw: number; role: Role }[]): void {
+    this.spectateShift = 0;
+    const people = others.filter((p) => p.role === 'hunter').sort((a, b) => (a.id < b.id ? -1 : 1));
+    if (!people.length) return;
+    const next = people[(people.findIndex((p) => p.id === this.spectateId) + 1) % people.length]!;
+    this.spectateId = next.id;
+    this.look = { yaw: next.yaw, pitch: -0.25 };
+    this.flight = {
+      pos: orbitCamera(world, [next.p[0], next.p[1] + EYE_HEIGHT + ORBIT_LIFT, next.p[2]], this.look, HOP_DISTANCE), vel: [0, 0, 0],
     };
   }
 

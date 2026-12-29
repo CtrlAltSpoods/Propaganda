@@ -26,6 +26,15 @@ export interface RenderPlayer {
   showName: boolean;
 }
 
+/** A spectator's camera, drawn as a little video camera. */
+export interface RenderCamera {
+  id: string;
+  name: string;
+  pos: Vec3;
+  yaw: number;
+  pitch: number;
+}
+
 export interface Frame {
   /** Seconds since the previous frame. */
   dt: number;
@@ -33,6 +42,8 @@ export interface Frame {
   camera: { pos: Vec3; yaw: number; pitch: number; fov: number };
   players: RenderPlayer[];
   decoys: Decoy[];
+  /** Spectators other than the viewer. */
+  cameras?: RenderCamera[];
   /** Real prop the player can turn into: outline it. -1 = none. */
   highlightProp: number;
   /** Draw the hunter's first-person stamp gun. */
@@ -169,6 +180,8 @@ export interface Hud {
   /** Hunters wait blindfolded while props hide. */
   waiting: boolean;
   spectating: string | null;
+  /** Came only to watch, and flies a camera of their own. */
+  watching: boolean;
   pointerLocked: boolean;
   fps: number;
   ping: number;
@@ -201,6 +214,8 @@ export interface UiActions {
   quickPlay(): void;
   createRoom(settings: Partial<RoomSettings>): void;
   joinRoom(code: string): void;
+  /** Comes in as a spectator. Guests are taken to the Discord sign-in first. */
+  watchRoom(code: string): void;
   leaveRoom(): void;
   updateRoom(settings: Partial<RoomSettings>): void;
   setReady(ready: boolean): void;
@@ -227,7 +242,8 @@ export interface UiActions {
 export interface Ui {
   /** Cheap to call every frame: only touches the DOM for what changed. */
   set(patch: Partial<UiState>): void;
-  chat(from: string | null, name: string, text: string): void;
+  /** `aside`: only spectators can read it. */
+  chat(from: string | null, name: string, text: string, aside?: boolean): void;
   toast(text: string, kind?: 'info' | 'good' | 'bad'): void;
   /** Kill feed line. */
   feed(text: string): void;

@@ -281,6 +281,8 @@ export interface RoomSettings {
   /** True: caught props join the hunters. False: they spectate. */
   caughtBecomeHunters: boolean;
   bots: number;
+  /** Lets people signed in with Discord watch without playing. The host must turn it on. */
+  allowSpectators: boolean;
 }
 
 export interface RoomPlayer {
@@ -298,6 +300,14 @@ export interface RoomPlayer {
   ping: number;
 }
 
+/** Someone who came to watch. They are never a player, so they are not among `players`. */
+export interface RoomWatcher {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  connected: boolean;
+}
+
 export interface RoomState {
   code: string;
   hostId: string;
@@ -308,6 +318,7 @@ export interface RoomState {
   phaseEndsAt: number;
   round: number;
   players: RoomPlayer[];
+  watchers: RoomWatcher[];
 }
 
 export interface RoomSummary {
@@ -317,6 +328,9 @@ export interface RoomSummary {
   players: number;
   maxPlayers: number;
   phase: Phase;
+  /** The host allows spectators. */
+  allowSpectators: boolean;
+  watchers: number;
 }
 
 export interface Decoy {
