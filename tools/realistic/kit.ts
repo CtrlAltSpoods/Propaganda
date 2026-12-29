@@ -320,6 +320,8 @@ function hexInto(g: Geometry, bottom: readonly V3[], top: readonly V3[], tile: n
 export interface Variant {
   /** Longest side of any texture, in pixels. */
   textureSize: number;
+  /** Longest side of the pictures that only say how rough a surface is, where nobody misses the detail. As the others by default. */
+  roughSize?: number;
   /** ETC1S quality, 1 - 255. */
   quality: number;
   /** Keep normal maps in the sharper, larger UASTC form. */
@@ -366,7 +368,7 @@ export async function compress(io: NodeIO, source: Document, v: Variant | null, 
     const colour = slots.some((s) => s === 'baseColorTexture' || s === 'emissiveTexture');
     const normal = slots.includes('normalTexture');
     const meta = await sharp(image).metadata();
-    const side = Math.min(v.textureSize, Math.max(meta.width ?? 4, meta.height ?? 4));
+    const side = Math.min(colour || normal ? v.textureSize : v.roughSize ?? v.textureSize, Math.max(meta.width ?? 4, meta.height ?? 4));
     // Block compression needs sides that are multiples of four; scans are powers of two already.
     const fit = (n: number) => Math.max(4, Math.round((n * side) / Math.max(meta.width!, meta.height!) / 4) * 4);
     const png = await sharp(image).resize(fit(meta.width!), fit(meta.height!), { kernel: 'lanczos3' }).png().toBuffer();

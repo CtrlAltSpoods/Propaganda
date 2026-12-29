@@ -16,7 +16,7 @@ import { PACKS, texture } from './fetch.ts';
 import { Builder, compress, createIo, writeVariant } from './kit.ts';
 import { drawLand, solidGround } from './roadhouse_land.ts';
 import { planRoadhouse, type Roadhouse, type SurfaceId, SURFACES } from './roadhouse_plan.ts';
-import { furnish, liteTriangles, scenerySolids } from './roadhouse_props.ts';
+import { deskTriangles, furnish, liteTriangles, scenerySolids } from './roadhouse_props.ts';
 
 export const TITLE = 'Red Dirt Roadhouse';
 
@@ -68,8 +68,8 @@ export async function bakeRoadhouse(out: string, only?: string): Promise<void> {
     return;
   }
   for (const [name, file, variant] of [
-    ['desktop', 'map.glb', { textureSize: 1024, quality: 200, sharpNormals: false }],
-    ['lite', 'map.lite.glb', { textureSize: 512, quality: 128, sharpNormals: false, budget: liteTriangles }],
+    ['desktop', 'map.glb', { textureSize: 1024, roughSize: 512, quality: 160, sharpNormals: false, budget: deskTriangles }],
+    ['lite', 'map.lite.glb', { textureSize: 512, roughSize: 256, quality: 78, sharpNormals: false, budget: liteTriangles }],
   ] as const) {
     if (only && only !== name) continue;
     const made = await writeVariant(io, b.doc, join(out, file), variant);

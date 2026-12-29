@@ -36,10 +36,10 @@ const items = {
   gasBottle: { asset: 'propane_tank', name: 'Gas_Bottle', size: [0.34, 0.55, 0.34], triangles: 2200, texture: 512, lite: 1000 },
   lpgTank: { asset: 'small_lpg_tank', name: 'LPG_Tank', size: [0.41, 0.64, 0.41], triangles: 2500, texture: 512, lite: 1100 },
   welder: { asset: 'portable_welding_cart', name: 'Welding_Cart', size: [0.84, 1.56, 0.65], triangles: 7000, texture: 1024, lite: 2800, noGlass: true },
-  compressor: { asset: 'old_military_compressor', name: 'Air_Compressor', size: [0.6, 1.18, 1.68], triangles: 8000, texture: 1024, lite: 3200, noGlass: true },
+  compressor: { asset: 'old_military_compressor', name: 'Air_Compressor', size: [0.6, 1.18, 1.68], triangles: 8000, texture: 512, lite: 3200, noGlass: true },
   generator: { asset: 'portable_generator', name: 'Generator', size: [0.82, 0.58, 0.56], triangles: 5500, error: 0.015, texture: 512, lite: 2200, noGlass: true },
   toolChest: { asset: 'metal_tool_chest', name: 'Tool_Chest', size: [0.69, 0.65, 0.41], triangles: 3500, texture: 512, lite: 1400 },
-  toolCart: { asset: 'tool_cart', name: 'Tool_Trolley', size: [1.27, 0.96, 0.75], triangles: 7000, texture: 1024, lite: 2800 },
+  toolCart: { asset: 'tool_cart', name: 'Tool_Trolley', size: [1.27, 0.96, 0.75], triangles: 7000, texture: 512, lite: 2800 },
   partsCart: { asset: 'industrial_storage_cart', name: 'Parts_Trolley', size: [1.6, 1.38, 1.1], triangles: 6500, texture: 512, lite: 2800 },
   handTruck: { asset: 'hand_truck', name: 'Hand_Truck', size: [0.59, 1.4, 0.69], triangles: 4500, texture: 512, lite: 2000 },
   drillPress: { asset: 'old_drill_press', name: 'Drill_Press', pick: /^old_drill_press$/, size: [0.27, 1.05, 0.51], triangles: 5000, texture: 512, lite: 2000 },
@@ -81,12 +81,12 @@ const items = {
   cabinet: { asset: 'painted_wooden_cabinet', name: 'Painted_Cabinet', size: [1.2, 1.18, 0.62], texture: 512 },
   shelf: { asset: 'painted_wooden_shelves', name: 'Small_Shelf', size: [0.51, 1.13, 0.37], texture: 512 },
   nightstand: { asset: 'painted_wooden_nightstand', name: 'Nightstand', size: [0.51, 0.62, 0.51], texture: 512 },
-  sofa: { asset: 'sofa_03', name: 'Old_Sofa', size: [2.73, 1.12, 0.93], triangles: 6000, texture: 1024, lite: 2600 },
+  sofa: { asset: 'sofa_03', name: 'Old_Sofa', size: [2.73, 1.12, 0.93], triangles: 6000, texture: 512, lite: 2600 },
   ironBed: { asset: 'old_bed_frame', name: 'Iron_Bed', size: [0.9, 1.2, 2], triangles: 9000, texture: 512, lite: 3600 },
-  dayBed: { asset: 'vintage_day_bed', name: 'Day_Bed', size: [1.97, 1.13, 0.85], texture: 1024, lite: 1800 },
+  dayBed: { asset: 'vintage_day_bed', name: 'Day_Bed', size: [1.97, 1.13, 0.85], texture: 512, lite: 1800 },
   suitcase: { asset: 'vintage_suitcase', name: 'Suitcase', pick: /_01_/, size: [0.69, 0.57, 0.24], triangles: 3500, texture: 512, lite: 1600 },
   // ---- scenery
-  coveredCar: { asset: 'covered_car', name: 'Covered_Car', scenery: true, turn: 1, size: [4.38, 1.41, 1.79], triangles: 6500, texture: 1024, lite: 4000 },
+  coveredCar: { asset: 'covered_car', name: 'Covered_Car', scenery: true, turn: 1, size: [4.38, 1.41, 1.79], triangles: 6500, texture: 512, lite: 4000 },
   boulder: { asset: 'namaqualand_boulder_02', name: 'Boulder', scenery: true, size: [2.51, 0.88, 1.23], triangles: 2600, error: 0.02, texture: 512, lite: 1100 },
   flatBoulder: { asset: 'namaqualand_boulder_05', name: 'Flat_Boulder', scenery: true, size: [1.36, 0.54, 0.75], triangles: 1600, error: 0.02, texture: 512, lite: 700 },
   trunk: { asset: 'dead_quiver_trunk', name: 'Dead_Trunk', scenery: true, scale: 1.6, size: [0.5, 3.18, 0.43], triangles: 1800, texture: 512, lite: 900 },
@@ -102,6 +102,9 @@ export type RoadhouseKey = keyof typeof items;
 export const ITEMS: Record<RoadhouseKey, Item> = items;
 
 export interface Placement { item: RoadhouseKey; pos: V3; yaw: number; optional: boolean }
+
+/** The same for computers: only a few scans resist being cut down when they are prepared. */
+export const deskTriangles = (name: string): number => ({ Payphone: 3000, Milk_Crate: 4500, Beer_Crate: 4500 })[name] ?? Infinity;
 
 /** The most triangles for a model in the file for phones, by its name in the map. */
 export function liteTriangles(name: string): number {

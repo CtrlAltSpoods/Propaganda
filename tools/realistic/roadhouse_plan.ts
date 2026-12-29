@@ -611,7 +611,7 @@ export function planRoadhouse(): Roadhouse {
     tagline: 'Last fuel for 412 kilometres.',
     description: 'A roadhouse on a red dirt plain at sunset: fuel pumps and a bar in the middle, a motel, a workshop with a loft, and a yard full of wrecked cars. Mostly open ground, with long shadows to hide in.',
     suggestedPlayers: [6, 16],
-    suggestedHunt: 270,
+    suggestedHunt: 180,
     look: LOOK,
     rooms: p.map.zones.map((z) => ({ id: z.id, kind: z.kind, min: z.min, max: z.max })),
     lamps: p.map.lamps.map((l) => ({ pos: l.pos, color: l.color, intensity: l.candela, range: l.range })),
