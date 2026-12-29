@@ -546,7 +546,9 @@
 /* The thumbs own the bottom corners, so the readings move out of their way. */
 .ui.touch .actions-list { display: none; }
 .ui.touch .corner { right: auto; left: 50%; translate: -50% 0; bottom: auto; top: 96px; margin: var(--sat) 0 0; justify-items: center; scale: 1; }
-.ui.touch .status-card { left: 50%; bottom: 10px; width: 210px; margin-left: 0; translate: -50% 0; scale: .85; transform-origin: 50% 100%; }
+/* The status card and the Back button say the same. */
+.ui.touch .flying.pinned { display: none; }
+.ui.touch .status-card { left: 45%; bottom: 10px; width: 210px; margin-left: 0; translate: -50% 0; scale: .85; transform-origin: 50% 100%; }
 /* Above the health card and between the thumbs, not over the buttons. */
 .ui.touch:has(.touch-pad:not([hidden])) .toasts { bottom: 120px; max-width: 48vw; }
 .ui.touch .meters { left: 50%; top: 66px; margin-left: 0; translate: -50% 0; }

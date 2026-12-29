@@ -49,6 +49,8 @@ export interface VoiceParty {
   role: Role;
   /** Feet, as in a snapshot. */
   pos: readonly number[];
+  /** Where they listen from, when that is not where they are: the camera of a flying prop. */
+  ear?: readonly number[];
 }
 
 /**
@@ -74,7 +76,8 @@ export function voiceRoute(phase: Phase, speaker: VoiceParty, listener: VoicePar
     // Others who watch hear whoever is near their camera, which only they know.
     return 'near';
   }
-  const d = Math.hypot(speaker.pos[0]! - listener.pos[0]!, speaker.pos[1]! - listener.pos[1]!, speaker.pos[2]! - listener.pos[2]!);
+  const ear = listener.ear ?? listener.pos;
+  const d = Math.hypot(speaker.pos[0]! - ear[0]!, speaker.pos[1]! - ear[1]!, speaker.pos[2]! - ear[2]!);
   return d <= VOICE_RANGE + RANGE_SLACK ? 'near' : null;
 }
 

@@ -54,7 +54,7 @@ const room: RoomState = {
 };
 const hud: Hud = {
   role: 'prop', alive: true, phase: 'hunting', secondsLeft: 143.2, round: 2, rounds: 4, hp: 74, maxHp: 98, propsLeft: 5, huntersLeft: 2,
-  prop: { id: 'cafe_table', name: 'Café Table' }, target: 'Filing Cabinet', locked: false, decoys: 2, leaflets: 1, tauntIn: 0, megaphoneIn: 0, autoTauntIn: 8,
+  prop: { id: 'cafe_table', name: 'Café Table' }, target: 'Filing Cabinet', locked: false, flying: false, decoys: 2, leaflets: 1, tauntIn: 0, megaphoneIn: 0, autoTauntIn: 8,
   blinded: 0, waiting: false, spectating: null, watching: false, pointerLocked: true, fps: 144, ping: 23,
 };
 const hunter: Partial<Hud> = { role: 'hunter', prop: null, target: null, hp: 24, maxHp: 100, megaphoneIn: 21 };
@@ -73,6 +73,7 @@ const scenes: Record<string, Partial<UiState>> = {
   blindfold: game({ ...hunter, waiting: true, phase: 'hiding', secondsLeft: 18 }),
   hunt_leaflets: game({ ...hunter, blinded: 0.8 }),
   out: game({ alive: false, spectating: 'Sideboard Sid' }),
+  fly: game({ flying: true, locked: true, target: null }),
   watch: game({ role: 'spectator', alive: false, watching: true, prop: null, target: null }),
   watch_hiding: game({ role: 'spectator', alive: false, watching: true, prop: null, target: null, phase: 'hiding' }),
   watch_lobby: { screen: 'lobby' },

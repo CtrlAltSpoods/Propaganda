@@ -44,11 +44,19 @@ room holds `MAX_WATCHERS`. (The role `spectator` is something else: a player who
 out, or waiting for the next round.)
 
 The client flies the camera through walls and sends `camera`; the server keeps it near
-the map and passes it to everyone in `snap.cameras`, except to blindfolded hunters.
-As everyone can see where a camera goes, a spectator is told no more than a hunter:
-no props while they hide, and no names on them after that. During a round, what
+the map and passes it on in `snap.cameras` to props and spectators. **Hunters are never
+sent a camera**, not even once they are out. As spectators may tell their friends what
+they see, they are told no more than a hunter: no props while those hide, and no names
+on them after that. During a round, what
 spectators say or write reaches only other spectators. `tools/playtest-spectators.ts`
 plays a round with two of them.
+
+A disguised prop can fly too, whatever the host set: `fly` pins the disguise
+(`SelfSnap.flying`) and the server holds the body still. It stays a target, and taunts,
+decoys, leaflets and the player's voice come from it. The flight ends when the player
+asks, lets go of the angle, is hit or drops out, and when the round ends. Spectators are
+sent such a camera only once it is `CAMERA_CLEAR` metres from its prop, or it would
+show them which object is the player.
 
 ## Cheating and bans
 

@@ -6,7 +6,7 @@ import type { Logger, MapStore } from '../server/contracts.ts';
 import { buildNav } from '../server/game/bots.ts';
 import { createHub } from '../server/game/hub.ts';
 import { mergeSettings, parseClientMsg } from '../server/game/validate.ts';
-import { CAMERA_MARGIN, DEFAULT_SETTINGS, MAX_WATCHERS } from '../shared/constants.ts';
+import { AUTO_TAUNT_MS, CAMERA_MARGIN, DEFAULT_SETTINGS, MAX_WATCHERS } from '../shared/constants.ts';
 import type { CollisionWorld } from '../shared/physics/index.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
 import { Button, type Identity, type MapDef, type RoomSettings, type RoomState, type Vec3 } from '../shared/types.ts';
@@ -285,26 +285,28 @@ describe('a round with a spectator', () => {
     expect(r.host.room.players.map((p) => p.role).sort()).toEqual(['hunter', 'prop']);
   });
 
-  it('shows the camera to everyone who can see, held near the map', async () => {
-    const { s, w, hunter, prop } = await round();
+  it('shows the camera to props and spectators but never to hunters, held near the map', async () => {
+    const { s, w, code, hunter, prop } = await round();
+    const v = s.discord('vic');
+    v.watch(code);
     w.say({ t: 'camera', pos: [3, 5, -4], yaw: 1, pitch: -0.5 });
     s.run(100);
     const cam = { id: w.id, p: [3, 5, -4], yaw: 1, pitch: -0.5 };
     expect(prop.last('snap')!.cameras).toEqual([cam]);
-    // Blindfolded.
-    expect(hunter.last('snap')!.cameras).toEqual([]);
     s.run(10_000);
-    expect(hunter.last('snap')!.cameras).toEqual([cam]);
+    expect(prop.last('snap')!.cameras).toEqual([cam]);
+    expect(v.last('snap')!.cameras).toEqual([cam]);
     w.say({ t: 'camera', pos: [9000, 5, -9000], yaw: 1, pitch: 0 });
     s.run(100);
-    expect(hunter.last('snap')!.cameras[0]!.p).toEqual([30 + CAMERA_MARGIN, 5, -30 - CAMERA_MARGIN]);
-    // Players have no camera to send.
+    expect(prop.last('snap')!.cameras[0]!.p).toEqual([30 + CAMERA_MARGIN, 5, -30 - CAMERA_MARGIN]);
+    // Players who are not flying have no camera to send.
     hunter.say({ t: 'camera', pos: [0, 0, 0], yaw: 0, pitch: 0 });
     s.run(100);
     expect(prop.last('snap')!.cameras).toHaveLength(1);
     w.ws.close();
     s.run(100);
     expect(prop.last('snap')!.cameras).toEqual([]);
+    expect(hunter.all('snap').every((m) => m.cameras.length === 0)).toBe(true);
   });
 
   it('shows a spectator no more than a hunter', async () => {
@@ -361,6 +363,126 @@ describe('a round with a spectator', () => {
     v.say({ t: 'camera', pos: [0, 2, -8], yaw: 0, pitch: 0 });
     prop.speak();
     expect(v.ws.heard).toEqual([prop.id]);
+  });
+});
+
+describe('a prop that pins itself and flies', () => {
+  /** The hunt, with the prop disguised as the crate and a second prop, no spectators allowed. */
+  async function hunt() {
+    const { s, host, other, code } = lobby({ allowSpectators: false, hunters: 1 });
+    const third = s.guest('third');
+    third.say({ t: 'join', code });
+    host.say({ t: 'start' });
+    await s.settle();
+    const all = [host, other, third];
+    for (const c of all) c.say({ t: 'loaded', round: 1 });
+    s.run(100);
+    const hunter = all.find((c) => c.last('round')!.role === 'hunter')!;
+    const [prop, mate] = all.filter((c) => c !== hunter) as [Client, Client];
+    return { s, host, code, hunter, prop, mate };
+  }
+  const body = (of: Client, seenBy: Client) => seenBy.last('snap')!.players.find((p) => p.id === of.id)!;
+  const near = { ...field, props: [{ prop: 'crate', pos: [0, 0, -9] as Vec3, yaw: 0 }] };
+
+  /** The same, flying, with the camera at `pos`. */
+  async function aloft(pos: Vec3 = [5, 6, 5]) {
+    const get = maps.get;
+    maps.get = async () => ({ def: near });
+    const h = await hunt().finally(() => { maps.get = get; });
+    h.prop.say({ t: 'fly', on: true });
+    h.s.run(100);
+    expect(h.prop.last('snap')!.self!.flying).toBe(false); // nothing to pin yet
+    h.prop.say({ t: 'disguise', propIndex: 0 });
+    h.prop.say({ t: 'fly', on: true });
+    h.prop.say({ t: 'camera', pos, yaw: 0, pitch: 0 });
+    h.s.run(100);
+    expect(h.prop.last('snap')!.self).toMatchObject({ flying: true, locked: true, prop: 'crate' });
+    return h;
+  }
+
+  it('shows the camera to the other props and never to a hunter', async () => {
+    const { s, hunter, prop, mate } = await aloft();
+    expect(mate.last('snap')!.cameras).toEqual([{ id: prop.id, p: [5, 6, 5], yaw: 0, pitch: 0 }]);
+    s.run(10_000);
+    expect(hunter.room.phase).toBe('hunting');
+    expect(mate.last('snap')!.cameras).toHaveLength(1);
+    expect(hunter.all('snap').every((m) => m.cameras.length === 0)).toBe(true);
+  });
+
+  it('shows spectators the camera only once it has left the prop', async () => {
+    const { s, host, code, prop } = await aloft([0, 1, -9]);
+    host.say({ t: 'settings', settings: { allowSpectators: true } });
+    const w = s.discord('wanda');
+    w.watch(code);
+    s.run(100);
+    expect(w.last('snap')!.cameras).toEqual([]);
+    prop.say({ t: 'camera', pos: [0, 6, 0], yaw: 0, pitch: 0 });
+    s.run(100);
+    expect(w.last('snap')!.cameras.map((c) => c.id)).toEqual([prop.id]);
+  });
+
+  it('leaves the prop where it is, taunting and speaking from there', async () => {
+    const { s, hunter, prop, mate } = await aloft([0, 5, 29]);
+    s.run(10_000);
+    const before = body(prop, hunter);
+    expect(before.prop).toBe('crate');
+    prop.say({ t: 'taunt', id: 2 });
+    prop.say({ t: 'disguise', propIndex: 0 });
+    s.run(100);
+    const taunt = hunter.all('snap').flatMap((m) => m.events).find((e) => e.e === 'taunt')!;
+    expect(taunt).toMatchObject({ by: prop.id, pos: before.p });
+    expect(body(prop, hunter)).toEqual(before);
+    // The mate stands by the prop: it hears the prop, but the prop listens from its camera, far away.
+    for (const c of [prop, mate]) c.clear();
+    prop.speak();
+    mate.speak();
+    expect(mate.ws.heard).toEqual([prop.id]);
+    expect(prop.ws.heard).toEqual([]);
+    prop.say({ t: 'fly', on: false });
+    mate.speak();
+    expect(prop.ws.heard).toEqual([mate.id]);
+  });
+
+  it('is made to taunt by itself, from the prop', async () => {
+    const { s, hunter, prop } = await aloft([0, 5, 29]);
+    s.run(10_000 + AUTO_TAUNT_MS + 200);
+    const forced = hunter.all('snap').flatMap((m) => m.events).find((e) => e.e === 'taunt' && e.by === prop.id);
+    expect(forced).toMatchObject({ forced: true, pos: body(prop, hunter).p });
+  });
+
+  it('comes back when asked, when it lets go, when hit and when the connection drops', async () => {
+    const { s, hunter, prop, mate } = await aloft();
+    const flying = () => { s.run(100); return prop.last('snap')!.self!.flying; };
+    prop.say({ t: 'fly', on: false });
+    expect(flying()).toBe(false);
+    expect(prop.last('snap')!.self!.locked).toBe(true);
+    expect(mate.last('snap')!.cameras).toEqual([]);
+    prop.say({ t: 'fly', on: true });
+    prop.say({ t: 'lock', locked: false });
+    expect(flying()).toBe(false);
+    prop.say({ t: 'fly', on: true });
+    s.run(10_000);
+    // The hunter stands 20 m from the props and looks straight at them.
+    hunter.say({ t: 'shoot', yaw: 0, pitch: -0.05, at: s.t });
+    s.run(100);
+    const hurt = [prop, mate].find((c) => c.all('snap').some((m) => m.events.some((e) => e.e === 'damage')))!;
+    expect(hurt).toBe(prop);
+    expect(prop.last('snap')!.self!.flying).toBe(false);
+    prop.say({ t: 'fly', on: true });
+    expect(flying()).toBe(true);
+    prop.ws.close();
+    s.run(100);
+    expect(mate.last('snap')!.cameras).toEqual([]);
+  });
+
+  it('is not for hunters', async () => {
+    const { s, hunter, mate } = await hunt();
+    s.run(10_000);
+    hunter.say({ t: 'fly', on: true });
+    hunter.say({ t: 'camera', pos: [0, 5, 0], yaw: 0, pitch: 0 });
+    s.run(100);
+    expect(hunter.last('snap')!.self!.flying).toBe(false);
+    expect(mate.last('snap')!.cameras).toEqual([]);
   });
 });
 
