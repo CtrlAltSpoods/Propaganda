@@ -1,8 +1,10 @@
 import type { AudioEngine, Ui, UiActions, UiState } from '../contracts.ts';
+import { adminDialog } from './admin.ts';
 import { cheaterAlarm } from './alarm.ts';
 import { chatLog } from './chat.ts';
-import type { Ctx, Slice, View } from './context.ts';
+import { isHost, type Ctx, type Slice, type View } from './context.ts';
 import { flag, h, show } from './dom.ts';
+import { hostDialog } from './host.ts';
 import { homeScreen } from './home.ts';
 import { gameScreen } from './hud.ts';
 import { levelsUi } from './levels.ts';
@@ -17,7 +19,7 @@ export { usePropIcons } from './icons.ts';
 export { useHunterIcons } from './levels.ts';
 
 const initial = (): UiState => ({
-  screen: 'boot', connection: 'offline', me: null, discordEnabled: false, rooms: [], maps: [], room: null, download: null, hud: null,
+  screen: 'boot', connection: 'offline', me: null, discordEnabled: false, admin: false, rooms: [], maps: [], room: null, bans: [], download: null, hud: null,
   scoreboardOpen: false, menuOpen: false, chatOpen: false, result: null, progress: null,
   settings: { sensitivity: 1, invertY: false, fov: 75, quality: 'medium', master: 0.8, sfx: 0.8, music: 0.5, showFps: false, voice: 1, voiceMode: 'push', voiceMic: false },
 });
@@ -39,9 +41,12 @@ export function createUi(root: HTMLElement, actions: UiActions, audio: AudioEngi
     setTimeout(() => el.remove(), Math.max(4000, message.length * 70));
   };
 
-  const ctx = { state: initial(), actions, audio, toast, openSettings: () => settings.open() } as Ctx;
+  const ctx = { state: initial(), actions, audio, toast, openSettings: () => settings.open(), openHostMenu: () => host.open(),
+    openAdmin: () => { settings.close(); admin.open(); } } as Ctx;
   ctx.levels = levelsUi(ctx);
   const settings = settingsDialog(ctx);
+  const host = hostDialog(ctx);
+  const admin = adminDialog(ctx);
   const chat = chatLog(ctx);
   const game = gameScreen(ctx, chat);
   const voice = voiceChip(ctx, root);
@@ -50,7 +55,7 @@ export function createUi(root: HTMLElement, actions: UiActions, audio: AudioEngi
   };
 
   root.classList.add('ui');
-  root.replaceChildren(...Object.values(screens).map((s) => s.el), settings.el, ctx.levels.dialog, voice.el, toasts);
+  root.replaceChildren(...Object.values(screens).map((s) => s.el), settings.el, ctx.levels.dialog, host.el, admin.el, voice.el, toasts);
   voice.update();
   for (const [name, s] of Object.entries(screens)) show(s.el, name === 'boot');
   // Closing the dialog a notice sits in must not take the notice with it.
@@ -67,6 +72,15 @@ export function createUi(root: HTMLElement, actions: UiActions, audio: AudioEngi
   });
 
   let roomCode: string | null = null;
+  let hosting: boolean | null = null;
+  /** Tells a player who becomes or stops being the host. Whoever opens a room or walks in knows already. */
+  const tellHost = () => {
+    const now = ctx.state.room && ctx.state.me ? isHost(ctx.state) : null;
+    if (hosting !== null && now !== null && now !== hosting) {
+      toast(now ? 'You are the host now. The host menu is yours.' : 'You are no longer the host.');
+    }
+    hosting = now;
+  };
   return {
     set(patch) {
       const s = ctx.state;
@@ -88,7 +102,9 @@ export function createUi(root: HTMLElement, actions: UiActions, audio: AudioEngi
         roomCode = s.room?.code ?? null;
         chat.clear();
         game.clear();
+        hosting = null;
       }
+      if (changed.has('room')) tellHost();
       if (changed.has('screen')) {
         root.querySelectorAll('dialog').forEach((d) => d.close());
         for (const [name, view] of Object.entries(screens)) show(view.el, name === s.screen);
@@ -96,12 +112,15 @@ export function createUi(root: HTMLElement, actions: UiActions, audio: AudioEngi
         screens[s.screen].update(EVERYTHING);
         return;
       }
-      if (changed.has('menuOpen') && !s.menuOpen) settings.close();
-      if (changed.has('settings')) settings.update();
+      if (changed.has('menuOpen') && !s.menuOpen) { settings.close(); host.close(); admin.close(); }
+      host.update(changed);
+      if (changed.has('settings') || changed.has('admin')) settings.update();
+      if (changed.has('admin') && !s.admin) admin.close();
       screens[s.screen].update(changed);
     },
     chat: chat.add,
     toast,
+    openHostMenu: () => host.open(),
     feed: game.feed,
     cheater: cheaterAlarm(root),
     hitMarker: game.hitMarker,

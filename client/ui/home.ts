@@ -1,8 +1,9 @@
+import { MAX_WATCHERS } from '../../shared/constants.ts';
 import type { RoomSummary } from '../../shared/types.ts';
 import { TAUNT_NAMES } from '../contracts.ts';
 import { wordmark } from './brand.ts';
 import type { Ctx, View } from './context.ts';
-import { attr, button, disable, h, keyed, show, text } from './dom.ts';
+import { attr, button, disable, flag, h, keyed, show, text } from './dom.ts';
 import { PHASE_TEXT, plural, roomCode } from './format.ts';
 import { HELP, TOUCH_HELP } from './keys.ts';
 import { mapLibrary } from './maps.ts';
@@ -29,6 +30,8 @@ export function helpText(): HTMLElement {
       h('p', {}, 'Turn into an object, find a spot where it belongs, and keep still. Outlast the clock and your side wins. Taunting earns points, but it can be heard.'), keyRows(HELP.prop)),
     h('section', { class: 'side-hunter' }, h('h3', {}, 'Hunters'),
       h('p', {}, 'Wait out the hiding time, then stamp whatever looks wrong. Every innocent object you stamp costs health, and at zero you are out for the round.'), keyRows(HELP.hunter)),
+    h('section', {}, h('h3', {}, 'Spectators'),
+      h('p', {}, 'If the host allows it, anyone signed in with Discord can watch. Players see you as a little video camera. While a round is on, only other spectators hear you or read what you write.'), keyRows(HELP.spectator)),
     h('section', {}, h('h3', {}, 'Everyone'), keyRows(HELP.both),
       h('p', { class: 'hint' }, `Taunts, in order: ${TAUNT_NAMES.join(', ')}.`)));
 }
@@ -40,7 +43,8 @@ export function homeScreen(ctx: Ctx): View {
 
   // ---- top strip
   const who = h('div', { class: 'who' });
-  const top = h('header', { class: 'strip' }, h('h1', {}, wordmark()), who, ctx.levels.chip(),
+  const admin = button('Admin', ctx.openAdmin, 'mustard small');
+  const top = h('header', { class: 'strip' }, h('h1', {}, wordmark()), who, ctx.levels.chip(), admin,
     button('Settings', ctx.openSettings, 'plain small'),
     button('Sign out', () => void actions.logout().catch(() => ctx.toast('Could not sign out. Try again.', 'bad')), 'plain small'));
 
@@ -57,13 +61,30 @@ export function homeScreen(ctx: Ctx): View {
     },
   }, h('label', { for: 'room-code' }, 'Join a friend'), h('div', { class: 'inline' }, code, net(h('button', { type: 'submit', class: 'btn navy' }, 'Join'))), codeError);
 
+  const watchCode = net(button('Watch', () => {
+    const c = roomCode(code.value);
+    text(codeError, c ? '' : 'Enter the code your friend sent you.');
+    if (c) actions.watchRoom(c);
+  }, 'plain small'));
+  joinForm.append(watchCode);
+  /** Watching needs a Discord sign-in, so a guest is offered that, where there is one. */
+  const mayWatch = () => ctx.state.me?.kind === 'discord' || ctx.state.discordEnabled;
+  const signedIn = () => ctx.state.me?.kind === 'discord';
+
   const rooms = h('ul', { class: 'rooms' });
   const drawRooms = keyed<RoomSummary>(rooms, (r) => r.code, (r) => {
     const map = h('strong'), detail = h('span', { class: 'facts' }), count = h('span', { class: 'count' });
     const join = button('Join', () => actions.joinRoom(r.code), 'navy small');
+    const watch = button('Watch', () => actions.watchRoom(r.code), 'plain small');
+    const el = h('li', {}, h('div', {}, map, detail), count, watch, join);
     return {
-      el: h('li', {}, h('div', {}, map, detail), count, join),
+      el,
       update(n) {
+        const open = n.allowSpectators && mayWatch();
+        flag(el, 'watchable', open);
+        show(watch, open);
+        text(watch, signedIn() ? 'Watch' : 'Sign in to watch');
+        disable(watch, n.watchers >= MAX_WATCHERS || ctx.state.connection !== 'online');
         text(map, n.mapName);
         text(detail, `Hosted by ${n.hostName}. ${PHASE_TEXT[n.phase]}.`);
         text(count, `${n.players}/${n.maxPlayers}`);
@@ -127,10 +148,15 @@ export function homeScreen(ctx: Ctx): View {
     update(changed) {
       const s = ctx.state;
       if (changed.has('me')) who.replaceChildren(...(s.me ? [avatar(s.me.avatarUrl, s.me.name), h('span', {}, s.me.name)] : []));
+      if (changed.has('admin')) show(admin, s.admin === true);
       if (changed.has('maps') || changed.has('me')) library.update();
       // Only maps from the packs have something to download, and without packs there is nobody to credit.
       if (changed.has('maps')) show(credits, s.maps.some((m) => m.download));
-      if (changed.has('rooms') || changed.has('connection')) { drawRooms(s.rooms); show(noRooms, s.rooms.length === 0); }
+      if (changed.has('me') || changed.has('discordEnabled')) {
+        show(watchCode, mayWatch());
+        text(watchCode, signedIn() ? 'Watch instead of playing' : 'Sign in with Discord to watch');
+      }
+      if (changed.has('rooms') || changed.has('connection') || changed.has('me') || changed.has('discordEnabled')) { drawRooms(s.rooms); show(noRooms, s.rooms.length === 0); }
       if (changed.has('connection')) {
         online.forEach((b) => disable(b, s.connection !== 'online'));
         show(down, s.connection !== 'online');

@@ -12,6 +12,8 @@ export interface Config {
   secureCookies: boolean;
   trustProxy: boolean;
   discord: { clientId: string; clientSecret: string } | null;
+  /** Player ids (`d_<Discord user ID>`) of those who may use the admin menu. Empty: nobody. */
+  admins: ReadonlySet<string>;
   /** Null until resolveSessionSecret has supplied one. */
   sessionSecret: string | null;
 }
@@ -42,6 +44,14 @@ export function readConfig(env: Record<string, string | undefined>, log: Logger)
     log.warn('Discord sign-in is off: set both DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET, or neither');
   }
 
+  const admins = new Set<string>();
+  for (const id of (get('ADMIN_DISCORD_ID') ?? '').split(/[\s,;]+/)) {
+    if (!id) continue;
+    if (/^\d{15,20}$/.test(id)) admins.add(`d_${id}`);
+    else log.warn('ADMIN_DISCORD_ID: skipped an entry that is not a Discord user ID, which is a number of 17 to 20 digits and not a name', { entry: id });
+  }
+  if (admins.size && !(clientId && clientSecret)) log.warn('ADMIN_DISCORD_ID has no effect while Discord sign-in is off');
+
   return {
     port,
     dataDir: path.resolve(get('DATA_DIR') ?? './data'),
@@ -49,6 +59,7 @@ export function readConfig(env: Record<string, string | undefined>, log: Logger)
     secureCookies: url.protocol === 'https:',
     trustProxy: /^(1|true|yes|on)$/i.test(get('TRUST_PROXY') ?? ''),
     discord: clientId && clientSecret ? { clientId, clientSecret } : null,
+    admins,
     sessionSecret: get('SESSION_SECRET'),
   };
 }

@@ -11,6 +11,9 @@ export interface Ctx {
   toast(text: string, kind?: 'info' | 'good' | 'bad'): void;
   openSettings(): void;
   levels: ReturnType<typeof levelsUi>;
+  openHostMenu(): void;
+  /** Only offered to the admin; see `UiState.admin`. */
+  openAdmin(): void;
 }
 
 export interface View {
@@ -20,4 +23,6 @@ export interface View {
 }
 
 export const isHost = (s: UiState) => !!s.room && s.room.hostId === s.me?.id;
+/** Came only to watch. */
+export const isWatching = (s: UiState) => !!s.room?.watchers.some((w) => w.id === s.me?.id);
 export const self = (s: UiState) => s.room?.players.find((p) => p.id === s.me?.id) ?? null;

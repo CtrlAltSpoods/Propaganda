@@ -4,7 +4,7 @@
  */
 import { DEFAULT_SETTINGS } from '../../shared/constants.ts';
 import { BUILTIN_MAPS, summarise } from '../../shared/maps/index.ts';
-import type { MapSummary, RoomPlayer, RoomState } from '../../shared/types.ts';
+import type { BanRecord, MapSummary, RoomPlayer, RoomState } from '../../shared/types.ts';
 import type { Hud, UiActions, UiState } from '../contracts.ts';
 import { createAudio } from '../audio/index.ts';
 import { levelFor, xpAt } from '../../shared/levels.ts';
@@ -37,23 +37,24 @@ if (grain) {
 
 // ---- made-up state
 const person = (id: string, name: string, more: Partial<RoomPlayer> = {}): RoomPlayer => ({
-  id, name, avatarUrl: null, kind: 'guest', role: 'prop', alive: true, connected: true, ready: true, prefers: 'any', level: more.kind === 'bot' ? 0 : 3, hunter: 'inspector', score: 0, catches: 0, ping: 32, ...more,
+  id, name, avatarUrl: null, kind: 'guest', role: 'prop', alive: true, connected: true, ready: true, prefers: 'any', muted: false, level: more.kind === 'bot' ? 0 : 3, hunter: 'inspector', score: 0, catches: 0, ping: 32, ...more,
 });
 const imported = (id: string, name: string, more: Partial<MapSummary> = {}): MapSummary => ({
   id, name, tagline: '', description: 'Imported map', imported: true, propCount: 48, ownerId: 'g_me', ...more,
 });
 const maps = [...BUILTIN_MAPS.map((m) => summarise(m)), imported('m_1', 'Abandoned hospital (photoscanned)', { propCount: 212, suggestedPlayers: [6, 14] }), imported('m_2', 'Bubblegum Bay', { ownerId: 'g_x' })];
 const room: RoomState = {
-  code: 'K7PQ', hostId: q.has('guest') ? 'g_2' : 'g_me', settings: { ...DEFAULT_SETTINGS, bots: 2, mapId: q.get('map') ?? 'print_works' }, mapName: 'The Print Works', phase: 'lobby', phaseEndsAt: 0, round: 2,
+  code: 'K7PQ', hostId: q.has('guest') ? 'g_2' : 'g_me', settings: { ...DEFAULT_SETTINGS, bots: 2, mapId: q.get('map') ?? 'print_works' }, mapId: 'print_works', mapName: 'The Print Works', phase: 'lobby', phaseEndsAt: 0, round: 2,
   players: [
     person('g_me', 'Robin', { score: 260, role: scene.startsWith('hunt') || scene === 'blindfold' ? 'hunter' : 'prop' }), person('g_2', 'Sideboard Sid', { ready: false, score: 410, role: 'hunter', catches: 3 }),
     person('d_3', 'WWWWWWWWWWWWWWWWWWWW', { kind: 'discord', alive: false, score: 80 }), person('b_1', 'Comrade Cushion', { kind: 'bot' }), person('b_2', 'Ottoman', { kind: 'bot', role: 'hunter' }),
-  ],
+  ].filter((p) => !scene.startsWith('watch') || p.id !== 'g_me'),
+  watchers: scene.startsWith('watch') || q.has('watchers') ? [{ id: scene.startsWith('watch') ? 'g_me' : 'd_8', name: 'Robin', avatarUrl: null, connected: true, muted: false }, { id: 'd_9', name: 'Footstool Fran', avatarUrl: null, connected: true, muted: true }] : [],
 };
 const hud: Hud = {
   role: 'prop', alive: true, phase: 'hunting', secondsLeft: 143.2, round: 2, rounds: 4, hp: 74, maxHp: 98, propsLeft: 5, huntersLeft: 2,
   prop: { id: 'cafe_table', name: 'Café Table' }, target: 'Filing Cabinet', locked: false, decoys: 2, leaflets: 1, tauntIn: 0, megaphoneIn: 0, autoTauntIn: 8,
-  blinded: 0, waiting: false, spectating: null, pointerLocked: true, fps: 144, ping: 23,
+  blinded: 0, waiting: false, spectating: null, watching: false, pointerLocked: true, fps: 144, ping: 23,
 };
 const hunter: Partial<Hud> = { role: 'hunter', prop: null, target: null, hp: 24, maxHp: 100, megaphoneIn: 21 };
 const game = (h: Partial<Hud> = {}, more: Partial<UiState> = {}): Partial<UiState> => ({ screen: 'game', hud: { ...hud, ...h }, ...more });
@@ -71,6 +72,9 @@ const scenes: Record<string, Partial<UiState>> = {
   blindfold: game({ ...hunter, waiting: true, phase: 'hiding', secondsLeft: 18 }),
   hunt_leaflets: game({ ...hunter, blinded: 0.8 }),
   out: game({ alive: false, spectating: 'Sideboard Sid' }),
+  watch: game({ role: 'spectator', alive: false, watching: true, prop: null, target: null }),
+  watch_hiding: game({ role: 'spectator', alive: false, watching: true, prop: null, target: null, phase: 'hiding' }),
+  watch_lobby: { screen: 'lobby' },
   won: game({ phase: 'roundEnd' }, { result: { winner: 'props', survivors: ['g_me', 'b_1'], reason: 'time', youWon: true } }),
   lost: game({ phase: 'roundEnd' }, { result: { winner: 'hunters', survivors: [], reason: 'allCaught', youWon: false } }),
   match: game({ phase: 'matchEnd' }, { result: { winner: 'hunters', survivors: [], reason: 'allCaught', youWon: false } }),
@@ -80,17 +84,34 @@ const scenes: Record<string, Partial<UiState>> = {
   unfocused: game({ pointerLocked: false }),
 };
 
+const ago = (hours: number) => Date.now() - hours * 3600_000;
+let bans: BanRecord[] = [
+  { id: 'a', playerId: 'g_x1', name: 'Peeking Pete', reason: 'cheating', room: 'K7PQA', at: ago(0.2), server: false, ended: null },
+  { id: 'b', playerId: 'd_80351110224678912', name: 'WWWWWWWWWWWWWWWWWWWW', reason: 'host', room: 'M2XAB', at: ago(30), server: true, ended: null },
+  { id: 'c', playerId: 'd_80351110224678913', name: 'Ottoman', reason: 'host', room: 'M2XAB', at: ago(50), server: false, ended: { at: ago(49), how: 'room' } },
+  { id: 'd', playerId: 'g_x2', name: 'Sideboard Sid', reason: 'cheating', room: 'Q4RST', at: ago(80), server: false, ended: { at: ago(79), how: 'admin' } },
+];
+const banned = (id: string, change: Partial<BanRecord>) => async () => (bans = bans.map((b) => (b.id === id ? { ...b, ...change } : b)));
+
 const log = (name: string) => (...args: unknown[]) => { (window as any).calls = [...((window as any).calls ?? []), [name, ...args]]; };
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const actions: UiActions = {
+  admin: {
+    bans: async () => bans,
+    liftBan: (id) => banned(id, { ended: { at: Date.now(), how: 'admin' } })(),
+    extendBan: (id) => banned(id, { ended: null, server: true })(),
+    forgetBan: async (id) => (bans = bans.filter((b) => b.id !== id)),
+  },
   playAsGuest: async (name) => { log('playAsGuest')(name); await pause(200); if (name === 'taken') throw new Error('Somebody is already using that name.'); ui.set({ screen: 'home' }); },
   loginDiscord: log('loginDiscord'), logout: async () => ui.set({ screen: 'title' }), refreshRooms: async () => { await pause(300); },
-  quickPlay: log('quickPlay'), createRoom: (s) => { log('createRoom')(s); ui.set({ screen: 'lobby' }); }, joinRoom: log('joinRoom'), leaveRoom: () => ui.set({ screen: 'home' }),
+  quickPlay: log('quickPlay'), createRoom: (s) => { log('createRoom')(s); ui.set({ screen: 'lobby' }); }, joinRoom: log('joinRoom'), watchRoom: log('watchRoom'), leaveRoom: () => ui.set({ screen: 'home' }),
   updateRoom: (s) => { log('updateRoom')(s); const now = { ...current.room!, settings: { ...current.room!.settings, ...s } }; current.room = now; ui.set({ room: now }); },
   prefer: (role) => { log('prefer')(role); const now = { ...current.room!, players: current.room!.players.map((p) => (p.id === 'g_me' ? { ...p, prefers: role } : p)) }; current.room = now; ui.set({ room: now }); },
   toggleMic: log('toggleMic'),
   pickHunter: (id) => { log('pickHunter')(id); current.progress = { ...current.progress!, hunter: id }; ui.set({ progress: current.progress }); },
-  setReady: log('setReady'), startMatch: () => ui.set({ screen: 'loading' }), kick: log('kick'), chat: (t) => { log('chat')(t); ui.chat('g_me', 'Robin', t); },
+  setReady: log('setReady'), startMatch: () => ui.set({ screen: 'loading' }), kick: log('kick'), ban: log('ban'), unban: log('unban'), makeHost: log('makeHost'), matchControl: log('matchControl'),
+  mute: (id, muted) => { log('mute')(id, muted); const now = { ...current.room!, players: current.room!.players.map((p) => (p.id === id ? { ...p, muted } : p)) }; current.room = now; ui.set({ room: now }); },
+  chat: (t) => { log('chat')(t); ui.chat('g_me', 'Robin', t); },
   importMap: async (file, name, progress) => {
     log('importMap')(file.name, name);
     for (let i = 0; i <= 10; i++) { progress(i / 10); await pause(60); }
@@ -133,16 +154,20 @@ const current: Partial<UiState> = {
     xp, hunter: levelFor(xp) > 1 ? 'gander' : 'inspector',
     gain: { total: 85, parts: [{ why: 'part', xp: 20 }, { why: 'win', xp: 30 }, { why: 'hiding', xp: 25 }, { why: 'taunt', xp: 10 }], limit: xp < xpAt(2) ? 'bots' : null },
   },
-  connection: 'online', me: { id: 'g_me', name: 'Robin', avatarUrl: null, kind: 'guest' }, discordEnabled: true, maps, room,
+  connection: 'online', me: { id: 'g_me', name: 'Robin', avatarUrl: null, kind: q.has('guest') ? 'guest' : 'discord' }, discordEnabled: true, admin: q.has('admin'), maps, room,
   rooms: [
-    { code: 'K7PQ', hostName: 'Sideboard Sid', mapName: 'The Print Works', players: 5, maxPlayers: 12, phase: 'lobby' },
-    { code: 'M2XA', hostName: 'Ottoman', mapName: 'Abandoned hospital (photoscanned)', players: 12, maxPlayers: 12, phase: 'hunting' },
+    { code: 'K7PQ', hostName: 'Sideboard Sid', mapName: 'The Print Works', players: 5, maxPlayers: 12, phase: 'lobby', allowSpectators: false, watchers: 0 },
+    { code: 'M2XA', hostName: 'Ottoman', mapName: 'Abandoned hospital (photoscanned)', players: 12, maxPlayers: 12, phase: 'hunting', allowSpectators: true, watchers: 2 },
   ],
   settings: { sensitivity: 1, invertY: false, fov: 75, quality: 'medium', master: 0.8, sfx: 0.8, music: 0.5, showFps: true, voice: 1, voiceMode: 'push', voiceMic: false },
   voice: { support: 'yes', mic: 'on', talking: false, hold: true, speakers: ['Sideboard Sid'], heard: 1, sent: 0, played: 0, peak: 0 },
+  bans: q.has('host') ? [{ id: 'g_7', name: 'Rude Ottoman', reason: 'host' }, { id: 'g_8', name: 'Peeking Pouffe', reason: 'cheating' }] : [],
   ...scenes[scene],
 };
+// ?s=pause&host opens the host menu as it is during a match.
+if (current.screen === 'game') current.room = { ...room, phase: 'hunting' };
 ui.set(current);
+if (q.has('host')) ui.openHostMenu();
 ui.chat('g_2', 'Sideboard Sid', 'that lamp was not there before');
 ui.chat(null, '', 'Ottoman joined the room.');
 if (current.screen === 'game') { ui.feed('Sideboard Sid stamped Comrade Cushion (Teapot)'); ui.feed('Ottoman stamped an innocent barrel'); }

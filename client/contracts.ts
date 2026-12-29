@@ -1,6 +1,6 @@
 /** Interfaces between client modules. CONTRACT FILE. */
 import type {
-  ActiveProp, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState,
+  ActiveProp, Ban, BanRecord, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState,
   RoomSummary, Vec3,
 } from '../shared/types.ts';
 import type { CollisionWorld } from '../shared/physics/contract.ts';
@@ -29,6 +29,15 @@ export interface RenderPlayer {
   showName: boolean;
 }
 
+/** A spectator's camera, drawn as a little video camera. */
+export interface RenderCamera {
+  id: string;
+  name: string;
+  pos: Vec3;
+  yaw: number;
+  pitch: number;
+}
+
 export interface Frame {
   /** Seconds since the previous frame. */
   dt: number;
@@ -36,6 +45,8 @@ export interface Frame {
   camera: { pos: Vec3; yaw: number; pitch: number; fov: number };
   players: RenderPlayer[];
   decoys: Decoy[];
+  /** Spectators other than the viewer. */
+  cameras?: RenderCamera[];
   /** Real prop the player can turn into: outline it. -1 = none. */
   highlightProp: number;
   /** Draw the hunter's first-person stamp gun. */
@@ -174,6 +185,8 @@ export interface Hud {
   /** Hunters wait blindfolded while props hide. */
   waiting: boolean;
   spectating: string | null;
+  /** Came only to watch, and flies a camera of their own. */
+  watching: boolean;
   pointerLocked: boolean;
   fps: number;
   ping: number;
@@ -184,9 +197,13 @@ export interface UiState {
   connection: 'online' | 'connecting' | 'offline';
   me: Identity | null;
   discordEnabled: boolean;
+  /** This player may open the admin menu. The server checks again on every admin request. */
+  admin?: boolean;
   rooms: RoomSummary[];
   maps: MapSummary[];
   room: RoomState | null;
+  /** Who is banned from the room. Only its host is told. */
+  bans: Ban[];
   /** The chosen map's download, in bytes; null or absent when there is none. */
   download?: { done: number; total: number } | null;
   hud: Hud | null;
@@ -200,7 +217,19 @@ export interface UiState {
   progress?: Progress | null;
 }
 
+/** What the admin menu can do. Each rejects with an Error whose message can be shown as is. */
+export interface AdminActions {
+  /** Current and past, newest first. The changes below resolve to the new list. */
+  bans(): Promise<BanRecord[]>;
+  liftBan(id: string): Promise<BanRecord[]>;
+  /** Makes a current or past ban cover the whole server. */
+  extendBan(id: string): Promise<BanRecord[]>;
+  /** Deletes a past ban. */
+  forgetBan(id: string): Promise<BanRecord[]>;
+}
+
 export interface UiActions {
+  admin: AdminActions;
   playAsGuest(name: string): Promise<void>;
   loginDiscord(): void;
   logout(): Promise<void>;
@@ -208,6 +237,8 @@ export interface UiActions {
   quickPlay(): void;
   createRoom(settings: Partial<RoomSettings>): void;
   joinRoom(code: string): void;
+  /** Comes in as a spectator. Guests are taken to the Discord sign-in first. */
+  watchRoom(code: string): void;
   leaveRoom(): void;
   updateRoom(settings: Partial<RoomSettings>): void;
   setReady(ready: boolean): void;
@@ -216,7 +247,14 @@ export interface UiActions {
   /** Wears another hunter model, if the level allows it. */
   pickHunter(id: string): void;
   startMatch(): void;
+  // Host only. The server refuses them from anyone else.
   kick(id: string): void;
+  ban(id: string): void;
+  unban(id: string): void;
+  mute(id: string, muted: boolean): void;
+  makeHost(id: string): void;
+  /** `round` is the one the host was looking at when asked. */
+  matchControl(what: 'end' | 'restart' | 'lobby', round: number): void;
   chat(text: string): void;
   /** Rejects with an Error whose message can be shown as is. */
   importMap(file: File, name: string, onProgress: (fraction: number) => void): Promise<{ summary: MapSummary; warnings: string[] }>;
@@ -236,8 +274,11 @@ export interface UiActions {
 export interface Ui {
   /** Cheap to call every frame: only touches the DOM for what changed. */
   set(patch: Partial<UiState>): void;
-  chat(from: string | null, name: string, text: string): void;
+  /** `aside`: only spectators can read it. */
+  chat(from: string | null, name: string, text: string, aside?: boolean): void;
   toast(text: string, kind?: 'info' | 'good' | 'bad'): void;
+  /** Does nothing for anyone but the host. */
+  openHostMenu(): void;
   /** Kill feed line. */
   feed(text: string): void;
   hitMarker(kind: 'hit' | 'wrong'): void;

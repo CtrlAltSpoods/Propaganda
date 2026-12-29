@@ -9,6 +9,7 @@ export const MAX_FRAME = 16_384;
 export const MAX_CMDS_PER_MSG = 32;
 const MAX_PITCH = Math.PI / 2;
 const MAX_ANGLE = 1e4;
+const MAX_COORD = 1e5;
 
 /** Token bucket: `rate` per second, holding at most `burst`. */
 export class Bucket {
@@ -63,13 +64,25 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'create': return isObj(m.settings) ? { t: 'create', settings: m.settings as Partial<RoomSettings> } : null;
     case 'settings': return isObj(m.settings) ? { t: 'settings', settings: m.settings as Partial<RoomSettings> } : null;
     case 'join': return typeof m.code === 'string' && m.code.length <= 16 ? { t: 'join', code: m.code } : null;
+    case 'watch': return typeof m.code === 'string' && m.code.length <= 16 ? { t: 'watch', code: m.code } : null;
+    case 'camera': {
+      const { pos, yaw, pitch } = m;
+      if (!Array.isArray(pos) || pos.length !== 3 || !pos.every((v) => num(v) && Math.abs(v) <= MAX_COORD)) return null;
+      if (!num(yaw) || !num(pitch) || Math.abs(yaw) > MAX_ANGLE) return null;
+      return { t: 'camera', pos: [pos[0], pos[1], pos[2]], yaw, pitch: clamp(pitch, -MAX_PITCH, MAX_PITCH) };
+    }
     case 'quick': return { t: 'quick' };
     case 'leave': return { t: 'leave' };
     case 'ready': return typeof m.ready === 'boolean' ? { t: 'ready', ready: m.ready } : null;
     case 'prefer': return m.role === 'any' || m.role === 'prop' || m.role === 'hunter' ? { t: 'prefer', role: m.role } : null;
     case 'hunter': return typeof m.id === 'string' && m.id.length <= 32 ? { t: 'hunter', id: m.id } : null;
     case 'start': return { t: 'start' };
-    case 'kick': return typeof m.id === 'string' && m.id.length <= 64 ? { t: 'kick', id: m.id } : null;
+    case 'kick': case 'ban': case 'unban': case 'makeHost':
+      return typeof m.id === 'string' && m.id.length <= 64 ? { t: m.t, id: m.id } : null;
+    case 'mute':
+      return typeof m.id === 'string' && m.id.length <= 64 && typeof m.muted === 'boolean' ? { t: 'mute', id: m.id, muted: m.muted } : null;
+    case 'matchControl':
+      return (m.what === 'end' || m.what === 'restart' || m.what === 'lobby') && int(m.round) ? { t: 'matchControl', what: m.what, round: m.round } : null;
     case 'chat': return typeof m.text === 'string' && m.text.length <= MAX_CHAT * 4 ? { t: 'chat', text: m.text } : null;
     case 'loaded': return int(m.round) ? { t: 'loaded', round: m.round } : null;
     case 'input': {
@@ -111,6 +124,8 @@ export function mergeSettings(
       else badMap = true;
     }
     if (typeof partial.isPublic === 'boolean') s.isPublic = partial.isPublic;
+    if (typeof partial.locked === 'boolean') s.locked = partial.locked;
+    if (typeof partial.allowSpectators === 'boolean') s.allowSpectators = partial.allowSpectators;
     if (typeof partial.caughtBecomeHunters === 'boolean') s.caughtBecomeHunters = partial.caughtBecomeHunters;
     for (const key of Object.keys(SETTING_LIMITS) as (keyof typeof SETTING_LIMITS)[]) {
       const v = partial[key];

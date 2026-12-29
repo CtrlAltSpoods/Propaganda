@@ -6,10 +6,10 @@
  */
 import type { Progress } from './levels.ts';
 import type {
-  Decoy, InputCmd, MoveState, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState, Vec3,
+  Ban, Decoy, InputCmd, MoveState, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState, Vec3,
 } from './types.ts';
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** What must block a hunter's view: the blindfold while props hide, and a prop's leaflets. */
 export type Cover = 'blindfold' | 'leaflets';
@@ -21,16 +21,35 @@ export type ClientMsg =
   | { t: 'ping'; at: number }
   | { t: 'create'; settings: Partial<RoomSettings> }
   | { t: 'join'; code: string }
+  /** Come in as a spectator. Needs a Discord sign-in, and a room whose host allows it. */
+  | { t: 'watch'; code: string }
+  /** Where a spectator's camera is, for the others to see. */
+  | { t: 'camera'; pos: Vec3; yaw: number; pitch: number }
   /** Join any open public room, or create one. */
   | { t: 'quick' }
   | { t: 'leave' }
-  | { t: 'settings'; settings: Partial<RoomSettings> } // host, lobby only
+  /** From the host. During a match the rules change from the next round on; `locked`, `maxPlayers` and `allowSpectators` count at once. */
+  | { t: 'settings'; settings: Partial<RoomSettings> }
   | { t: 'ready'; ready: boolean } // lobby
   | { t: 'prefer'; role: RolePreference } // lobby
   /** Wear this hunter model. In or out of a room; during a match it is put on for the next round. */
   | { t: 'hunter'; id: string }
   | { t: 'start' } // host, lobby only
-  | { t: 'kick'; id: string } // host
+  // Host only, at any time. The server checks each one against the host of that moment.
+  /** Sends a player away; they may come back after KICK_MS. */
+  | { t: 'kick'; id: string }
+  /** Sends a player away for as long as the room exists. */
+  | { t: 'ban'; id: string }
+  /** Lifts a ban the host made. One for cheating stays. */
+  | { t: 'unban'; id: string }
+  /** Stops everyone from hearing a player's voice. */
+  | { t: 'mute'; id: string; muted: boolean }
+  | { t: 'makeHost'; id: string }
+  /**
+   * end: on to the next round, with no winner. restart: the same round again, its points taken back.
+   * lobby: stop the match. `round` is the round the host was looking at, so a late press cannot hit the next one.
+   */
+  | { t: 'matchControl'; what: 'end' | 'restart' | 'lobby'; round: number }
   | { t: 'chat'; text: string }
   /** Map for round `round` is loaded and visible. */
   | { t: 'loaded'; round: number }
@@ -64,6 +83,14 @@ export interface PlayerSnap {
   /** Moving on the ground, for footsteps and animation. */
   moving: boolean;
   grounded: boolean;
+}
+
+/** A spectator's camera. */
+export interface CameraSnap {
+  id: string;
+  p: Vec3;
+  yaw: number;
+  pitch: number;
 }
 
 /** Private details of the receiving player. */
@@ -101,8 +128,9 @@ export type GameEvent =
   | { e: 'megaphone'; by: string; pos: Vec3 };
 
 export type ErrorCode =
-  | 'bad_request' | 'not_signed_in' | 'no_room' | 'room_full' | 'not_host'
-  | 'wrong_phase' | 'need_players' | 'bad_map' | 'rate_limited' | 'kicked' | 'banned' | 'replaced' | 'version' | 'locked';
+  | 'bad_request' | 'not_signed_in' | 'no_room' | 'room_full' | 'locked' | 'not_host'
+  | 'wrong_phase' | 'need_players' | 'bad_map' | 'rate_limited' | 'kicked' | 'banned' | 'replaced' | 'version'
+  | 'discord_only' | 'no_spectators' | 'hunter_locked';
 
 export type ServerMsg =
   | { t: 'welcome'; id: string; now: number }
@@ -111,7 +139,10 @@ export type ServerMsg =
   | { t: 'progress'; progress: Progress }
   /** Full room state: on join and whenever anything in it changes. */
   | { t: 'room'; room: RoomState }
-  | { t: 'left'; reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'closed' }
+  /** The room's ban list. Sent to the host only: when they become host and when it changes. */
+  | { t: 'bans'; bans: Ban[] }
+  /** server: the admin banned them from every room. */
+  | { t: 'left'; reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'server' | 'closed' | 'spectators_off' }
   /** Someone was caught cheating and is about to be removed. Sent to everyone in the room, them included. */
   | { t: 'cheater'; id: string; name: string }
   /**
@@ -121,8 +152,9 @@ export type ServerMsg =
    */
   | { t: 'round'; round: number; mapId: string; layoutSeed: number; role: Role; propChoices?: PropChoices }
   | { t: 'phase'; phase: Phase; endsAt: number }
-  /** 20 per second during hiding/hunting/roundEnd. Hunters are not sent props while they are blindfolded or under leaflets. */
-  | { t: 'snap'; now: number; self: SelfSnap | null; players: PlayerSnap[]; decoys: Decoy[]; events: GameEvent[] }
+  /** 20 per second during hiding/hunting/roundEnd. Hunters are not sent props while they are blindfolded or under leaflets, and spectators are not while props hide. */
+  | { t: 'snap'; now: number; self: SelfSnap | null; players: PlayerSnap[]; decoys: Decoy[]; events: GameEvent[]; cameras: CameraSnap[] }
   | { t: 'roundEnd'; winner: 'props' | 'hunters'; survivors: string[]; reason: 'time' | 'allCaught' | 'huntersOut' | 'left' }
-  | { t: 'chat'; from: string | null; name: string; text: string }
+  /** `aside`: between spectators, and sent to nobody else. */
+  | { t: 'chat'; from: string | null; name: string; text: string; aside?: true }
   | { t: 'error'; code: ErrorCode; message: string };

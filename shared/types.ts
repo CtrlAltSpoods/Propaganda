@@ -281,6 +281,10 @@ export interface RoomSettings {
   /** True: caught props join the hunters. False: they spectate. */
   caughtBecomeHunters: boolean;
   bots: number;
+  /** Nobody new may come in. Players who lost their connection still can. */
+  locked: boolean;
+  /** Lets people signed in with Discord watch without playing. The host must turn it on. */
+  allowSpectators: boolean;
 }
 
 export interface RoomPlayer {
@@ -297,21 +301,37 @@ export interface RoomPlayer {
   level: number;
   /** Id of the hunter model they wear when they hunt, from shared/hunters.ts. */
   hunter: string;
+  /** The host silenced their voice. */
+  muted: boolean;
   score: number;
   catches: number;
   ping: number;
 }
 
+/** Someone who came to watch. They are never a player, so they are not among `players`. */
+export interface RoomWatcher {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  connected: boolean;
+  /** The host has muted their voice for everyone. */
+  muted: boolean;
+}
+
 export interface RoomState {
   code: string;
   hostId: string;
+  /** What the host chose. During a match this is for the next round; the one being played keeps its own rules. */
   settings: RoomSettings;
+  /** The map being played; in the lobby, the one chosen. */
+  mapId: string;
   mapName: string;
   phase: Phase;
   /** Server time (ms) when the current phase ends; 0 = open-ended. */
   phaseEndsAt: number;
   round: number;
   players: RoomPlayer[];
+  watchers: RoomWatcher[];
 }
 
 export interface RoomSummary {
@@ -321,6 +341,9 @@ export interface RoomSummary {
   players: number;
   maxPlayers: number;
   phase: Phase;
+  /** The host allows spectators. */
+  allowSpectators: boolean;
+  watchers: number;
 }
 
 export interface Decoy {
@@ -336,4 +359,23 @@ export interface Ban {
   name: string;
   /** cheating: the game caught them. host: the host's choice. */
   reason: 'cheating' | 'host';
+}
+
+/** One ban as the admin sees it, current or past. */
+export interface BanRecord {
+  /** Of the record, not the player. */
+  id: string;
+  /** `d_<Discord user ID>`, or `g_...` for a guest. */
+  playerId: string;
+  /** What they were called at the time. */
+  name: string;
+  reason: Ban['reason'];
+  /** Code of the room it happened in. */
+  room: string;
+  /** When it happened, in ms. */
+  at: number;
+  /** The admin extended it to the whole server. It then lasts until the admin lifts it. */
+  server: boolean;
+  /** Null while it keeps the player out. admin or host: who lifted it. room: the room closed. */
+  ended: { at: number; how: 'admin' | 'host' | 'room' } | null;
 }

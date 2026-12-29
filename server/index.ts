@@ -1,6 +1,7 @@
 /** Starts the game server. Settings are described in .env.example. */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createBanBook } from './admin/bans.ts';
 import { createHub } from './game/hub.ts';
 import { createApp } from './http/app.ts';
 import { ConfigError, readConfig, resolveSessionSecret } from './http/config.ts';
@@ -24,8 +25,9 @@ async function main(): Promise<void> {
   const packsDir = path.join(root, 'packs');
   const maps = await createMapStore({ dir: path.join(config.dataDir, 'maps'), log, packsDir });
   const levels = await openLevelBook({ file: path.join(config.dataDir, 'levels.json'), log });
-  const hub = createHub({ maps, log, levels });
-  const app = await createApp({ config, sessionSecret, maps, hub, levels, log, clientDir: path.join(root, 'dist'), packsDir });
+  const bans = await createBanBook({ file: path.join(config.dataDir, 'bans.json'), log, admins: config.admins });
+  const hub = createHub({ maps, log, bans, levels });
+  const app = await createApp({ config, sessionSecret, maps, hub, bans, levels, log, clientDir: path.join(root, 'dist'), packsDir });
 
   const stop = (signal: string) => {
     log.info(`${signal}: closing`);
@@ -39,7 +41,7 @@ async function main(): Promise<void> {
   process.once('SIGINT', stop);
 
   const port = await app.listen(config.port);
-  log.info(`Propergander is running on port ${port}`, { publicUrl: config.publicUrl, discord: config.discord !== null });
+  log.info(`Propergander is running on port ${port}`, { publicUrl: config.publicUrl, discord: config.discord !== null, admins: config.admins.size });
 }
 
 main().catch((err: unknown) => {

@@ -5,7 +5,8 @@ import { DEFAULT_HUNTER } from '../../shared/hunters.ts';
 import { INK } from '../../shared/palette.ts';
 import { getProp } from '../../shared/props/catalog.ts';
 import type { Decoy, Part, Role, SurfaceKind, Vec3 } from '../../shared/types.ts';
-import type { RenderPlayer } from '../contracts.ts';
+import type { RenderCamera, RenderPlayer } from '../contracts.ts';
+import { CameraFleet } from './cameras.ts';
 import { hunterKit, hunterOf } from './hunters/index.ts';
 import { mergeShaped, type PosterHunter, RIG, type Rig } from './hunters/kit.ts';
 import type { Materials } from './look.ts';
@@ -254,13 +255,17 @@ export class Cast {
   readonly tags = new THREE.Group();
   private readonly actors = new Map<string, Actor>();
   private readonly decoys = new Map<number, { prop: string; object: THREE.Object3D }>();
+  private readonly cameras: CameraFleet;
 
   /** people holds realistic characters; without it everyone is drawn from blocks. */
   constructor(
     private readonly world: World, private readonly mats: Materials, private readonly people: People | null = null,
     /** Called with each new figure, disguise and decoy; a realistic map uses it to light them from its probes. */
     public dress: ((o: THREE.Object3D) => void) | null = null,
-  ) {}
+  ) {
+    this.cameras = new CameraFleet(mats.opaque, this.tags, makeTag, dropTag);
+    this.group.add(this.cameras.mesh);
+  }
 
   position(id: string): THREE.Vector3 | null {
     return this.actors.get(id)?.last ?? null;
@@ -270,7 +275,8 @@ export class Cast {
     return this.actors.get(id)?.height ?? PERSON.height;
   }
 
-  update(players: readonly RenderPlayer[], decoys: readonly Decoy[], dt: number, camera: THREE.Camera): void {
+  update(players: readonly RenderPlayer[], decoys: readonly Decoy[], dt: number, camera: THREE.Camera, cameras: readonly RenderCamera[] = []): void {
+    this.cameras.update(cameras, dt, camera.position);
     const seen = new Set<string>();
     for (const p of players) {
       if (p.role === 'spectator') continue;
@@ -354,6 +360,7 @@ export class Cast {
 
   dispose(): void {
     for (const a of this.actors.values()) dropTag(a);
+    this.cameras.dispose();
     this.actors.clear();
     this.decoys.clear();
     this.group.removeFromParent();

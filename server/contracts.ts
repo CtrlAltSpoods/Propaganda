@@ -2,7 +2,7 @@
 import type { WebSocket } from 'ws';
 import type { CollisionWorld } from '../shared/physics/index.ts';
 import type {
-  ActiveProp, Decoy, Identity, InputCmd, LoadedMap, MapSummary, MoveState, Phase, PropChoices, Role, RoomSummary,
+  ActiveProp, Ban, BanRecord, Decoy, Identity, InputCmd, LoadedMap, MapSummary, MoveState, Phase, PropChoices, Role, RoomSummary,
 } from '../shared/types.ts';
 import type { ClientMsg } from '../shared/protocol.ts';
 
@@ -51,7 +51,36 @@ export interface LevelBook {
   flush(): Promise<boolean>;
 }
 
-// server/game/hub.ts: export function createHub(opts: { maps: MapStore; log: Logger; levels?: LevelBook }): Hub
+/** What the hub does when the admin changes a ban. */
+export interface BanWatcher {
+  lifted(room: string, playerId: string): void;
+  /** Somebody is now banned from the whole server: remove whoever `onServer` says it covers. */
+  extended(): void;
+}
+
+// server/admin/bans.ts: export function createBanBook(opts: { file; log; admins; now? }): Promise<BanBook>
+export interface BanBook {
+  watch(watcher: BanWatcher): void;
+  // ---- what rooms report
+  add(room: string, ban: Ban, device: string | null): void;
+  hostLifted(room: string, playerId: string): void;
+  roomClosed(room: string): void;
+  /** Is this person, or the browser they use, banned from the whole server? */
+  onServer(playerId: string, device: string | null): boolean;
+  // ---- the admin's side. `id` is a BanRecord's
+  /** Current and past, newest first. */
+  list(): BanRecord[];
+  /** Ends any ban, one for cheating included. */
+  lift(id: string): 'ok' | 'missing' | 'done';
+  /** Makes a ban, current or past, cover the whole server until it is lifted. */
+  extend(id: string): 'ok' | 'missing' | 'done' | 'admin';
+  /** Deletes a past ban. */
+  forget(id: string): 'ok' | 'missing' | 'current';
+  /** Resolves when every change is on disk; false when that failed. */
+  flush(): Promise<boolean>;
+}
+
+// server/game/hub.ts: export function createHub(opts: { maps: MapStore; log: Logger; bans?: BanBook; levels?: LevelBook }): Hub
 export interface Hub {
   /** Takes over an authenticated socket. `device` marks the browser, whoever is signed in on it. */
   attach(ws: WebSocket, identity: Identity, device?: string | null): void;
