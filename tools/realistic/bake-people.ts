@@ -31,7 +31,7 @@ import { PERSON } from '../../shared/constants.ts';
 import { PACKS, rocketbox } from './fetch.ts';
 import { createIo, writeVariant } from './kit.ts';
 import type { ClipSpec, PersonSpec, Pose } from './people-page.ts';
-import { bleed, dye, type Dye, flipGreen, greenLean, type Picture, shrink } from './people-textures.ts';
+import { bleed, dye, type Dye, flipGreen, greenLean, paintOver, type Patch, type Picture, shrink } from './people-textures.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(PACKS, 'people');
@@ -53,6 +53,8 @@ interface Person {
   out?: string;
   /** A costume: the body's picture is redrawn as one cloth all over. */
   dye?: Dye;
+  /** Places on a part's pictures to paint over with plain cloth. */
+  plain?: Record<string, Patch[]>;
 }
 
 const GUEST = ['body', 'head', 'opacity'];
@@ -73,10 +75,16 @@ export const PEOPLE: Person[] = [
  * a body without its head, dyed to white fleece or black fur, which the game
  * tops with the mascot's head.
  */
+/**
+ * The scanned officer wears a real country's flag on one sleeve and a real
+ * police force's badge on the other. The game shows no real countries or
+ * forces, so both are painted over, on the costumes made from this body too.
+ */
+const NO_INSIGNIA = { body: [{ x: 0.108, y: 0.496, w: 0.074, h: 0.054 }, { x: 0.812, y: 0.49, w: 0.076, h: 0.077 }] };
 // The officer's own body, because long sleeves, trousers and boots make the better suit.
-const COSTUME = { sex: 'm' as const, folder: 'Professions/Police_Male_01', code: 'm220', parts: ['body'], drop: ['head', 'equipment', 'pistol'] };
+const COSTUME = { sex: 'm' as const, folder: 'Professions/Police_Male_01', code: 'm220', parts: ['body'], drop: ['head', 'equipment', 'pistol'], plain: NO_INSIGNIA };
 export const HUNTER_BODIES: Person[] = [
-  { id: 'police', role: 'hunter', sex: 'm', folder: 'Professions/Police_Male_01', code: 'm220', parts: ['body', 'head', 'equipment'], drop: ['pistol'], out: 'hunters' },
+  { id: 'police', role: 'hunter', sex: 'm', folder: 'Professions/Police_Male_01', code: 'm220', parts: ['body', 'head', 'equipment'], drop: ['pistol'], out: 'hunters', plain: NO_INSIGNIA },
   { id: 'gander', role: 'hunter', ...COSTUME, out: 'hunters', dye: 'fleece' },
   { id: 'gorilla', role: 'hunter', ...COSTUME, out: 'hunters', dye: 'fur' },
 ];
@@ -266,13 +274,14 @@ for (const p of [...PEOPLE, ...HUNTER_BODIES]) {
 
   const pictures = new Map<string, { colour: Picture; normal?: Picture }>();
   for (const part of p.parts) {
-    const scanned = tga(join(textures, `${p.code}_${part}_color.tga`));
+    const plain = p.plain?.[part] ?? [];
+    const scanned = paintOver(tga(join(textures, `${p.code}_${part}_color.tga`)), plain);
     const colour = p.dye && part === 'body' ? dye(scanned, p.dye) : scanned;
     if (part === 'opacity') {
       pictures.set(part, { colour });
       continue;
     }
-    let normal = tga(join(textures, `${p.code}_${part}_normal.tga`));
+    let normal = paintOver(tga(join(textures, `${p.code}_${part}_normal.tga`)), plain);
     const lean = greenLean(await (async () => {
       // Judged at a size where one pixel's noise does not drown the shape.
       const k = 512 / Math.max(normal.width, normal.height);

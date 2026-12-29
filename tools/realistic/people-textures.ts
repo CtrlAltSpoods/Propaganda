@@ -169,3 +169,34 @@ export function dye(p: Picture, kind: Dye): Picture {
   }
   return { data, width: p.width, height: p.height };
 }
+
+/** A rectangle of a picture, in shares of its width and height, so it holds at any size. */
+export interface Patch { x: number; y: number; w: number; h: number }
+
+/**
+ * Paints over what is printed inside each rectangle with the cloth around it:
+ * every pixel is mixed from the four pixels straight out at the rectangle's
+ * edges, nearest counting most. Folds running through are kept roughly; a
+ * badge, flag or word is gone. Used on colour and normal maps alike.
+ */
+export function paintOver(p: Picture, patches: Patch[]): Picture {
+  const data = new Uint8Array(p.data);
+  const at = (x: number, y: number) => (y * p.width + x) * 4;
+  for (const r of patches) {
+    const x0 = Math.max(1, Math.round(r.x * p.width)), x1 = Math.min(p.width - 2, Math.round((r.x + r.w) * p.width));
+    const y0 = Math.max(1, Math.round(r.y * p.height)), y1 = Math.min(p.height - 2, Math.round((r.y + r.h) * p.height));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const fromLeft = x - x0 + 1, fromRight = x1 - x + 1, fromTop = y - y0 + 1, fromBottom = y1 - y + 1;
+        const edges: [number, number][] = [
+          [at(x0 - 1, y), 1 / fromLeft], [at(x1 + 1, y), 1 / fromRight],
+          [at(x, y0 - 1), 1 / fromTop], [at(x, y1 + 1), 1 / fromBottom],
+        ];
+        const whole = edges.reduce((n, e) => n + e[1], 0);
+        const o = at(x, y);
+        for (let c = 0; c < 3; c++) data[o + c] = Math.round(edges.reduce((n, [i, k]) => n + p.data[i + c]! * k, 0) / whole);
+      }
+    }
+  }
+  return { data, width: p.width, height: p.height };
+}
