@@ -124,10 +124,14 @@ On a touch screen everything has a button.
 - **The host** can kick, ban, mute or hand over the room, lock it, end or restart a round, and choose the next map without
   stopping the match. Open the menu with <kbd>H</kbd>.
 - **The admin** of the server sees every ban, and can lift it or extend it to the whole server.
+- **Name tags:** the host can stop props from seeing each other's names. Spectators still see them, and
+  flying cameras keep their names.
+- **The host comes back:** if the host drops out, someone else stands in until they rejoin.
+- **Discord only:** with Discord sign-in set up, the admin can turn off guest play.
 - **Custom sounds:** the admin can replace the music, taunts, alerts and effects with MP3, M4A or WAV files, and rename
   the taunts they replace.
-- **Cheat detection:** a hunter who removes their blindfold from the page is banned from the room, with a siren for
-  everyone. The server also sends blindfolded hunters no props at all, runs all movement and shooting itself, and bans
+- **Cheat detection:** a hunter who removes their blindfold from the page is banned from the room, with a siren and
+  a big notice for everyone. The server also sends blindfolded hunters no props at all, runs all movement and shooting itself, and bans
   speed hacks, aimbots and players who keep shooting bait that only a cheat can see. The admin's ban list says what
   each one was caught at. No check catches every cheat.
 
@@ -257,7 +261,7 @@ container with it, sign in, and **Admin** appears at the top of the home screen.
 | `SESSION_SECRET` | made for you | Signs the sign-in cookies. Kept in the data folder. |
 | `PUID`, `PGID` | `99`, `100` | Owner of the data folder. The defaults suit Unraid. |
 
-Everything worth backing up is in `/data`: imported maps, levels, bans, custom sounds and the sign-in key.
+Everything worth backing up is in `/data`: imported maps, levels, bans, custom sounds, the admin's settings and the sign-in key.
 
 ### Without Docker
 
