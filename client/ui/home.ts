@@ -1,11 +1,11 @@
 import type { RoomSummary } from '../../shared/types.ts';
-import { TAUNT_NAMES } from '../contracts.ts';
 import { wordmark } from './brand.ts';
 import type { Ctx, View } from './context.ts';
 import { attr, button, disable, h, keyed, show, text } from './dom.ts';
 import { PHASE_TEXT, plural, roomCode } from './format.ts';
 import { HELP, TOUCH_HELP } from './keys.ts';
 import { mapLibrary } from './maps.ts';
+import { watchTauntNames } from './taunts.ts';
 
 export function avatar(url: string | null, name: string): HTMLElement {
   const letter = h('span', { class: 'avatar', 'aria-hidden': 'true' }, [...name][0]?.toUpperCase() ?? '?');
@@ -21,6 +21,8 @@ const keyRows = (rows: readonly (readonly [string, string])[]) =>
 export const HOME_SCREEN = 'For a full screen on iPhone or iPad, tap Share, then Add to Home Screen, and start the game from its new icon.';
 
 export function helpText(): HTMLElement {
+  const taunts = h('p', { class: 'hint' });
+  watchTauntNames((names) => text(taunts, `Taunts, in order: ${names.join(', ')}.`));
   return h('div', { class: 'help' },
     h('section', { class: 'for-touch touch-help' }, h('h3', {}, 'On a touch screen'),
       h('ul', {}, ...TOUCH_HELP.map((line) => h('li', {}, line))),
@@ -30,7 +32,7 @@ export function helpText(): HTMLElement {
     h('section', { class: 'side-hunter' }, h('h3', {}, 'Hunters'),
       h('p', {}, 'Wait out the hiding time, then stamp whatever looks wrong. Every innocent object you stamp costs health, and at zero you are out for the round.'), keyRows(HELP.hunter)),
     h('section', {}, h('h3', {}, 'Everyone'), keyRows(HELP.both),
-      h('p', { class: 'hint' }, `Taunts, in order: ${TAUNT_NAMES.join(', ')}.`)));
+      taunts));
 }
 
 export function homeScreen(ctx: Ctx): View {

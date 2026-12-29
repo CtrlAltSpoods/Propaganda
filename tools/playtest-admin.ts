@@ -7,11 +7,11 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright-core';
 import { WebSocket } from 'ws';
 import { createSigner } from '../server/auth/session.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
 import type { Identity } from '../shared/types.ts';
+import { launchChrome } from './chrome.ts';
 
 const PORT = '3177', base = `http://localhost:${PORT}`, SECRET = 'playtest-secret-of-no-value-whatever', BOSS = '80351110224678912';
 const out = resolve(process.argv[2] ?? 'test-output');
@@ -53,7 +53,7 @@ const server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
 });
 let said = '';
 for (const s of [server.stdout, server.stderr]) s.on('data', (d) => { said += String(d); });
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await launchChrome();
 
 try {
   await until('the server', () => said.includes('is running'), 30_000);
