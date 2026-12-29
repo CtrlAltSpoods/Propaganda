@@ -24,10 +24,15 @@ export interface CustomSound {
   name: string;
   seconds: number;
   bytes: number;
+  /** What the admin calls it, when that is not the usual name. Only taunts have one, as players see their names. */
+  label?: string;
 }
 /** Sounds that are not listed play their default. */
 export type CustomSounds = Partial<Record<SoundId, CustomSound>>;
 
+export const isTaunt = (id: SoundId) => id.startsWith('taunt_');
+/** Names must fit the taunt buttons on a phone. */
+export const MAX_TAUNT_NAME = 14;
 export const isMusic = (id: SoundId) => id.startsWith('music_');
 export const maxSeconds = (id: SoundId): number => SECONDS[id];
 export const maxBytes = (id: SoundId) => (isMusic(id) ? 20 : 2) * 1024 * 1024;

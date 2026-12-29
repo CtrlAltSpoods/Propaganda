@@ -236,7 +236,9 @@ export interface AdminActions {
   /** The sounds replaced by the admin's own. The changes below resolve to the new list. */
   sounds(): Promise<CustomSounds>;
   saveSound(id: SoundId, file: File, onProgress: (fraction: number) => void): Promise<CustomSounds>;
-  /** Back to the default. */
+  /** Names a replaced taunt for every player; an empty name brings the usual one back. */
+  nameTaunt(id: SoundId, name: string): Promise<CustomSounds>;
+  /** Back to the default, with its usual name. */
   resetSound(id: SoundId): Promise<CustomSounds>;
 }
 

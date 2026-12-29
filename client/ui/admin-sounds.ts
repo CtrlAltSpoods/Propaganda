@@ -1,5 +1,5 @@
 /** The admin's page of sounds: hear each one, put a file in its place, or go back to the default. */
-import { isMusic, maxBytes, maxSeconds, type CustomSounds, type SoundId } from '../../shared/sounds.ts';
+import { isMusic, isTaunt, MAX_TAUNT_NAME, maxBytes, maxSeconds, type CustomSounds, type SoundId } from '../../shared/sounds.ts';
 import { TAUNT_NAMES } from '../contracts.ts';
 import type { AdminPage } from './admin.ts';
 import type { Ctx } from './context.ts';
@@ -20,7 +20,7 @@ const SOUNDS: Record<SoundId, [name: string, when: string]> = {
   countdown: ['Countdown', 'Each of the last seconds.'],
   win: ['Round won', 'For the side that won.'],
   lose: ['Round lost', 'For the side that lost.'],
-  cheater: ['Cheater caught', 'The boos and siren, for the whole room.'],
+  cheater: ['Cheater caught', 'The siren, for the whole room.'],
   shot: ['Stamp', 'A hunter stamps.'],
   shot_wrong: ['Wrong stamp', 'A hunter stamps something innocent.'],
   hit: ['Hit', 'Your stamp hits a player.'],
@@ -45,7 +45,7 @@ const SOUNDS: Record<SoundId, [name: string, when: string]> = {
 };
 const GROUPS: [string, (id: SoundId) => boolean][] = [
   ['Music', isMusic],
-  ['Taunts', (id) => id.startsWith('taunt_')],
+  ['Taunts', isTaunt],
   ['Alerts', (id) => ['round_start', 'hunt_start', 'countdown', 'win', 'lose', 'cheater'].includes(id)],
   ['Background', (id) => id.startsWith('bed_')],
   ['Buttons', (id) => id.startsWith('ui_')],
@@ -98,7 +98,8 @@ export function soundsPage(ctx: Ctx): AdminPage {
   }
 
   function row(id: SoundId) {
-    const [name, when] = SOUNDS[id];
+    const [usual, when] = SOUNDS[id];
+    let name = usual;
     let working = false;
     let sure = 0;
     const state = h('p', { class: 'facts' });
@@ -109,8 +110,14 @@ export function soundsPage(ctx: Ctx): AdminPage {
     const playOwn = player(id, true, 'Play yours');
     const choose = button('', () => input.click(), 'small');
     const reset = button('', () => void back(), 'plain small');
+    const heading = h('strong');
+    const label = h('input', { type: 'text', maxlength: MAX_TAUNT_NAME, autocomplete: 'off', placeholder: usual, 'aria-label': `Name players see for taunt: ${usual}` });
+    const rename = h('button', { type: 'submit', class: 'btn plain small' }, 'Save name');
+    attr(rename, 'aria-label', `Save name: ${usual}`);
+    const naming = h('form', { class: 'sound-name', onsubmit: (e: Event) => { e.preventDefault(); void named(); } }, label, rename);
+    label.addEventListener('input', () => draw());
     const el = h('li', { class: 'sound' },
-      h('div', { class: 'sound-text' }, h('strong', {}, name), h('span', { class: 'facts' }, when), state, bar, wrong),
+      h('div', { class: 'sound-text' }, heading, h('span', { class: 'facts' }, when), state, isTaunt(id) && naming, bar, wrong),
       h('div', { class: 'actions' }, playDefault, playOwn, choose, reset, input));
     el.addEventListener('dragover', (e) => { e.preventDefault(); flag(el, 'over', true); });
     el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget as Node)) flag(el, 'over', false); });
@@ -122,10 +129,18 @@ export function soundsPage(ctx: Ctx): AdminPage {
 
     function draw() {
       const own = sounds[id];
+      const before = name;
+      name = own?.label ?? usual;
+      text(heading, name === usual ? usual : `${name} (was ${usual})`);
+      // Only a new name from the server replaces what is being typed.
+      if (name !== before || !own) label.value = own?.label ?? '';
+      show(naming, !!own);
+      disable(rename, working || label.value.trim() === (own?.label ?? ''));
       flag(el, 'own', !!own);
       if (!working) text(state, own ? `Yours: ${own.name}, ${duration(own.seconds)}` : `Default. Takes a file ${limit(id)}.`);
       show(bar, working);
       show(playOwn, !!own);
+      attr(playOwn, 'aria-label', `Play yours: ${name}`);
       show(reset, !!own);
       text(choose, own ? 'Replace' : 'Upload');
       attr(choose, 'aria-label', `${own ? 'Replace' : 'Upload'}: ${name}`);
@@ -160,6 +175,11 @@ export function soundsPage(ctx: Ctx): AdminPage {
         text(state, `Uploading, ${Math.floor(f * 100)}%`);
       }), `${name} is now your sound.`);
     }
+    async function named() {
+      if (working || !sounds[id]) return;
+      const next = label.value.trim();
+      await change(() => ctx.actions.admin.nameTaunt(id, next), next ? `${usual} is now called ${next}.` : `${usual} has its usual name again.`);
+    }
     async function back() {
       if (!sure) {
         sure = window.setTimeout(() => { sure = 0; draw(); }, 4000);
@@ -167,7 +187,7 @@ export function soundsPage(ctx: Ctx): AdminPage {
       }
       clearTimeout(sure);
       sure = 0;
-      await change(() => ctx.actions.admin.resetSound(id), `${name} is back to the default.`);
+      await change(() => ctx.actions.admin.resetSound(id), `${usual} is back to the default.`);
     }
     rows.set(id, { draw });
     draw();
@@ -177,7 +197,7 @@ export function soundsPage(ctx: Ctx): AdminPage {
   const lists = new Map(GROUPS.map(([title]) => [title, h('ul', { class: 'sounds' })]));
   for (const id of Object.keys(SOUNDS) as SoundId[]) lists.get(GROUPS.find(([, has]) => has(id))![0])!.append(row(id));
   const el = h('div', { class: 'sound-page' },
-    h('p', {}, 'Your files replace the defaults for everyone on this server, in every room. Players already here hear a change from their next round.'),
+    h('p', {}, 'Your files replace the defaults for everyone on this server, in every room. Taunts you replace can have a name of your own too. Players already here get a change from their next round.'),
     h('p', { class: 'hint' }, 'MP3, M4A and WAV files work on every device. The game evens out how loud they are, and a file that cannot be played gives way to the default.'),
     problem,
     ...SHOWN.map((title) => h('section', {}, h('h3', {}, title), lists.get(title))));

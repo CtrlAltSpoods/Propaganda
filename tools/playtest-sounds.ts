@@ -41,10 +41,11 @@ const alert = wav('alert.wav', 1.7, 0.5);
 const junk = join(work, 'junk.mp3');
 writeFileSync(junk, 'this is not music');
 
-const ADMIN = '80351110224678912', SECRET = 'playtest-only-'.repeat(3);
+// The second admin is free to use the menu while the first is in a round.
+const ADMIN = '80351110224678912', DEPUTY = '80351110224678913', SECRET = 'playtest-only-'.repeat(3);
 const server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
   cwd: fileURLToPath(new URL('..', import.meta.url)), stdio: ['ignore', 'ignore', 'inherit'],
-  env: { ...process.env, PORT: String(PORT), DATA_DIR: join(work, 'data'), PUBLIC_URL: base, SESSION_SECRET: SECRET, DISCORD_CLIENT_ID: '1', DISCORD_CLIENT_SECRET: '2', ADMIN_DISCORD_ID: ADMIN },
+  env: { ...process.env, PORT: String(PORT), DATA_DIR: join(work, 'data'), PUBLIC_URL: base, SESSION_SECRET: SECRET, DISCORD_CLIENT_ID: '1', DISCORD_CLIENT_SECRET: '2', ADMIN_DISCORD_ID: `${ADMIN},${DEPUTY}` },
 });
 const browser = await launchChrome();
 
@@ -113,6 +114,14 @@ try {
   await upload('Hunt starts', alert);
   await upload('Round starts', alert);
   for (const name of ['Bugle', 'Squeak', 'Honk', 'Slide Whistle', 'Announcement', 'Cuckoo', 'Rattle', 'Tuba']) await upload(name, taunt);
+  // One long and wide, one in words.
+  const rename = async (usual: string, to: string) => {
+    await boss.getByLabel(`Name players see for taunt: ${usual}`).fill(to);
+    await boss.getByRole('button', { name: `Save name: ${usual}` }).click();
+    await boss.locator('.sound strong', { hasText: to ? `${to} (was ${usual})` : new RegExp(`^${usual}$`) }).waitFor();
+  };
+  for (const name of ['Bugle', 'Squeak', 'Slide Whistle', 'Announcement', 'Cuckoo', 'Rattle', 'Tuba']) await rename(name, 'WWWWWWWWWWWWWW');
+  await rename('Honk', 'Angry Goose');
   await row('Jump').locator('input[type=file]').setInputFiles(alert);
   await row('Jump').locator('.error', { hasText: 'at most 1 second' }).waitFor();
   await row('Landing').locator('input[type=file]').setInputFiles(junk);
@@ -126,7 +135,7 @@ try {
     await boss.waitForTimeout(600);
     return (await played(boss)).slice(before).filter((s) => !near(s.seconds, 0.16, 0.01) && s.seconds > 0.1);
   };
-  const own = (await hear('Play yours: Honk')).at(-1);
+  const own = (await hear('Play yours: Angry Goose')).at(-1);
   check(!!own && own.seconds > 1 && own.seconds < 1.5 && own.channels === 1 && near(own.loud, 0.25, 0.03), `your taunt plays as loud as the defaults: ${JSON.stringify(own)}`);
   const standard = (await hear('Play default: Honk')).at(-1);
   check(!!standard && near(standard.seconds, 2, 0.01), `the default taunt still plays: ${JSON.stringify(standard)}`);
@@ -159,6 +168,33 @@ try {
   await boss.getByRole('button', { name: 'Start' }).click();
   await bob.locator('.focus-button').waitFor({ timeout: 60_000 });
   await bob.locator('.focus-button').click();
+
+  // ---- the names, on the buttons of phones and in the help
+  const tray = `(() => {
+    const box = document.querySelector('.tp-taunts');
+    const pad = box.closest('.touch-pad');
+    box.hidden = pad.hidden = false;
+    for (const other of pad.parentElement.children) if (other !== pad) other.style.visibility = 'hidden';
+    const all = [...box.children].map((b) => {
+      const r = b.getBoundingClientRect(), s = b.firstElementChild.getBoundingClientRect();
+      return { name: b.textContent, fits: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && s.left >= r.left && s.right <= r.right && s.top >= r.top && s.bottom <= r.bottom };
+    });
+    return { names: all.map((b) => b.name), bad: all.filter((b) => !b.fits).length };
+  })()`;
+  const help = (p: Page) => p.evaluate(`[...document.querySelectorAll('.help .hint')].map((e) => e.textContent).filter((t) => t.startsWith('Taunts, in order'))`) as Promise<string[]>;
+  const wide = 'WWWWWWWWWWWWWW', shown = ['Any', wide, wide, 'Angry Goose', wide, wide, wide, wide, wide];
+  const phone = await open('Pat');
+  await phone.getByRole('button', { name: 'Create a private room' }).waitFor();
+  for (const [width, height] of [[360, 640], [390, 780], [667, 375]] as const) {
+    await phone.setViewportSize({ width, height });
+    await phone.waitForTimeout(200);
+    const seen = await phone.evaluate(tray) as { names: string[]; bad: number };
+    check(seen.names.join() === shown.join() && seen.bad === 0, `the new names fit the taunt buttons at ${width} by ${height}: ${seen.bad} do not`);
+    await phone.screenshot({ path: `${out}/5-buttons-${width}.png` });
+  }
+  const lines = await help(bob);
+  check(lines.length === 2 && lines.every((l) => l.includes(', Angry Goose, ')), `the help and the pause menu say the new name: ${lines[0]}`);
+
   const from = Date.now();
   let heard: Played[] = [];
   while (Date.now() - from < 90_000) {
@@ -174,6 +210,18 @@ try {
   check(!heard.some((s) => s.placed && near(s.seconds, 2, 0.005)), 'no default taunt is heard');
   const songs = heard.filter((s) => s.loop && s.seconds > 50);
   check(songs.length > 1, `your hunting music plays: ${JSON.stringify(songs)}`);
+
+  // ---- back to the default, and so to the usual name
+  const again = await open('Deputy', createSigner(SECRET).sign('session', { sid: 'playtest-2', identity: { ...identity, id: `d_${DEPUTY}`, name: 'Deputy' }, issued: Date.now() }, 3600));
+  await again.getByRole('button', { name: 'Admin' }).click();
+  await again.getByRole('tab', { name: 'Sounds' }).click();
+  await again.getByRole('button', { name: 'Use default: Angry Goose' }).click();
+  await again.getByRole('button', { name: 'Remove yours and use the default: Angry Goose' }).click();
+  await again.getByRole('button', { name: 'Upload: Honk' }).waitFor();
+  await again.screenshot({ path: `${out}/6-restored.png` });
+  await phone.reload();
+  await phone.waitForFunction(`document.querySelector('.tp-taunts')?.textContent.includes('Honk')`);
+  check((await help(phone)).every((l) => l.includes(', Honk, ')), 'with the default sound, the usual name is back');
 } catch (err) {
   issues.push(err instanceof Error ? err.message : String(err));
   let i = 0;

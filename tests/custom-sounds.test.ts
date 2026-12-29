@@ -7,6 +7,8 @@ import { loudness } from '../client/audio/dsp.ts';
 import { MUSIC_RATE, renderTrack, type Track } from '../client/audio/music.ts';
 import { SFX } from '../client/audio/sfx.ts';
 import { background } from '../client/audio/space.ts';
+import { TAUNT_NAMES } from '../client/contracts.ts';
+import { tauntNames } from '../client/ui/taunts.ts';
 import { createSigner } from '../server/auth/session.ts';
 import { createBanBook } from '../server/admin/bans.ts';
 import type { Hub, Logger, MapStore } from '../server/contracts.ts';
@@ -14,7 +16,7 @@ import { createApp } from '../server/http/app.ts';
 import { readConfig } from '../server/http/config.ts';
 import { probeSound } from '../server/sounds/probe.ts';
 import { TAUNT_COOLDOWN_MS, TAUNT_COUNT } from '../shared/constants.ts';
-import { type CustomSounds, maxSeconds, SOUND_IDS } from '../shared/sounds.ts';
+import { type CustomSounds, MAX_TAUNT_NAME, maxSeconds, SOUND_IDS } from '../shared/sounds.ts';
 import type { Identity } from '../shared/types.ts';
 
 const cleanups: (() => Promise<unknown> | void)[] = [];
@@ -183,6 +185,48 @@ describe('the server', () => {
     expect((await s.put('music_menu', mp3(90))).status).toBe(200);
     expect((await s.list()).taunt_2).toEqual(before.taunt_2);
     for (const bad of ['index.json', '..%2Findex.json', 'taunt_2-0000000000000000.mp3']) expect((await s.call(`/api/sounds/${bad}`)).status).toBe(404);
+  });
+
+  it('names a replaced taunt until the default is back', async () => {
+    const s = await start();
+    const name = (id: string, body: unknown, who = boss) =>
+      s.call(`/api/admin/sounds/${id}/name`, who, { method: 'PUT', body: JSON.stringify(body) });
+    const label = async () => (await s.list()).taunt_3?.label;
+    await s.put('win', mp3(1));
+    // Nothing to name yet, and nothing but taunts has a name.
+    expect((await name('taunt_3', { name: 'Quack' })).status).toBe(422);
+    expect((await name('win', { name: 'Quack' })).status).toBe(422);
+    expect((await name('nonsense', { name: 'Quack' })).status).toBe(404);
+    await s.put('taunt_3', mp3(1));
+    for (const [who, status] of [['', 401], [cookie('g_1', 'guest'), 403]] as const) expect((await name('taunt_3', { name: 'Quack' }, who)).status).toBe(status);
+    for (const bad of [{}, { name: 5 }, null]) expect((await name('taunt_3', bad)).status).toBe(400);
+    expect((await name('taunt_3', { name: 'fifteen letters' })).status).toBe(422);
+    expect(await label()).toBeUndefined();
+
+    const done = await name('taunt_3', { name: '  Big\u202E  Quack ' });
+    expect(done.status).toBe(200);
+    expect(await done.json()).toEqual(await s.list());
+    expect(await label()).toBe('Big Quack');
+    expect(tauntNames(await s.list())).toEqual(TAUNT_NAMES.map((n, i) => (i === 2 ? 'Big Quack' : n)));
+    // Another file keeps the name, also when both arrive at once, and so does a restart.
+    await Promise.all([name('taunt_3', { name: 'Moo' }), s.put('taunt_3', mp3(2))]);
+    expect(await label()).toBe('Moo');
+    await s.app.close();
+    const again = await start(s.dir);
+    expect((await again.list()).taunt_3).toMatchObject({ label: 'Moo' });
+    const rename = (to: string) => again.call('/api/admin/sounds/taunt_3/name', boss, { method: 'PUT', body: JSON.stringify({ name: to }) });
+    await rename(' ');
+    expect((await again.list()).taunt_3).not.toHaveProperty('label');
+    // The default comes back under its usual name, and a later file starts with that too.
+    await rename('Moo');
+    await again.call('/api/admin/sounds/taunt_3', boss, { method: 'DELETE' });
+    expect(tauntNames(await again.list())).toEqual([...TAUNT_NAMES]);
+    await again.put('taunt_3', mp3(1));
+    expect((await again.list()).taunt_3).not.toHaveProperty('label');
+  });
+
+  it('has room for every usual name', () => {
+    for (const n of TAUNT_NAMES) expect(n.length).toBeLessThanOrEqual(MAX_TAUNT_NAME);
   });
 
   it('keeps sounds over a restart, and does without one whose file is gone', async () => {

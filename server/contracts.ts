@@ -44,7 +44,9 @@ export interface SoundStore {
   filePath(file: string): string | null;
   /** Checks and saves, in place of any earlier one. Throws SoundError with a message fit for the admin. */
   save(id: SoundId, bytes: Uint8Array, name: string): Promise<void>;
-  /** Back to the default. */
+  /** Names a replaced taunt, or gives it back its usual name when `label` is empty. Throws SoundError like `save`. */
+  label(id: SoundId, label: string): Promise<void>;
+  /** Back to the default, with its usual name. */
   reset(id: SoundId): Promise<void>;
 }
 

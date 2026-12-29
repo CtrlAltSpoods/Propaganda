@@ -89,6 +89,8 @@ export const api = {
   sounds: () => call<CustomSounds>('/api/sounds'),
   saveSound: (id: SoundId, file: File, onProgress: (fraction: number) => void) =>
     upload<CustomSounds>('PUT', `/api/admin/sounds/${id}?name=${encodeURIComponent(file.name)}`, file, 'application/octet-stream', onProgress),
+  nameTaunt: (id: SoundId, name: string) =>
+    call<CustomSounds>(`/api/admin/sounds/${id}/name`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) }),
   resetSound: (id: SoundId) => call<CustomSounds>(`/api/admin/sounds/${id}`, { method: 'DELETE' }),
 };
 

@@ -19,6 +19,7 @@ import { createConnection } from './net/connection.ts';
 import { createRenderer } from './render/index.ts';
 import { createUi, usePropIcons } from './ui/index.ts';
 import { stageRect } from './ui/stage-view.ts';
+import { setTauntNames } from './ui/taunts.ts';
 import { createVoice } from './voice/index.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -122,6 +123,7 @@ const actions: UiActions = {
       await audio.checkSound(id, file);
       return useSounds(await api.saveSound(id, file, onProgress));
     },
+    nameTaunt: async (id, name) => useSounds(await api.nameTaunt(id, name)),
     resetSound: async (id) => useSounds(await api.resetSound(id)),
   },
   async playAsGuest(name) {
@@ -491,6 +493,7 @@ async function refreshMaps(): Promise<void> {
 
 function useSounds(sounds: CustomSounds): CustomSounds {
   audio.setCustomSounds(sounds);
+  setTauntNames(sounds);
   return sounds;
 }
 

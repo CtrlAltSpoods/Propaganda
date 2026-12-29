@@ -9,6 +9,7 @@ import type { BanRecord, MapSummary, RoomPlayer, RoomState } from '../../shared/
 import type { Hud, UiActions, UiState } from '../contracts.ts';
 import { createAudio } from '../audio/index.ts';
 import { createUi, usePropIcons } from './index.ts';
+import { setTauntNames } from './taunts.ts';
 
 const q = new URLSearchParams(location.search);
 const scene = q.get('s') ?? 'title';
@@ -112,11 +113,18 @@ const actions: UiActions = {
       audio.setCustomSounds(sounds);
       return sounds;
     },
+    nameTaunt: async (id, name) => {
+      log('nameTaunt')(id, name);
+      sounds = { ...sounds, [id]: { ...sounds[id]!, label: name.trim() || undefined } };
+      setTauntNames(sounds);
+      return sounds;
+    },
     resetSound: async (id) => {
       log('resetSound')(id);
       const { [id]: _, ...rest } = sounds;
       sounds = rest;
       audio.setCustomSounds(sounds);
+      setTauntNames(sounds);
       return sounds;
     },
   },
