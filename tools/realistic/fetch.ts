@@ -144,6 +144,23 @@ export async function model(id: string, res: '1k' | '2k' = '1k'): Promise<string
   return join(dir, name);
 }
 
+/**
+ * One of a Poly Haven model's own pictures by itself. Its glTF files leave out
+ * the cut-out of leaves and wire, which is offered separately under a name
+ * such as `Alpha` or `leaves_alpha`.
+ */
+export async function modelMap(id: string, map: string, res: '1k' | '2k' = '1k'): Promise<string> {
+  const key = `model/${id}/${map}@${res}`;
+  const dir = join(CACHE, 'polyhaven', 'models', `${id}_${res}`);
+  const name = `${id}_${map}_${res}.png`;
+  if (!await recorded(key, dir)) {
+    const f = (await polyHavenFiles(id))[map]?.[res]?.png;
+    if (!f) throw new Error(`Poly Haven has no ${res} ${map} PNG for ${id}`);
+    await recordPolyHaven(key, id, 'model', dir, { [name]: f.url });
+  }
+  return join(dir, name);
+}
+
 export interface TextureSet { color: string; normal: string; arm: string }
 
 /** A Poly Haven surface: colour, OpenGL normal map, and AO/roughness/metal packed in one. */

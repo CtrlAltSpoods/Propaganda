@@ -28,6 +28,7 @@ Everything it needs from other parts exists as a typed stand-in.
 | Realistic people | `part/real-people` | `client/render/people.ts`, `tools/realistic/bake-people.ts`, `people-page.ts`, `people.html` | `People` |
 | Hotel: building | `part/hotel-shell` | `tools/realistic/hotel.ts`, `hotel_shell.ts`, `kit.ts`, `tests/map-hotel*` | the hotel's rooms |
 | Hotel: furnishing | `part/hotel-props` | `tools/realistic/hotel_props.ts`, `hotel_sets.ts` | the hotel's props |
+| Abandoned theme park | `part/real-themepark` | `tools/realistic/themepark*.ts`, `park_mesh.ts`, `park_plants.ts`, `tests/map-themepark*` | the `themepark` pack |
 | Packs and loading | `part/packs` | `tools/packs.ts`, `tools/realistic/fetch.ts`, `ledger.ts`, `pack-index.ts`, `shared/packs.ts`, `client/net/packs.ts`, `client/ui/download.ts`, `server/maps/packs.ts`, the packed-map lines of `server/maps/store.ts`, `server/http/static.ts` and `app.ts`, `client/game/maps.ts`, `docs/ASSETS.md` | `packs/index.json`, `/packs/`, `packFile` |
 | Joining and playtesting | `main` | everything marked CONTRACT FILE, config, Docker and Unraid files, `packs.lock.json`, `.github/`, `docs/ARCHITECTURE.md`, `docs/PARTS.md`, `README.md`, `tools/dev.mjs`, `tests/content.test.ts` | |
 

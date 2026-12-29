@@ -56,10 +56,15 @@ export function sceneDifference(full: Json, lite: Json): string | null {
     const m = json.materials?.[p.material] ?? {}, { baseColorFactor, metallicFactor, roughnessFactor } = m.pbrMetallicRoughness ?? {};
     return [p.mode, m.name, m.alphaMode, m.doubleSided, baseColorFactor, metallicFactor, roughnessFactor];
   };
+  // Where a model's many copies stand is a list by number, and numbers shift when a simpler model shares fewer lists.
+  const copies = (json: Json, node: Json) => {
+    const list = node.extensions?.EXT_mesh_gpu_instancing?.attributes as Record<string, number> | undefined;
+    return list ? { ...node, extensions: { ...node.extensions, EXT_mesh_gpu_instancing: Object.entries(list).map(([name, at]) => { const { count, type, componentType, normalized } = json.accessors[at]; return [name, count, type, componentType, normalized]; }) } } : node;
+  };
   for (const [i, a] of full.nodes.entries()) {
     const b = lite.nodes[i], name = String(a.name ?? `object ${i}`);
     const { mesh: meshA, ...restA } = a, { mesh: meshB, ...restB } = b;
-    if (!same(restA, restB) || (meshA === undefined) !== (meshB === undefined)) return `"${name}" has another name, place or contents`;
+    if (!same(copies(full, restA), copies(lite, restB)) || (meshA === undefined) !== (meshB === undefined)) return `"${name}" has another name, place or contents`;
     if (meshA === undefined) continue;
     const pa = full.meshes[meshA].primitives as Json[], pb = lite.meshes[meshB].primitives as Json[];
     if (!same(pa.map((p) => look(full, p)), pb.map((p) => look(lite, p)))) return `"${name}" is made of other materials`;
