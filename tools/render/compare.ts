@@ -9,12 +9,12 @@
  * at a frozen clock with a seeded Math.random, so two runs of the same code
  * give the same bytes.
  */
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 import { createServer } from 'vite';
 import { BUILTIN_MAPS } from '../../shared/maps/index.ts';
+import { launchChrome } from '../chrome.ts';
 
 const [mode = '', a = '', b = ''] = process.argv.slice(2);
 
@@ -34,11 +34,12 @@ function shots(): Shot[] {
     for (const q of ['low', 'medium', 'high']) add(`natural-${id}-${q}`, `map=${id}&style=natural&q=${q}`);
     add(`natural-${id}-fp`, `map=${id}&style=natural&q=medium&fp=1`);
   }
-  // An imported file with textures, lamps and its own props, drawn as a natural map.
-  const room = 'glb=/packs/realistic-room/map.glb&style=natural';
-  for (const q of ['low', 'medium', 'high']) add(`natural-room-${q}`, `${room}&q=${q}&cam=-2.6,1.7,2.4,-0.9,-0.15,75`);
-  add('natural-room-fp', `${room}&q=medium&fp=1`);
-  add('natural-room-phone', `${room}&q=low&cam=-2.6,1.7,2.4,-0.9,-0.15,75`, 844, 390, 3);
+  // The realistic maps that are baked on this computer.
+  for (const id of ['hotel', 'castle', 'antarctic'].filter((m) => existsSync(`packs/${m}/map.glb`))) {
+    const map = `glb=/packs/${id}/map.glb&people=0&fp=1`;
+    for (const q of ['low', 'medium', 'high']) add(`real-${id}-${q}`, `${map}&q=${q}`);
+    add(`real-${id}-phone`, `${map}&q=low`, 844, 390, 3);
+  }
   return out;
 }
 
@@ -48,7 +49,7 @@ async function shoot(folder: string): Promise<void> {
   const server = await createServer({ server: { port: 5230, strictPort: false }, logLevel: 'warn' });
   await server.listen();
   const port = server.config.server.port;
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const browser = await launchChrome();
   for (const s of shots()) {
     const page = await browser.newPage({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: s.scale });
     await page.addInitScript(() => {

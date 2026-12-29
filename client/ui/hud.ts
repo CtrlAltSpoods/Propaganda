@@ -9,7 +9,7 @@ import { needCover } from '../anticheat/covers.ts';
 import type { Hud } from '../contracts.ts';
 import { leaflets } from './art.ts';
 import type { chatLog } from './chat.ts';
-import { self, type Ctx, type Slice } from './context.ts';
+import { isHost, self, type Ctx, type Slice } from './context.ts';
 import { fullscreen } from './device.ts';
 import { attr, button, css, flag, h, keyOr, keyed, show, text } from './dom.ts';
 import { clock, reasonText } from './format.ts';
@@ -47,9 +47,9 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
       },
     };
   };
-  const lock = action(KEYS.lock, 'Hold angle'), taunt = action(KEYS.taunt, 'Taunt'), decoy = action(KEYS.decoy, 'Decoy'),
+  const lock = action(KEYS.lock, 'Hold angle'), fly = action(KEYS.fly, 'Pin and fly'), taunt = action(KEYS.taunt, 'Taunt'), decoy = action(KEYS.decoy, 'Decoy'),
     leaflet = action(KEYS.leaflets, 'Leaflets'), stamp = action(KEYS.stamp, 'Stamp'), megaphone = action(KEYS.megaphone, 'Megaphone');
-  const actions = h('ul', { class: 'actions-list' }, lock.el, taunt.el, decoy.el, leaflet.el, stamp.el, megaphone.el);
+  const actions = h('ul', { class: 'actions-list' }, lock.el, fly.el, taunt.el, decoy.el, leaflet.el, stamp.el, megaphone.el);
   const soon = h('p', { class: 'soon' });
 
   // ---- middle of the screen
@@ -58,6 +58,10 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
   const wrong = h('p', { class: 'wrong' }, `Innocent. ${WRONG_HIT_COST} health lost`);
   const target = h('span'), prompt = h('p', { class: 'prompt' }, h('kbd', { class: 'for-keys' }, KEYS.disguise), target);
   const watched = h('span'), watching = h('p', { class: 'watching' }, watched, ...keyOr(KEYS.next, 'Tap'), 'Next player');
+  const flying = h('p', { class: 'watching flying' }, h('strong'), h('span', { class: 'for-keys' },
+    h('kbd', {}, KEYS.move), ' fly ', h('kbd', {}, KEYS.jump), ' up ', h('kbd', {}, KEYS.crouch), ' down '), h('span', { class: 'for-keys' }, h('kbd', {}, KEYS.next), ' next hunter'), h('span', { class: 'for-keys' }, h('kbd', {}, KEYS.fly), ' back to your prop'));
+  const flyNote = flying.querySelector('strong')!;
+  const [, flyHop, flyBack] = flying.querySelectorAll('span');
   const focus = button('Click to play', ctx.actions.resume, 'black huge focus-button');
 
   // ---- covers
@@ -93,8 +97,9 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
       },
     };
   });
+  const audience = h('p', { class: 'hint' });
   const scores = h('div', { class: 'sheet scores' }, scoreTitle,
-    h('div', { class: 'score-row score-head' }, h('span'), h('span', {}, 'Player'), h('span', {}, 'Side'), h('span', {}, 'Catches'), h('span', {}, 'Score'), h('span', {}, 'Ping')), scoreRows);
+    h('div', { class: 'score-row score-head' }, h('span'), h('span', {}, 'Player'), h('span', {}, 'Side'), h('span', {}, 'Catches'), h('span', {}, 'Score'), h('span', {}, 'Ping')), scoreRows, audience);
 
   // ---- result
   const verdict = h('strong'), winner = h('span'), reason = h('p'), survivors = h('p');
@@ -107,13 +112,14 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
   const drawFull = () => text(full, fullscreen.active ? 'Leave full screen' : 'Full screen');
   show(full, fullscreen.supported);
   fullscreen.onChange(drawFull);
+  const hostMenu = button('Host menu', ctx.openHostMenu, 'mustard');
   const pause = h('div', { class: 'pause', 'data-no-lock': true }, h('div', { class: 'sheet pause-sheet' },
     h('nav', { 'aria-label': 'Menu' }, h('h2', {}, 'Menu'),
-      button('Back to the game', ctx.actions.resume, 'primary'), button('Settings', ctx.openSettings, 'navy'), full, button('Leave match', ctx.actions.leaveRoom, 'plain'),
+      button('Back to the game', ctx.actions.resume, 'primary'), hostMenu, button('Settings', ctx.openSettings, 'navy'), full, button('Leave match', ctx.actions.leaveRoom, 'plain'),
       h('p', { class: 'hint' }, 'The round carries on while this is open.')),
     pauseHelp));
 
-  const el = h('main', { class: 'screen game' }, paper, blindfold, flash, cross, mark, wrong, prompt, watching, board, status, h('div', { class: 'corner' }, soon, actions),
+  const el = h('main', { class: 'screen game' }, paper, blindfold, flash, cross, mark, wrong, prompt, watching, flying, board, status, h('div', { class: 'corner' }, soon, actions),
     chat.game.el, feed, meters, lost, result, scores, focus, pause);
 
   const replay = (node: HTMLElement) => { node.classList.remove('go'); void node.offsetWidth; node.classList.add('go'); };
@@ -139,7 +145,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     attr(status, 'data-role', v.role);
     if (playing) {
       text(what, v.role === 'hunter' ? 'Hunter' : v.prop?.name ?? 'No disguise');
-      text(detail, v.role === 'hunter' ? 'Stamp the impostors' : !v.prop ? 'Look at an object to copy it' : v.locked ? 'Holding this angle' : 'Keep still');
+      text(detail, v.role === 'hunter' ? 'Stamp the impostors' : !v.prop ? 'Look at an object to copy it' : v.flying ? 'Pinned, and can be found' : v.locked ? 'Holding this angle' : 'Keep still');
       const id = v.role === 'prop' && v.prop ? v.prop.id : '';
       const src = id && propIcon(id);
       show(icon, !!src);
@@ -155,7 +161,8 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     const prop = active && v.role === 'prop', hunter = active && v.role === 'hunter' && !waiting;
     const wait = (s: number) => (s > 0 ? `${Math.ceil(s)} s` : '');
     show(actions, prop || hunter);
-    lock.draw(prop && !!v.prop, true, '', v.locked ? 'Let go of angle' : 'Hold angle');
+    fly.draw(prop && !!v.prop, true, '', v.flying ? 'Back to your prop' : 'Pin and fly');
+    lock.draw(prop && !!v.prop && !v.flying, true, '', v.locked ? 'Let go of angle' : 'Hold angle');
     taunt.draw(prop, v.tauntIn <= 0, wait(v.tauntIn));
     decoy.draw(prop && !!v.prop, v.decoys > 0, `${v.decoys} left`);
     leaflet.draw(prop, v.leaflets > 0, `${v.leaflets} left`);
@@ -165,11 +172,17 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     show(soon, blurt);
     if (blurt) text(soon, `Taunt now, or you will blurt one out in ${Math.ceil(v.autoTauntIn)} s`);
 
-    show(cross, active && !waiting);
+    show(cross, active && !waiting && !v.flying);
     flag(cross, 'dot', v.role === 'prop');
     show(prompt, prop && !!v.target && v.pointerLocked);
     if (v.target) text(target, `Become ${v.target}`);
-    show(watching, !playing && !over);
+    show(flying, (v.watching || v.flying) && !over && v.phase !== 'matchEnd');
+    flag(flying, 'pinned', v.flying);
+    show(flyHop!, v.watching);
+    show(flyBack!, v.flying);
+    if (v.flying) text(flyNote, 'Your prop is pinned, and can still be found.');
+    if (v.watching) text(flyNote, v.phase === 'hiding' ? 'Props are hiding. You will see them when the hunt starts.' : 'You are a spectator. Hunters cannot see your camera.');
+    show(watching, !playing && !over && !v.watching);
     text(watched, v.spectating ? `Watching ${v.spectating}` : 'You are out for this round');
 
     show(blindfold, waiting);
@@ -179,6 +192,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     needCover('leaflets', v.blinded >= 1, paper, papers);
     if (v.blinded > 0) papers.forEach((p, i) => flag(p, 'gone', ((i * 7) % papers.length) / papers.length >= v.blinded));
 
+    text(focus, v.watching ? 'Click to fly' : 'Click to play');
     show(focus, !v.pointerLocked && !menuOpen && !chatOpen && !over && !scoreboardOpen && v.phase !== 'matchEnd');
     show(meters, ctx.state.settings.showFps);
     if (ctx.state.settings.showFps) text(meters, `${Math.round(v.fps)} fps, ${Math.round(v.ping)} ms`);
@@ -195,13 +209,15 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
         text(scoreTitle, !finished ? `${s.room.mapName}, round ${s.room.round} of ${s.room.settings.rounds}`
           : top.length === 1 ? `${top[0]!.name} wins the match` : 'The match is a draw');
         drawScores(ranked);
+        show(audience, s.room.watchers.length > 0);
+        text(audience, `Watching: ${s.room.watchers.map((w) => w.name).join(', ')}`);
       }
     }
     if (changed.has('result') || changed.has('hud') || changed.has('room')) {
       const r = s.result;
       show(result, !!r && !finished);
       if (r) {
-        const neutral = self(s)?.role === 'spectator' && !r.youWon;
+        const neutral = (self(s)?.role ?? 'spectator') === 'spectator' && !r.youWon;
         attr(result, 'data-winner', r.winner);
         text(winner, r.winner === 'props' ? 'Props win' : 'Hunters win');
         text(verdict, r.youWon ? 'Your side won' : neutral ? '' : 'Your side lost');
@@ -212,6 +228,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
       }
     }
     if (changed.has('menuOpen')) show(pause, s.menuOpen);
+    if (changed.has('room') || changed.has('me')) show(hostMenu, isHost(s));
     if (changed.has('chatOpen')) {
       flag(chat.game.el, 'open', s.chatOpen);
       if (s.chatOpen) chat.game.input.focus();
@@ -219,7 +236,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     }
     if (changed.has('connection')) show(lost, s.connection !== 'online');
     if (!s.hud) {
-      [board, status, actions, soon, cross, prompt, watching, blindfold, paper, focus, meters].forEach((e) => show(e, false));
+      [board, status, actions, soon, cross, prompt, watching, flying, blindfold, paper, focus, meters].forEach((e) => show(e, false));
       needCover('blindfold', false, blindfold);
       needCover('leaflets', false, paper);
     } else show(board, true);

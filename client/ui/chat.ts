@@ -37,12 +37,12 @@ export function chatLog(ctx: Ctx) {
   return {
     lobby: box(false),
     game: box(true),
-    add(from: string | null, name: string, text: string) {
+    add(from: string | null, name: string, text: string, aside = false) {
       for (const log of views) {
         const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
         log.append(from === null
           ? h('p', { class: 'notice' }, text)
-          : h('p', from === ctx.state.me?.id ? { class: 'mine' } : {}, h('b', {}, name), ' ', text));
+          : h('p', from === ctx.state.me?.id ? { class: 'mine' } : {}, h('b', {}, aside ? `${name} (to spectators)` : name), ' ', text));
         while (log.childElementCount > KEEP) log.firstElementChild!.remove();
         if (atEnd) log.scrollTop = log.scrollHeight;
       }

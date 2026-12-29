@@ -45,6 +45,9 @@ export const SCORE_CATCH = 100;
 export const SCORE_SURVIVE = 150;
 export const SCORE_TAUNT = 10;
 
+/** A kicked player may come back after this. */
+export const KICK_MS = 60_000;
+
 export const MAX_NAME = 20;
 export const MAX_CHAT = 200;
 export const MAX_GLB_BYTES = 200 * 1024 * 1024;
@@ -72,6 +75,8 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   hunters: 0,
   caughtBecomeHunters: true,
   bots: 0,
+  locked: false,
+  allowSpectators: false,
 };
 
 /** Inclusive limits the server enforces. bots + humans never exceeds maxPlayers. */
@@ -83,6 +88,11 @@ export const SETTING_LIMITS = {
   hunters: [0, 8],
   bots: [0, 12],
 } as const;
+
+/** Most spectators in one room. They take no player's place. */
+export const MAX_WATCHERS = 8;
+/** How far outside the map a flying camera may go, in metres. */
+export const CAMERA_MARGIN = 12;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 

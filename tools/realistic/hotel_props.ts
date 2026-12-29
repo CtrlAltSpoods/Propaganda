@@ -152,14 +152,17 @@ export interface Prepared { path: string; size: V3; triangles: number }
 /**
  * Cuts one scan down to what the hotel needs and keeps the result in the
  * asset cache: the chosen parts, fewer triangles, one mesh per material and
- * smaller textures. The kit places the file like any other model.
+ * smaller textures. The kit places the file like any other model. Another map
+ * gives its own `item`; `key` then only names the file in the cache.
  */
-export async function prepare(io: NodeIO, key: ItemKey, check = true): Promise<Prepared> {
-  const item = HOTEL_ITEMS[key];
+export const prepare = (io: NodeIO, key: string, check = true, item: HotelItem = HOTEL_ITEMS[key as ItemKey]): Promise<Prepared> => prepareItem(io, key, item, 'hotel', check);
+
+/** The same for any map: `map` names its folder in the asset cache. */
+export async function prepareItem(io: NodeIO, key: string, item: HotelItem, map: string, check = true): Promise<Prepared> {
   const source = await model(item.asset);
   const { size: _, name: __, scenery: ___, lite: ____, ...recipe } = item;
   const hash = createHash('sha256').update(JSON.stringify([RECIPE, ERROR, { ...recipe, pick: String(item.pick), without: String(item.without) }])).digest('hex').slice(0, 10);
-  const dir = join(CACHE, 'hotel');
+  const dir = join(CACHE, map);
   const path = join(dir, `${key}-${hash}.glb`);
   if (!existsSync(path)) {
     const doc = await io.read(source);
@@ -226,7 +229,7 @@ export async function prepare(io: NodeIO, key: ItemKey, check = true): Promise<P
   const { min, max } = getBounds(made.getRoot().listScenes()[0]!);
   const size = max.map((v, i) => Math.round((v - min[i]!) * 1000) / 1000) as V3;
   if (check && size.some((v, i) => Math.abs(v - item.size[i]!) > 0.02)) {
-    throw new Error(`${key} is ${size.join(' x ')} m, but hotel_props.ts says ${item.size.join(' x ')}`);
+    throw new Error(`${key} is ${size.join(' x ')} m, but its list says ${item.size.join(' x ')}`);
   }
   return { path, size, triangles: trianglesOf(made.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) };
 }

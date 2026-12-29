@@ -25,17 +25,24 @@ export function redirect(res: ServerResponse, location: string): void {
   res.end();
 }
 
-export async function readJson(req: IncomingMessage, maxBytes = 4096): Promise<unknown> {
+/** The whole body, for uploads small enough to hold in memory. */
+export async function readBody(req: IncomingMessage, maxBytes: number, tooLarge = 'That request is too large.'): Promise<Buffer> {
+  if (Number(req.headers['content-length'] ?? 0) > maxBytes) throw new HttpError(413, tooLarge);
   const chunks: Buffer[] = [];
   let size = 0;
   // Keeps the request open on early exit, so the error can still be sent.
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += (chunk as Buffer).length;
-    if (size > maxBytes) throw new HttpError(413, 'That request is too large.');
+    if (size > maxBytes) throw new HttpError(413, tooLarge);
     chunks.push(chunk as Buffer);
   }
+  return Buffer.concat(chunks);
+}
+
+export async function readJson(req: IncomingMessage, maxBytes = 4096): Promise<unknown> {
+  const body = await readBody(req, maxBytes);
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return JSON.parse(body.toString('utf8'));
   } catch {
     throw new HttpError(400, 'That request could not be read.');
   }

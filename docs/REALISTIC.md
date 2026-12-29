@@ -135,6 +135,7 @@ Each owns the files listed and nothing else. Hard ones are marked.
 | Realistic people | `part/real-people` | `client/render/people.ts`, `tools/realistic/bake-people.ts`, `people-page.ts`, `people.html`, `tests/people*.test.ts` | yes |
 | Hotel: building | `part/hotel-shell` | `tools/realistic/hotel.ts`, `hotel_shell.ts`, `kit.ts`, `tests/map-hotel*.test.ts` | yes |
 | Hotel: furnishing | `part/hotel-props` | `tools/realistic/hotel_props.ts`, `hotel_sets.ts` | no |
+| Space station | `part/real-spacestation` | `tools/realistic/spacestation*.ts`, `tests/map-spacestation*.ts` | no |
 | Packs and loading | `part/packs` | `tools/realistic/fetch.ts`, `ledger.ts`, `tools/packs.ts`, `server/maps/packs.ts`, the packed-map lines of `server/maps/store.ts`, `server/http/static.ts`, `client/game/maps.ts`, `docs/ASSETS.md` | no |
 | Joining | `main` | the contract changes above, Dockerfile, workflow | no |
 

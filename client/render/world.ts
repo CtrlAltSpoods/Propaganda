@@ -7,6 +7,7 @@ import { getProp } from '../../shared/props/catalog.ts';
 import * as propParts from '../../shared/props/parts.ts';
 import type { ActiveProp, Lamp, LoadedMap, Part, PropDef, Vec3 } from '../../shared/types.ts';
 import type { GlbVisual } from '../contracts.ts';
+import { Flames, flicker, readFlames } from './flames.ts';
 import { assignLamps, type LampSpot } from './lamps.ts';
 import { isGlass, makeGlass, SURF, toonGradient, type Materials } from './look.ts';
 import { posterTexture } from './posters.ts';
@@ -117,6 +118,8 @@ export class World {
   private readonly lamps: Lamp[];
   private readonly lights: THREE.PointLight[] = [];
   private lampTimer = 0;
+  private flames: Flames | null = null;
+  private clock = 0;
   /** Lamps found in a realistic map's file, lit by a few lights that move between them. */
   readonly spots: LampSpot[] = [];
   private readonly slots: { light: THREE.PointLight; lamp: number; want: number; fade: number }[] = [];
@@ -149,6 +152,12 @@ export class World {
     this.buildPieces();
     if (glb && realistic) {
       this.takeLamps(glb.scenery);
+      const fires = readFlames((glb.scenery.userData as { flames?: unknown }).flames);
+      if (fires.length) {
+        this.flames = new Flames(fires);
+        this.owned.push(this.flames);
+        this.group.add(this.flames.mesh);
+      }
       for (const root of [glb.scenery, ...glb.props.values()]) this.glaze(root);
       this.bareLamps(glb.scenery);
     }
@@ -475,12 +484,13 @@ export class World {
     const listed = (scenery.userData as { lamps?: unknown }).lamps;
     if (Array.isArray(listed) && listed.length) {
       this.spots.length = 0;
-      for (const e of listed as { pos?: number[]; color?: number[]; intensity?: number; range?: number }[]) {
+      for (const e of listed as { pos?: number[]; color?: number[]; intensity?: number; range?: number; flicker?: number }[]) {
         if (!Array.isArray(e?.pos) || e.pos.length !== 3 || !e.pos.every((n) => Number.isFinite(n)) || this.spots.length >= 256) continue;
         const c = Array.isArray(e.color) && e.color.length >= 3 ? color.setRGB(Number(e.color[0]) || 0, Number(e.color[1]) || 0, Number(e.color[2]) || 0) : color.set('#ffd9a8');
         this.spots.push({
           pos: e.pos as Vec3, color: c.getHex(), zone: -1,
           intensity: Math.min(200, Math.max(0, Number(e.intensity) || 6)), range: Math.min(40, Math.max(0, Number(e.range) || 8)),
+          ...(Number(e.flicker) > 0 && { flicker: Math.min(1, Number(e.flicker)) }),
         });
       }
     }
@@ -559,7 +569,10 @@ export class World {
       } else {
         s.fade = Math.min(1, s.fade + dt * 7);
       }
-      s.light.intensity = (this.spots[s.lamp]?.intensity ?? 0) * s.fade;
+      const spot = this.spots[s.lamp];
+      s.light.intensity = (spot?.intensity ?? 0) * s.fade;
+      // A probe's picture is taken at the fire's middling strength.
+      if (spot?.flicker) s.light.intensity *= snap ? 1 - spot.flicker / 2 : flicker(spot.flicker, this.clock, s.lamp);
       // People walk through lamplight, so shadows are redrawn, but in turns.
       if (i < this.shadowLights && (snap || (this.frame + i) % this.shadowEvery === 0)) s.light.shadow.needsUpdate = true;
     });
@@ -631,6 +644,8 @@ export class World {
 
   /** Hands the light budget to the lamps nearest the camera. */
   update(dt: number, cam: THREE.Vector3, time: number): void {
+    this.clock = time;
+    this.flames?.update(time);
     if (this.realistic) this.aimLamps(cam.toArray() as Vec3, dt);
     else this.lampTimer -= dt;
     if (this.lights.length && this.lampTimer <= 0) {
