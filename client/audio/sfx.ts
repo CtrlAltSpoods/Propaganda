@@ -69,31 +69,6 @@ function fanfare(c: Clip, beat: number, notes: readonly (readonly [number, numbe
   return c;
 }
 
-/** A crowd that disapproves: many voices on one long "boo", each a little late and a little flat. */
-function boo(rng: () => number, seconds: number, voices: number, rate: number): Clip {
-  const crowd = new Clip(seconds, rng, rate);
-  for (let i = 0; i < voices; i++) {
-    const f0 = 88 * Math.pow(2.6, (i + rng() * 0.8) / voices);
-    const at = rng() * 0.32;
-    const dur = seconds - at - rng() * 0.7;
-    crowd.tone({
-      at, dur, wave: 'saw', a: 0.12 + rng() * 0.15, r: 0.7, gain: 0.7 + rng() * 0.5,
-      // Up a touch, then sagging.
-      f: (t) => f0 * (0.94 + 0.1 * Math.min(1, t / 0.4) - (0.24 * t) / seconds), vib: [4 + rng() * 2.5, 0.012],
-    });
-  }
-  crowd.noise({ dur: seconds, a: 0.3, r: 0.9, gain: 1.1 });
-  // The mouth: from the closed lips of the b to a long oo.
-  const out = new Clip(seconds, rng, rate);
-  for (const [f, q, gain] of [[330, 3, 1], [820, 4, 0.75], [2300, 3, 0.16]] as const) {
-    const part = new Clip(seconds, rng, rate);
-    part.data.set(crowd.data);
-    part.filter({ kind: 'band', q, f: (t) => f * (0.6 + 0.4 * Math.min(1, t / 0.3)) });
-    for (let i = 0; i < out.data.length; i++) out.data[i]! += part.data[i]! * gain;
-  }
-  return out;
-}
-
 export const SFX: Record<Sfx, Sound> = {
   // ---------------------------------------------------------------- interface
   ui_hover: sound({
@@ -161,21 +136,19 @@ export const SFX: Record<Sfx, Sound> = {
   }),
 
   cheater: sound({
-    // The whole room boos while a police car wails outside. The knocks are the
-    // hammer, the boot and the door in client/ui/alarm.css, at the same moments.
-    level: 0.26,
+    // A police car wails outside. The knocks are the hammer, the boot and the
+    // door in client/ui/alarm.css, at the same moments.
+    level: 0.2,
     make: (rng) => {
       // Worked out at half the rate, which loses nothing down here and spares slow phones a stutter.
       const c = new Clip(6.6, rng), half = c.rate / 2;
-      const crowd = boo(rng, 5.4, 11, half);
       const siren = new Clip(5.4, rng, half).tone({
         dur: 5.4, wave: 'square', a: 0.25, r: 1, f: (t) => 620 * Math.pow(2.1, 0.5 - 0.5 * Math.cos((Math.PI * 2 * t) / 1.45)),
         filter: { kind: 'low', f: 1700 },
       });
-      const quiet = (0.4 * loudness(crowd.data, half)) / loudness(siren.data, half);
-      const at = (i: number) => (i < crowd.data.length ? crowd.data[i]! + siren.data[i]! * quiet : 0);
+      const at = (i: number) => siren.data[i] ?? 0;
       for (let i = 0; i < c.data.length; i++) c.data[i] = i % 2 ? (at(i >> 1) + at((i >> 1) + 1)) / 2 : at(i >> 1);
-      const knock = 2.2 * loudness(crowd.data, half);
+      const knock = 2.2 * loudness(siren.data, half);
       thud(c, 2.9, 85, 0.07, knock);
       for (let i = 0; i < 9; i++) bell(c, 2.92 + rng() * 0.45, 1500 + rng() * 2200, 0.03, knock * 0.22);
       thud(c, 5.3, 62, 0.08, knock);
