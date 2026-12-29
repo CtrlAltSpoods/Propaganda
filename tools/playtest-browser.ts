@@ -23,18 +23,8 @@ const log = (...a: unknown[]) => console.log(((Date.now() - began) / 1000).toFix
 
 const browser = await launchChrome();
 
-// A stand-in for pointer lock, so that a test never takes the real mouse of whoever is using the computer.
-const FAKE_LOCK = `{
-  let held = null;
-  const change = (el) => { held = el; document.dispatchEvent(new Event('pointerlockchange')); };
-  Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => held });
-  Element.prototype.requestPointerLock = function () { setTimeout(() => change(this)); return Promise.resolve(); };
-  Document.prototype.exitPointerLock = function () { if (held) setTimeout(() => change(null)); };
-}`;
-
 async function player(name: string, path = '/'): Promise<Page> {
   const context = await browser.newContext({ viewport: { width, height } });
-  await context.addInitScript(FAKE_LOCK);
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   page.on('pageerror', (e) => issues.push(`${name}: ${e.message}`));
