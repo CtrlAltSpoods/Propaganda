@@ -80,7 +80,7 @@ export interface TouchControls {
   draw(hud: Hud | null, ui: TouchUiState): void;
 }
 
-type ButtonId = 'up' | 'down' | 'jump' | 'crouch' | 'stamp' | 'become' | 'hold' | 'taunt' | 'decoy' | 'leaflets' | 'megaphone';
+type ButtonId = 'up' | 'down' | 'jump' | 'crouch' | 'stamp' | 'become' | 'hold' | 'fly' | 'taunt' | 'decoy' | 'leaflets' | 'megaphone';
 
 const VIEW_BLOCKERS = 'input, textarea, select, button, a, label, summary, dialog, [role="button"], [data-no-lock]';
 
@@ -93,6 +93,7 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
   let dx = 0, dy = 0, wheel = 0;
   let stick: { id: number; x: number; y: number; out: StickMove } | null = null;
   let crouched = false;
+  let flew = false;
   /** Pointers on the view, by id: where each was last, and where and when it began. */
   const looks = new Map<number, { x: number; y: number; x0: number; y0: number; t0: number; moved: boolean }>();
   /** Pointers resting on a button. */
@@ -118,10 +119,10 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
   };
   const up = make('up', 'Up'), down = make('down', 'Down');
   const jump = make('jump', 'Jump', 'tp-big'), crouch = make('crouch', 'Crouch'), stamp = make('stamp', 'Stamp', 'tp-big tp-red'),
-    become = make('become', 'Become', 'tp-big tp-mustard'), hold = make('hold', 'Hold angle'), taunt = make('taunt', 'Taunt'),
+    become = make('become', 'Become', 'tp-big tp-mustard'), hold = make('hold', 'Hold angle'), fly = make('fly', 'Pin and fly'), taunt = make('taunt', 'Taunt'),
     decoy = make('decoy', 'Decoy'), leaflet = make('leaflets', 'Leaflets'), megaphone = make('megaphone', 'Megaphone');
   const buttons = h('div', { class: 'tp-actions' },
-    h('div', { class: 'tp-row' }, hold.el, taunt.el, decoy.el, leaflet.el, megaphone.el),
+    h('div', { class: 'tp-row' }, fly.el, hold.el, taunt.el, decoy.el, leaflet.el, megaphone.el),
     h('div', { class: 'tp-row' }, crouch.el, down.el, up.el, jump.el, become.el, stamp.el));
 
   const tauntTray = h('div', { class: 'tp-taunts', role: 'group', 'aria-label': 'Taunts' },
@@ -194,6 +195,7 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
       case 'stamp': return opts.onAction({ a: 'fire' });
       case 'become': return opts.onAction({ a: 'use' });
       case 'hold': return opts.onAction({ a: 'lock' });
+      case 'fly': return opts.onAction({ a: 'fly' });
       case 'taunt': return show(tauntTray, tauntTray.hidden !== false);
       case 'decoy':
       case 'megaphone': return opts.onAction({ a: 'ability' });
@@ -361,17 +363,23 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
         show(tauntTray, false);
       }
 
+      // Crouch stays on by itself, and would send the camera down.
+      if (v.flying !== flew) crouched = false;
+      flew = v.flying;
+      const free = v.watching || v.flying;
       const prop = active && v.role === 'prop', hunter = active && v.role === 'hunter' && !waiting;
       const wait = (s: number) => (s > 0 ? `${Math.ceil(s)} s` : '');
       show(base, playing);
       show(buttons, playing);
-      up.draw(playing && v.watching);
-      down.draw(playing && v.watching);
-      jump.draw(playing && !v.watching);
-      crouch.draw(playing && !v.watching);
+      up.draw(playing && free);
+      down.draw(playing && free);
+      jump.draw(playing && !free);
+      crouch.draw(playing && !free);
       flag(crouch.el, 'on', crouched);
-      become.draw(prop, !!v.target);
-      hold.draw(prop && !!v.prop, true, '', v.locked ? 'Let go' : 'Hold angle');
+      become.draw(prop && !v.flying, !!v.target);
+      fly.draw(prop && !!v.prop, true, '', v.flying ? 'Back to prop' : 'Pin and fly');
+      flag(fly.el, 'on', v.flying);
+      hold.draw(prop && !!v.prop && !v.flying, true, '', v.locked ? 'Let go' : 'Hold angle');
       flag(hold.el, 'on', v.locked);
       taunt.draw(prop, v.tauntIn <= 0, wait(v.tauntIn));
       decoy.draw(prop && !!v.prop, v.decoys > 0, `${v.decoys} left`);

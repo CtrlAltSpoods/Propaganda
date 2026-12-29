@@ -1,4 +1,4 @@
-/** Spectators, as the players see them: little video cameras in the air. */
+/** Spectators and flying props, as props and spectators see them: little video cameras in the air. */
 import * as THREE from 'three';
 import { MAX_WATCHERS } from '../../shared/constants.ts';
 import { INK } from '../../shared/palette.ts';

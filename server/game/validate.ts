@@ -91,6 +91,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     }
     case 'disguise': return int(m.propIndex) && m.propIndex >= 0 ? { t: 'disguise', propIndex: m.propIndex } : null;
     case 'lock': return typeof m.locked === 'boolean' ? { t: 'lock', locked: m.locked } : null;
+    case 'fly': return typeof m.on === 'boolean' ? { t: 'fly', on: m.on } : null;
     case 'taunt': return int(m.id) && m.id >= 0 && m.id < TAUNT_COUNT ? { t: 'taunt', id: m.id } : null;
     case 'decoy': return { t: 'decoy' };
     case 'leaflets': return { t: 'leaflets' };

@@ -47,9 +47,9 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
       },
     };
   };
-  const lock = action(KEYS.lock, 'Hold angle'), taunt = action(KEYS.taunt, 'Taunt'), decoy = action(KEYS.decoy, 'Decoy'),
+  const lock = action(KEYS.lock, 'Hold angle'), fly = action(KEYS.fly, 'Pin and fly'), taunt = action(KEYS.taunt, 'Taunt'), decoy = action(KEYS.decoy, 'Decoy'),
     leaflet = action(KEYS.leaflets, 'Leaflets'), stamp = action(KEYS.stamp, 'Stamp'), megaphone = action(KEYS.megaphone, 'Megaphone');
-  const actions = h('ul', { class: 'actions-list' }, lock.el, taunt.el, decoy.el, leaflet.el, stamp.el, megaphone.el);
+  const actions = h('ul', { class: 'actions-list' }, lock.el, fly.el, taunt.el, decoy.el, leaflet.el, stamp.el, megaphone.el);
   const soon = h('p', { class: 'soon' });
 
   // ---- middle of the screen
@@ -59,8 +59,9 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
   const target = h('span'), prompt = h('p', { class: 'prompt' }, h('kbd', { class: 'for-keys' }, KEYS.disguise), target);
   const watched = h('span'), watching = h('p', { class: 'watching' }, watched, ...keyOr(KEYS.next, 'Tap'), 'Next player');
   const flying = h('p', { class: 'watching flying' }, h('strong'), h('span', { class: 'for-keys' },
-    h('kbd', {}, KEYS.move), ' fly ', h('kbd', {}, KEYS.jump), ' up ', h('kbd', {}, KEYS.crouch), ' down ', h('kbd', {}, KEYS.next), ' next hunter'));
+    h('kbd', {}, KEYS.move), ' fly ', h('kbd', {}, KEYS.jump), ' up ', h('kbd', {}, KEYS.crouch), ' down '), h('span', { class: 'for-keys' }, h('kbd', {}, KEYS.next), ' next hunter'), h('span', { class: 'for-keys' }, h('kbd', {}, KEYS.fly), ' back to your prop'));
   const flyNote = flying.querySelector('strong')!;
+  const [, flyHop, flyBack] = flying.querySelectorAll('span');
   const focus = button('Click to play', ctx.actions.resume, 'black huge focus-button');
 
   // ---- covers
@@ -143,7 +144,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     attr(status, 'data-role', v.role);
     if (playing) {
       text(what, v.role === 'hunter' ? 'Hunter' : v.prop?.name ?? 'No disguise');
-      text(detail, v.role === 'hunter' ? 'Stamp the impostors' : !v.prop ? 'Look at an object to copy it' : v.locked ? 'Holding this angle' : 'Keep still');
+      text(detail, v.role === 'hunter' ? 'Stamp the impostors' : !v.prop ? 'Look at an object to copy it' : v.flying ? 'Pinned here' : v.locked ? 'Holding this angle' : 'Keep still');
       const id = v.role === 'prop' && v.prop ? v.prop.id : '';
       const src = id && propIcon(id);
       show(icon, !!src);
@@ -159,7 +160,8 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     const prop = active && v.role === 'prop', hunter = active && v.role === 'hunter' && !waiting;
     const wait = (s: number) => (s > 0 ? `${Math.ceil(s)} s` : '');
     show(actions, prop || hunter);
-    lock.draw(prop && !!v.prop, true, '', v.locked ? 'Let go of angle' : 'Hold angle');
+    fly.draw(prop && !!v.prop, true, '', v.flying ? 'Back to your prop' : 'Pin and fly');
+    lock.draw(prop && !!v.prop && !v.flying, true, '', v.locked ? 'Let go of angle' : 'Hold angle');
     taunt.draw(prop, v.tauntIn <= 0, wait(v.tauntIn));
     decoy.draw(prop && !!v.prop, v.decoys > 0, `${v.decoys} left`);
     leaflet.draw(prop, v.leaflets > 0, `${v.leaflets} left`);
@@ -169,12 +171,15 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     show(soon, blurt);
     if (blurt) text(soon, `Taunt now, or you will blurt one out in ${Math.ceil(v.autoTauntIn)} s`);
 
-    show(cross, active && !waiting);
+    show(cross, active && !waiting && !v.flying);
     flag(cross, 'dot', v.role === 'prop');
     show(prompt, prop && !!v.target && v.pointerLocked);
     if (v.target) text(target, `Become ${v.target}`);
-    show(flying, v.watching && !over && v.phase !== 'matchEnd');
-    if (v.watching) text(flyNote, v.phase === 'hiding' ? 'Props are hiding. You will see them when the hunt starts.' : 'You are a spectator. Players can see your camera.');
+    show(flying, (v.watching || v.flying) && !over && v.phase !== 'matchEnd');
+    show(flyHop!, v.watching);
+    show(flyBack!, v.flying);
+    if (v.flying) text(flyNote, 'Your prop is pinned, and can still be found.');
+    if (v.watching) text(flyNote, v.phase === 'hiding' ? 'Props are hiding. You will see them when the hunt starts.' : 'You are a spectator. Hunters cannot see your camera.');
     show(watching, !playing && !over && !v.watching);
     text(watched, v.spectating ? `Watching ${v.spectating}` : 'You are out for this round');
 

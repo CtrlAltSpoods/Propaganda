@@ -22,7 +22,7 @@ export type ClientMsg =
   | { t: 'join'; code: string }
   /** Come in as a spectator. Needs a Discord sign-in, and a room whose host allows it. */
   | { t: 'watch'; code: string }
-  /** Where a spectator's camera is, for the others to see. */
+  /** Where the camera of a spectator or a flying prop is, for props and spectators to see. */
   | { t: 'camera'; pos: Vec3; yaw: number; pitch: number }
   /** Join any open public room, or create one. */
   | { t: 'quick' }
@@ -40,6 +40,8 @@ export type ClientMsg =
   | { t: 'disguise'; propIndex: number }
   /** Locks the disguise's facing (and lets the camera orbit freely). */
   | { t: 'lock'; locked: boolean }
+  /** Pins the disguise where it is and flies a camera instead, or comes back. Letting go of `lock` comes back too. */
+  | { t: 'fly'; on: boolean }
   | { t: 'taunt'; id: number }
   | { t: 'decoy' }
   | { t: 'leaflets' }
@@ -67,7 +69,7 @@ export interface PlayerSnap {
   grounded: boolean;
 }
 
-/** A spectator's camera. */
+/** The camera of a spectator, or of a prop that is flying. Hunters are never sent any. */
 export interface CameraSnap {
   id: string;
   p: Vec3;
@@ -85,6 +87,8 @@ export interface SelfSnap {
   prop: string | null;
   locked: boolean;
   lockedYaw: number;
+  /** The disguise is pinned, and the player flies a camera. */
+  flying: boolean;
   decoys: number;
   leaflets: number;
   /** Server times (ms) at which each action is available again. */
