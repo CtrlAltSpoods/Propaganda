@@ -30,6 +30,8 @@ async function player(name: string, touch: boolean): Promise<Player> {
   const small: BrowserContextOptions = { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true };
   const context = await browser.newContext(touch ? small : { viewport: { width: 1280, height: 720 } });
   await context.addInitScript(`{ const W = WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); window.gameSocket = this; } }; }`);
+  // Every name tag is written on a canvas when it first appears, so this tells which appeared, and when.
+  await context.addInitScript('{ const P = CanvasRenderingContext2D.prototype, f = P.fillText; window.written = []; P.fillText = function (t, ...a) { window.written.push(t); return f.call(this, t, ...a); }; }');
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
   const sent: any[] = [], got: any[] = [];
@@ -157,6 +159,44 @@ try {
   check('each prop is sent the other\'s camera', seen(keys).includes(id(finger)) && seen(finger).includes(id(keys)));
   const third = props.find((p) => p !== keys && p !== finger)!;
   check('so is a prop that is not flying', seen(third).length === 2);
+
+  // ---- the host hides the props' names
+  const names = (p: Player) => p.page.evaluate(() => (window as any).written as string[]);
+  const since = async (p: Player, act: () => Promise<unknown>) => {
+    await p.page.evaluate(() => { (window as any).written.length = 0; });
+    await act();
+    await p.page.waitForTimeout(700);
+    return names(p);
+  };
+  const setNames = async (on: boolean) => {
+    await ann.page.keyboard.press('KeyH');
+    await ann.page.locator('dialog.host-menu').getByLabel('Props see each other').setChecked(on);
+    await ann.page.waitForTimeout(400);
+    if (!on) await ann.page.screenshot({ path: `${out}/fly-names-menu.png` });
+    await ann.page.locator('dialog.host-menu').getByRole('button', { name: 'Back to the game' }).click();
+  };
+  await shot(keys, 'names-on');
+  await setNames(false);
+  check('the setting reaches everyone in the middle of a round', all.every((p) => last(p, 'room').room.settings.propNames === false));
+  await third.page.waitForTimeout(300);
+  await shot(keys, 'names-off');
+  // Whoever is drawn again gets a new tag, so the one who comes back has theirs written only if it is shown.
+  const back = await since(third, () => setNames(true));
+  check(`turned on again, the tags of both props come back (${back.join(', ')})`, [keys, finger].every((p) => back.includes(p.name)));
+  check('a tag on a camera never went away', !back.some((n, i) => back.indexOf(n) !== i));
+  const off = await since(third, () => setNames(false));
+  check('and turned off, none is written', off.length === 0);
+  // Tags on cameras show from close by only, so one is held in front of the prop that watches.
+  const stand = self(third).move.pos, yaw = third.sent.filter((m) => m.t === 'input').at(-1).cmds.at(-1).yaw;
+  const near = [stand[0] - Math.sin(yaw) * 3, stand[1] + 1.7, stand[2] - Math.cos(yaw) * 3];
+  const met = await since(third, async () => {
+    for (let i = 0; i < 12; i++) {
+      await say(keys, { t: 'camera', pos: near, yaw, pitch: 0 });
+      if (i === 9) await shot(third, 'names-off-camera');
+      await keys.page.waitForTimeout(60);
+    }
+  });
+  check(`a camera that comes near meanwhile still carries its name (${met.join(', ')})`, met.length > 0 && met.every((n) => n === keys.name));
   await hunter.page.locator('.blindfold').waitFor({ state: 'hidden', timeout: 40_000 });
   await hunter.page.waitForTimeout(500);
   check('the hunter has never been sent a camera', hunter.got.filter((m) => m.t === 'snap').every((m) => m.cameras.length === 0));

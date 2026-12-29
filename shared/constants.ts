@@ -77,6 +77,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   bots: 0,
   locked: false,
   allowSpectators: false,
+  propNames: true,
 };
 
 /** Inclusive limits the server enforces. bots + humans never exceeds maxPlayers. */

@@ -292,6 +292,106 @@ describe('the role of host', () => {
     h.run(12_000);
     expect(bob.room.hostId).toBe(bob.id);
   });
+
+  it('goes back to a host who left or dropped out, however late, and even into a locked room', async () => {
+    const { h, ann, bob, code } = await match({ hideSeconds: 90, huntSeconds: 600 });
+    ann.say({ t: 'ban', id: h.join('cat').id });
+    ann.say({ t: 'settings', settings: { locked: true } });
+    ann.say({ t: 'leave' });
+    h.run(100);
+    expect(bob.room.hostId).toBe(bob.id);
+    expect(ann.tries({ t: 'join', code })).toBe('ok');
+    h.run(100);
+    expect(bob.room.hostId).toBe(ann.id);
+    expect(ann.last('bans')!.bans.map((b) => b.name)).toEqual(['cat']);
+    expect(bob.tries({ t: 'settings', settings: { rounds: 5 } })).toBe('not_host');
+
+    for (const away of [12_000, 200_000]) { // the place is kept at first, and later given up
+      h.hub.tick();
+      const now = h.join('ann');
+      h.run(100);
+      now.ws.close();
+      h.run(away);
+      expect(bob.room.hostId).toBe(bob.id);
+      const back = h.join('ann');
+      if (!bob.sees(back)) expect(back.tries({ t: 'join', code })).toBe('ok');
+      h.run(100);
+      expect(bob.room.hostId).toBe(ann.id);
+      expect(back.tries({ t: 'settings', settings: { rounds: 4 } })).toBe('ok');
+    }
+  });
+
+  it('goes by the session, not by the name', () => {
+    const { h, ann, bob, code } = lobby();
+    ann.say({ t: 'leave' });
+    const fake = new Client(h, { id: 'g_other', name: 'ann', avatarUrl: null, kind: 'guest' }, 'other-pc');
+    fake.say({ t: 'hello', v: PROTOCOL_VERSION });
+    expect(fake.tries({ t: 'join', code })).toBe('ok');
+    h.run(100);
+    expect(bob.room.hostId).toBe(bob.id);
+  });
+
+  it('stays with whoever was handed it on purpose, and goes back to them', () => {
+    const { h, ann, bob, cat, code } = lobby();
+    ann.say({ t: 'makeHost', id: bob.id });
+    ann.say({ t: 'leave' });
+    ann.say({ t: 'join', code });
+    h.run(100);
+    expect(cat.room.hostId).toBe(bob.id);
+    bob.say({ t: 'leave' });
+    h.run(100);
+    expect(cat.room.hostId).toBe(cat.id);
+    // A stand-in can pass it on, which takes nothing from Bob.
+    cat.say({ t: 'makeHost', id: ann.id });
+    h.run(100);
+    expect(cat.room.hostId).toBe(ann.id);
+    bob.say({ t: 'join', code });
+    h.run(100);
+    expect(cat.room.hostId).toBe(bob.id);
+  });
+
+  it('waits for a host who watches until they play again', () => {
+    const h = new Harness();
+    const ann = h.join('ann', 'ann-pc', 'discord'), bob = h.join('bob');
+    ann.say({ t: 'create', settings: { mapId: 'field', allowSpectators: true } });
+    h.hub.tick();
+    const { code } = ann.room;
+    bob.say({ t: 'join', code });
+    ann.say({ t: 'watch', code });
+    h.run(100);
+    expect(bob.room.hostId).toBe(bob.id);
+    ann.say({ t: 'join', code });
+    h.run(100);
+    expect(bob.room.hostId).toBe(ann.id);
+  });
+
+  it('is lost for good with a ban', () => {
+    const { h, ann, bob, code } = lobby();
+    ann.ws.close();
+    h.run(12_000);
+    expect(bob.room.hostId).toBe(bob.id);
+    bob.say({ t: 'ban', id: ann.id });
+    const back = h.join('ann');
+    expect(back.tries({ t: 'join', code })).toBe('banned');
+    bob.say({ t: 'unban', id: ann.id });
+    expect(back.tries({ t: 'join', code })).toBe('ok');
+    h.run(100);
+    expect(bob.room.hostId).toBe(bob.id);
+  });
+});
+
+describe('names on props', () => {
+  it('are on until the host turns them off, which counts at once', async () => {
+    const { h, ann, bob } = await match();
+    expect(bob.room.settings.propNames).toBe(true);
+    expect(bob.tries({ t: 'settings', settings: { propNames: false } })).toBe('not_host');
+    ann.say({ t: 'settings', settings: { propNames: 'no' as never } });
+    h.run(50);
+    expect(bob.room.settings.propNames).toBe(true);
+    ann.say({ t: 'settings', settings: { propNames: false } });
+    h.run(50);
+    expect(bob.room).toMatchObject({ phase: 'hiding', round: 1, settings: { propNames: false } });
+  });
 });
 
 describe('a locked room', () => {

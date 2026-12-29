@@ -215,6 +215,16 @@ try {
   await menu(cat).locator('.host-ask .btn.primary').filter({ visible: true }).tap();
   await Promise.all([ann, bob, cat].map((s) => s.page.locator('.lobby').waitFor()));
   check(true, 'everyone is back in the lobby');
+
+  // ---- the host leaves and comes back
+  const hosts = (name: string) => () => ann.room.hostId === ann.room.players.find((p: any) => p.name === name)?.id;
+  await cat.page.locator('.lobby').getByRole('button', { name: 'Leave room' }).tap();
+  await until('someone stands in for a host who left', () => !has(ann, 'Cat') && !hosts('Cat')());
+  await cat.page.goto(base + path);
+  await until('the host is the host again on coming back', hosts('Cat'));
+  await cat.page.getByText('You are the host now').first().waitFor();
+  await ann.page.getByText('You are no longer the host').first().waitFor();
+  check(true, 'both are told');
   await cat.page.context().close();
   await until('the role passes on when the host is gone', () => ann.room.hostId === ann.room.players.find((p: any) => p.name === 'Ann').id, 20_000);
   await ann.page.locator('.lobby').getByRole('button', { name: 'Host menu' }).waitFor();

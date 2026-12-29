@@ -26,7 +26,7 @@ export interface RenderPlayer {
   grounded: boolean;
   /** The local player in first person is not drawn (its view model is). */
   isSelf: boolean;
-  /** Name tag above the head: team mates only. */
+  /** Name tag above the head: see client/game/names.ts. */
   showName: boolean;
 }
 
