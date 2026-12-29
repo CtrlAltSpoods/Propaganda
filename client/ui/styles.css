@@ -236,6 +236,8 @@
 /* ---- dialogs */
 .ui dialog { border: 0; color: inherit; max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); overflow: auto; }
 .ui dialog::backdrop { background: rgb(25 22 23 / .72); }
+.ui .guest { width: 440px; }
+.ui .guest[open] { display: grid; gap: 14px; }
 .ui .settings { width: 520px; }
 .ui .settings section { margin: 18px 0; }
 .ui .settings .actions { justify-content: flex-end; }
