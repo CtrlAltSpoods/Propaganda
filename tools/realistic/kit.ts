@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { Document, Logger, type Material, type Node, NodeIO, PropertyType, type Scene, type Texture } from '@gltf-transform/core';
-import { EXTMeshoptCompression, KHRLightsPunctual, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
+import { EXTMeshoptCompression, KHRLightsPunctual, KHRMaterialsEmissiveStrength, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
 import { cloneDocument, dedup, listTextureSlots, mergeDocuments, meshopt, prune, reorder, unpartition } from '@gltf-transform/functions';
 import { encodeToKTX2 } from 'ktx2-encoder';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
@@ -20,7 +20,7 @@ export async function createIo(): Promise<NodeIO> {
   await MeshoptDecoder.ready;
   await MeshoptEncoder.ready;
   return new NodeIO()
-    .registerExtensions([EXTMeshoptCompression, KHRLightsPunctual, KHRMeshQuantization, KHRTextureBasisu])
+    .registerExtensions([EXTMeshoptCompression, KHRLightsPunctual, KHRMaterialsEmissiveStrength, KHRMeshQuantization, KHRTextureBasisu])
     .registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 }
 
@@ -89,6 +89,71 @@ export class Builder {
       this.surfaces.set(`plain:${name}`, m);
     }
     return m;
+  }
+
+  /**
+   * Something that shines by itself: a neon tube, a lit sign. `strength`
+   * multiplies the colour, which may go well past white. With a `picture`,
+   * that is what shines, tinted by the colour.
+   */
+  glow(name: string, colour: V3, strength: number, picture?: Uint8Array<ArrayBuffer>, base: V3 = [0.02, 0.02, 0.02]): Material {
+    let m = this.surfaces.get(`glow:${name}`);
+    if (!m) {
+      m = this.doc.createMaterial(name).setBaseColorFactor([...base, 1]).setRoughnessFactor(0.35).setMetallicFactor(0).setEmissiveFactor(colour);
+      if (strength !== 1) {
+        const ext = this.doc.createExtension(KHRMaterialsEmissiveStrength);
+        m.setExtension('KHR_materials_emissive_strength', ext.createEmissiveStrength().setEmissiveStrength(strength));
+      }
+      if (picture) m.setEmissiveTexture(this.doc.createTexture(name).setImage(picture).setMimeType('image/png'));
+      this.surfaces.set(`glow:${name}`, m);
+    }
+    return m;
+  }
+
+  /** Adds any triangles to a joined object, as `slab` adds a box. Without a material they are an invisible solid. */
+  shape(group: string, material: Material | null, g: Geometry): void {
+    const to = this.batch(group, material), at = to.pos.length / 3;
+    for (const key of ['pos', 'nor', 'uv'] as const) for (const v of g[key]) to[key].push(v);
+    for (const i of g.idx) to.idx.push(at + i);
+  }
+
+  /**
+   * Joins a copy of a model, or of its one part called `part`, into `group`:
+   * for scenery made of many pieces, which would be too many objects if each
+   * were placed. A part keeps its own origin; a whole model stands on `pos`.
+   */
+  async stamp(group: string, path: string, pos: V3, yaw = 0, opts: { part?: string; scale?: V3; swap?: (m: Material) => Material } = {}): Promise<void> {
+    const m = await this.model(path), s = opts.scale ?? [1, 1, 1], c = Math.cos(yaw), sn = Math.sin(yaw);
+    const base: V3 = opts.part ? [0, 0, 0] : [-(m.min[0] + m.max[0]) / 2, -m.min[1], -(m.min[2] + m.max[2]) / 2];
+    const mirrored = s[0] * s[1] * s[2] < 0;
+    let found = false;
+    const walk = (node: Node, own: ArrayLike<number>) => {
+      for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+        found = true;
+        const p = prim.getAttribute('POSITION')!, n = prim.getAttribute('NORMAL')!, uv = prim.getAttribute('TEXCOORD_0');
+        const g = newGeometry(), v = [0, 0, 0], w = [0, 0, 0], t = [0, 0];
+        for (let i = 0; i < p.getCount(); i++) {
+          p.getElement(i, v);
+          n.getElement(i, w);
+          uv?.getElement(i, t);
+          const at = [0, 1, 2].map((k) => (own[k]! * v[0]! + own[4 + k]! * v[1]! + own[8 + k]! * v[2]! + own[12 + k]! + base[k]!) * s[k]!);
+          const to = [0, 1, 2].map((k) => (own[k]! * w[0]! + own[4 + k]! * w[1]! + own[8 + k]! * w[2]!) / s[k]!), len = Math.hypot(...to) || 1;
+          g.pos.push(at[0]! * c + at[2]! * sn + pos[0], at[1]! + pos[1], at[2]! * c - at[0]! * sn + pos[2]);
+          g.nor.push((to[0]! * c + to[2]! * sn) / len, to[1]! / len, (to[2]! * c - to[0]! * sn) / len);
+          g.uv.push(t[0]!, t[1]!);
+        }
+        const index = prim.getIndices()!;
+        for (let i = 0; i < index.getCount(); i += 3) for (const k of mirrored ? [0, 2, 1] : [0, 1, 2]) g.idx.push(index.getScalar(i + k));
+        const mat = prim.getMaterial()!;
+        this.shape(group, opts.swap ? opts.swap(mat) : mat, g);
+      }
+      for (const child of node.listChildren()) walk(child, times(own, child.getMatrix()));
+    };
+    const one = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const seek = (node: Node): void => (node.getName() === opts.part ? walk(node, one) : node.listChildren().forEach(seek));
+    if (opts.part) m.roots.forEach(seek);
+    else for (const root of m.roots) walk(root, root.getMatrix());
+    if (!found) throw new Error(`${path} has no part called ${opts.part}`);
   }
 
   /**
@@ -268,9 +333,13 @@ function disposeTree(node: Node): void {
   node.dispose();
 }
 
-interface Geometry { pos: number[]; nor: number[]; uv: number[]; idx: number[] }
+/** Triangles: three numbers a corner for places and normals, two for the picture, and the corners of each triangle anticlockwise. */
+export interface Geometry { pos: number[]; nor: number[]; uv: number[]; idx: number[] }
 
-const newGeometry = (): Geometry => ({ pos: [], nor: [], uv: [], idx: [] });
+const times = (a: ArrayLike<number>, b: ArrayLike<number>): number[] =>
+  Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((n, k) => n + a[k * 4 + (i % 4)]! * b[(i >> 2) * 4 + k]!, 0));
+
+export const newGeometry = (): Geometry => ({ pos: [], nor: [], uv: [], idx: [] });
 
 function boxInto(g: Geometry, min: V3, max: V3, tile: number, turn: boolean): void {
   const face = (n: V3, u: V3, v: V3) => {
