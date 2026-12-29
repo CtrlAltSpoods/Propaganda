@@ -5,6 +5,7 @@
  */
 import { WRONG_HIT_COST } from '../../shared/constants.ts';
 import type { RoomPlayer } from '../../shared/types.ts';
+import { needCover } from '../anticheat/covers.ts';
 import type { Hud } from '../contracts.ts';
 import { leaflets } from './art.ts';
 import type { chatLog } from './chat.ts';
@@ -172,8 +173,10 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     text(watched, v.spectating ? `Watching ${v.spectating}` : 'You are out for this round');
 
     show(blindfold, waiting);
+    needCover('blindfold', waiting, blindfold);
     if (waiting) text(waitTime, clock(v.secondsLeft));
     show(paper, v.blinded > 0);
+    needCover('leaflets', v.blinded >= 1, paper, papers);
     if (v.blinded > 0) papers.forEach((p, i) => flag(p, 'gone', ((i * 7) % papers.length) / papers.length >= v.blinded));
 
     show(focus, !v.pointerLocked && !menuOpen && !chatOpen && !over && !scoreboardOpen && v.phase !== 'matchEnd');
@@ -215,8 +218,11 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
       else chat.game.input.blur();
     }
     if (changed.has('connection')) show(lost, s.connection !== 'online');
-    if (!s.hud) [board, status, actions, soon, cross, prompt, watching, blindfold, paper, focus, meters].forEach((e) => show(e, false));
-    else show(board, true);
+    if (!s.hud) {
+      [board, status, actions, soon, cross, prompt, watching, blindfold, paper, focus, meters].forEach((e) => show(e, false));
+      needCover('blindfold', false, blindfold);
+      needCover('leaflets', false, paper);
+    } else show(board, true);
     if (s.hud) hud(s.hud);
   }
 

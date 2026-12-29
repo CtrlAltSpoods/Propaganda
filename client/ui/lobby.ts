@@ -1,4 +1,4 @@
-import type { RoomPlayer, RoomSettings } from '../../shared/types.ts';
+import type { RolePreference, RoomPlayer, RoomSettings } from '../../shared/types.ts';
 import { mapPicture } from './art.ts';
 import type { chatLog } from './chat.ts';
 import { isHost, self, type Ctx, type View } from './context.ts';
@@ -11,6 +11,8 @@ import { mapLibrary } from './maps.ts';
 const NUMBERS: [NumberSetting, string][] = [
   ['bots', 'Bots'], ['maxPlayers', 'Most players'], ['hunters', 'Hunters'], ['rounds', 'Rounds'], ['hideSeconds', 'Time to hide'], ['huntSeconds', 'Time to hunt'],
 ];
+
+const SIDES: [RolePreference, string][] = [['any', 'Either'], ['prop', 'Prop'], ['hunter', 'Hunter']];
 
 export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
   const { actions } = ctx;
@@ -119,6 +121,10 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
   const linkBox = h('input', { type: 'text', readonly: true, 'aria-label': 'Invite link', hidden: true });
   const ready = button('Ready', () => actions.setReady(!self(ctx.state)?.ready), 'primary huge');
   const start = button('Start', () => { send(); actions.startMatch(); }, 'primary huge');
+  const sides = SIDES.map(([role, label]) => ({ role, el: h('button', { type: 'button', class: 'chip', onclick: () => actions.prefer(role) }, label) }));
+  const side = h('div', { class: 'side-choice', role: 'group', 'aria-labelledby': 'side-label', 'aria-describedby': 'side-note' },
+    h('div', {}, h('strong', { id: 'side-label' }, 'I would rather be'), h('span', { id: 'side-note' }, 'More likely, not certain')),
+    h('div', { class: 'chips' }, ...sides.map((s) => s.el)));
   const hint = h('p', { class: 'start-hint', role: 'status' });
 
   const el = h('main', { class: 'screen lobby' },
@@ -129,7 +135,7 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
       h('section', { class: 'sheet lobby-rules' }, h('h2', {}, 'Rules'), hostNote, ...controls.map((c) => c.el)),
       h('section', { class: 'sheet lobby-players' }, count, list),
       h('section', { class: 'sheet lobby-chat' }, h('h2', {}, 'Chat'), chat.lobby.el),
-      h('section', { class: 'lobby-start' }, hint, ready, start)),
+      h('section', { class: 'lobby-start' }, side, hint, ready, start)),
     picker);
 
   return {
@@ -150,6 +156,7 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
         text(ready, me?.ready ? 'Not ready' : 'Ready');
         flag(ready, 'on', !!me?.ready);
         attr(ready, 'aria-pressed', String(!!me?.ready));
+        for (const s of sides) attr(s.el, 'aria-pressed', String(s.role === (me?.prefers ?? 'any')));
         show(ready, !host);
         show(start, host);
         const people = room.players.filter((p) => p.kind !== 'bot');
@@ -160,7 +167,7 @@ export function lobbyScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>): View {
           ? !enough ? 'Invite someone or add a bot to start.' : waiting ? `${plural(waiting, 'player')} not ready yet. You can start anyway.` : 'Everyone is ready.'
           : me?.ready ? 'Waiting for the host to start.' : 'Tell the host you are ready.');
       }
-      if (changed.has('connection')) disable(ready, ctx.state.connection !== 'online');
+      if (changed.has('connection')) for (const b of [ready, ...sides.map((s) => s.el)]) disable(b, ctx.state.connection !== 'online');
     },
   };
 }

@@ -206,6 +206,13 @@
 .ui .lobby-start { grid-column: 2 / 4; display: flex; align-items: center; justify-content: flex-end; gap: 20px; }
 .ui .lobby-start .btn { min-width: 220px; }
 .ui .start-hint { background: var(--black); color: var(--cream); padding: 8px 14px; }
+.ui .side-choice { flex: none; display: grid; gap: 6px; margin-right: auto; padding: 8px 12px; background: var(--mustard); color: var(--black); }
+.ui .side-choice > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; line-height: 1.25; }
+.ui .side-choice span { font-size: 14px; }
+.ui .side-choice .chips { flex-wrap: nowrap; }
+.ui .side-choice .chip { flex: 1; }
+.ui .side-choice .chip:not([aria-pressed='true']) { background: var(--cream); }
+.ui .side-choice .chip:disabled { opacity: .5; cursor: not-allowed; }
 .ui .chat { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .ui .chat-log { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; user-select: text; }
 .ui .chat-log .notice { color: var(--brown); font-style: italic; }
@@ -346,6 +353,11 @@
 }
 
 /* ---- smaller windows */
+@media (min-width: 1001px) and (max-width: 1200px) {
+  .ui .side-choice { width: 244px; }
+  .ui .lobby-start { gap: 12px; }
+  .ui .lobby-start .btn { min-width: 150px; font-size: 32px; padding: 18px; }
+}
 @media (max-width: 1000px) {
   .ui .lobby-map .map-picture { flex: none; height: 180px; }
   .ui .lobby-grid { grid-template-columns: 1fr 1fr; grid-template-rows: none; flex: none; }
@@ -367,6 +379,8 @@
   .ui .lobby-grid { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .ui .lobby-map, .ui .lobby-start { grid-column: auto; }
   .ui .lobby-start { flex-direction: column; align-items: stretch; gap: 8px; }
+  .ui .lobby-start .btn { padding: 14px; }
+  .ui .side-choice { margin-right: 0; }
   .ui .corner, .ui .game-chat { scale: .85; transform-origin: right bottom; }
   .ui .game-chat { transform-origin: left bottom; }
   .ui .status-card { width: 200px; left: 10px; bottom: 10px; }
@@ -477,4 +491,22 @@
   .ui .tp-stick { top: calc(100% - 270px - var(--sab)); }
   .ui.touch:has(.touch-pad:not([hidden])) .toasts { bottom: 170px; max-width: 90vw; }
   .ui.touch .status-card { left: 10px; top: 148px; bottom: auto; margin: var(--sat) 0 0 var(--sal); translate: none; transform-origin: 0 0; }
+}
+
+/* ---- voice chat: the microphone button and who is speaking */
+.ui .voice { position: fixed; z-index: 30; left: calc(12px + var(--sal)); top: calc(12px + var(--sat)); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: min(320px, 60vw); pointer-events: none; }
+.ui .voice > * { pointer-events: auto; margin: 0; }
+.ui .voice-mic.on { --bg: #3f6b4a; }
+.ui .voice-mic.live { --bg: var(--red); --fg: #fff6e2; }
+.ui .voice-who, .ui .voice-why { background: var(--black); color: var(--cream); padding: 4px 10px; font-size: 0.85rem; line-height: 1.3; }
+.ui .voice-who { pointer-events: none; }
+/* In the lobby it is one more thing in the strip along the top; on a touch screen, one more button beside Menu and Chat. */
+.ui .voice.inline { position: static; flex-direction: row-reverse; align-items: center; max-width: none; pointer-events: auto; }
+.ui .tp-bar .voice-mic:not(.on):not(.live) { --bg: var(--black); }
+.ui .tp-bar .voice-who { display: none; }
+/* On an upright phone Menu, Chat, Scores and Full screen fill the row, so the microphone goes under them on the right. */
+@media (max-width: 620px) {
+  .ui .tp-left .voice.inline { position: fixed; left: auto; right: calc(10px + var(--sar)); top: calc(144px + var(--sat)); }
+  .ui.touch .meters { top: 192px; }
+  .ui.touch .feed { top: 224px; }
 }

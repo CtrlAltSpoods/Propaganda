@@ -12,6 +12,9 @@ export const DEFAULT_CLIENT_SETTINGS: ClientSettings = {
   sfx: 0.9,
   music: 0.5,
   showFps: false,
+  voice: 1,
+  voiceMode: 'push',
+  voiceMic: false,
 };
 
 const QUALITIES: readonly Quality[] = ['low', 'medium', 'high'];
@@ -32,6 +35,9 @@ export function sanitiseSettings(raw: unknown, base: ClientSettings = DEFAULT_CL
     sfx: num(r.sfx, 0, 1, base.sfx),
     music: num(r.music, 0, 1, base.music),
     showFps: typeof r.showFps === 'boolean' ? r.showFps : base.showFps,
+    voice: num(r.voice, 0, 1, base.voice),
+    voiceMode: r.voiceMode === 'push' || r.voiceMode === 'open' ? r.voiceMode : base.voiceMode,
+    voiceMic: typeof r.voiceMic === 'boolean' ? r.voiceMic : base.voiceMic,
   };
 }
 
