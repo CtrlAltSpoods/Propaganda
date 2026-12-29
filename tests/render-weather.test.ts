@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { background, describeSpace, PROBE_DIRS, weatherMix } from '../client/audio/space.ts';
-import { coverAt, coverOf, FALL, fallingCount, gust, MOST } from '../client/render/weather.ts';
+import { zoneGrid } from '../client/render/probes.ts';
+import { coverAt, coverOf, FALL, fallingCount, gust, MOST, veiledSky } from '../client/render/weather.ts';
 import { MAX_WIND, readWeather } from '../shared/maps/glb.ts';
 import type { Vec3 } from '../shared/types.ts';
 
@@ -76,7 +77,10 @@ describe('how much falls and how', () => {
   it('draws less on a phone and in light weather', () => {
     expect(fallingCount({ kind: 'rain', amount: 1 }, 'low')).toBe(MOST.low);
     expect(MOST.low).toBeLessThanOrEqual(1500);
-    expect(fallingCount({ kind: 'snow', amount: 0.5 }, 'high')).toBe(MOST.high / 2);
+    expect(fallingCount({ kind: 'rain', amount: 0.5 }, 'high')).toBe(MOST.high / 2);
+    // Snow takes more to fill the air, but a phone still draws few.
+    expect(fallingCount({ kind: 'snow', amount: 1 }, 'low')).toBeGreaterThan(MOST.low);
+    expect(fallingCount({ kind: 'snow', amount: 1 }, 'low')).toBeLessThanOrEqual(3500);
   });
 
   it('lets rain fall faster than snow, and gusts the wind round its own speed', () => {
@@ -91,6 +95,62 @@ describe('how much falls and how', () => {
       sum += x;
     }
     expect(sum / 6000).toBeCloseTo(10, 0);
+  });
+});
+
+describe('the sky in bad weather', () => {
+  const look = {
+    skyTop: '#204080', skyHorizon: '#c0d0e0', fog: '#718297', fogNear: 2, fogFar: 38, sunColor: '#ffffff', sunIntensity: 1,
+    sunDir: [0, 1, 0] as Vec3, ambientSky: '#ffffff', ambientGround: '#ffffff', ambientIntensity: 1,
+  };
+
+  it('is left alone on a dry map', () => {
+    expect(veiledSky(look, undefined)).toBe(look);
+  });
+
+  it('all but vanishes in a blizzard, and half shows through rain', () => {
+    const red = (c: string) => parseInt(c.slice(1, 3), 16);
+    const snow = veiledSky(look, { kind: 'snow', amount: 1 }), rain = veiledSky(look, { kind: 'rain', amount: 1 });
+    expect(Math.abs(red(snow.skyTop) - 0x71)).toBeLessThan(12);
+    expect(red(rain.skyTop)).toBeGreaterThan(0x20 + 30);
+    expect(red(rain.skyTop)).toBeLessThan(0x71 - 15);
+    expect(snow.fog).toBe(look.fog);
+    expect(veiledSky(look, { kind: 'snow', amount: 0.2 }).skyTop).not.toBe(snow.skyTop);
+  });
+});
+
+describe('the light on roofs and outside walls', () => {
+  // A hut between two yards, under a flat roof at 3 m. Probes: the hut, the west yard, the east yard.
+  const b = { min: [-12, 0, -4] as Vec3, max: [12, 6, 4] as Vec3 };
+  const specs = [
+    { pos: [0, 1.5, 0] as Vec3, half: [3, 1.5, 3] as Vec3 },
+    { pos: [-8, 2, 0] as Vec3, half: [4, 2, 4] as Vec3 },
+    { pos: [8, 2, 0] as Vec3, half: [4, 2, 4] as Vec3 },
+  ];
+  const cover = coverOf(new Float32Array([...slab(-12, -4, 12, 4, 0), ...slab(-3.5, -3.5, 3.5, 3.5, 3)]), b, 96);
+  const pick = (grid: ReturnType<typeof zoneGrid>, p: Vec3) => {
+    const i = [0, 1, 2].map((k) => Math.floor((p[k]! - grid.min[k]!) / grid.cell[k]!));
+    const at = (i[2]! * grid.size[1] * grid.size[0] + i[1]! * grid.size[0] + i[0]!) * 2;
+    return [grid.data[at]!, grid.data[at + 1]!];
+  };
+
+  it('come from the yards, not from the room underneath', () => {
+    const plain = zoneGrid(specs, b), fixed = zoneGrid(specs, b, cover);
+    // On top of the roof.
+    expect(pick(plain, [-1, 3.3, 0])[0]).toBe(0);
+    expect(pick(fixed, [-1, 3.3, 0]).sort()).toEqual([1, 2]);
+    expect(pick(fixed, [-1, 3.3, 0])[0]).toBe(1);
+    expect(pick(fixed, [1, 3.3, 0])[0]).toBe(2);
+  });
+
+  it('leave the room itself, and the yards, as they were', () => {
+    const plain = zoneGrid(specs, b), fixed = zoneGrid(specs, b, cover);
+    for (const p of [[0, 1.2, 0], [2.5, 2.2, -2], [-8, 1, 1], [9, 3, -2]] as Vec3[]) expect(pick(fixed, p)).toEqual(pick(plain, p));
+  });
+
+  it('change nothing in a building with no yard', () => {
+    const indoors = coverOf(new Float32Array(slab(-12, -4, 12, 4, 5)), b, 96);
+    expect(zoneGrid(specs, b, indoors).data).toEqual(zoneGrid(specs, b).data);
   });
 });
 

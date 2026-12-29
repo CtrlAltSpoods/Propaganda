@@ -11,8 +11,8 @@
  * device, open preview.html with ?bench=10 on it and read the result there.
  */
 import { existsSync } from 'node:fs';
-import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import { launchChrome } from '../chrome.ts';
 
 const [seconds = '30', slowdown = '4', ...asked] = process.argv.slice(2);
 const queries = asked.length ? asked : ['hotel']
@@ -22,10 +22,7 @@ const queries = asked.length ? asked : ['hotel']
 const server = await createServer({ server: { port: 5240, strictPort: false }, logLevel: 'error' });
 await server.listen();
 const port = server.config.server.port;
-const browser = await chromium.launch({
-  channel: 'chrome', headless: true,
-  args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'],
-});
+const browser = await launchChrome(['--disable-gpu-vsync', '--disable-frame-rate-limit']);
 for (const query of queries) {
   // A phone held sideways: 844 by 390 points, three pixels to the point.
   const context = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });

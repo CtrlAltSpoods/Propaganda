@@ -74,7 +74,11 @@ export function coverAt(c: Cover, x: number, z: number): number {
 /** The most streaks or flakes in the air at once, at `amount` 1. */
 export const MOST: Record<Quality, number> = { low: 1400, medium: 4000, high: 8000 };
 /** The box round the camera that they fall in, metres. */
-const BOX: Record<Quality, Vec3> = { low: [12, 10, 12], medium: [16, 12, 16], high: [20, 14, 20] };
+const BOX: Record<Weather['kind'], Record<Quality, Vec3>> = {
+  rain: { low: [12, 10, 12], medium: [16, 12, 16], high: [20, 14, 20] },
+  // Flakes are too small to see far off, so they are kept close, where they fill the view.
+  snow: { low: [9, 7, 9], medium: [11, 8, 11], high: [13, 9, 13] },
+};
 /** Of the rain, this share is splashes where drops land. */
 const SPLASHES = 0.16;
 /** Lamps that light what falls near them. */
@@ -83,9 +87,25 @@ const LAMPS = 4;
 /** How fast it falls, metres per second. */
 export const FALL: Record<Weather['kind'], number> = { rain: 10, snow: 1.1 };
 
-/** How many are drawn. */
+/** How many are drawn. Flakes are small and slow, so it takes more of them to fill the air. */
 export function fallingCount(weather: Weather, quality: Quality): number {
-  return Math.round(MOST[quality] * Math.min(1, Math.max(0, weather.amount)));
+  return Math.round(MOST[quality] * (weather.kind === 'snow' ? 2.5 : 1) * Math.min(1, Math.max(0, weather.amount)));
+}
+
+/** Wind from this speed on tears the snow into drifting veils, metres per second. */
+const VEIL_WIND = 6;
+/** Of the snow in such a wind, this share is veils: wide and faint, they come and go across the view. */
+const VEILS = 0.016;
+
+/**
+ * The sky as it looks through the weather: the thicker the fall, the more it
+ * takes the colour of the mist, until a blizzard leaves no sky at all.
+ */
+export function veiledSky(look: MapLook, weather: Weather | undefined): MapLook {
+  if (!weather) return look;
+  const t = (weather.kind === 'snow' ? 0.9 : 0.5) * Math.min(1, Math.max(0, weather.amount));
+  const mix = (c: string) => `#${new THREE.Color(c).lerp(new THREE.Color(look.fog), t).getHexString()}`;
+  return { ...look, skyTop: mix(look.skyTop), skyHorizon: mix(look.skyHorizon) };
 }
 
 /** The wind at a moment: it gusts, so nothing falls in ruled lines. */
@@ -105,6 +125,7 @@ uniform float uSize;
 uniform float uShutter;
 uniform float uSway;
 uniform float uSplash;
+uniform float uVeil;
 uniform float uPixel;
 uniform vec2 uFog;
 uniform sampler2D uCover;
@@ -116,6 +137,7 @@ attribute vec4 seed;
 varying vec2 vUv;
 varying vec4 vColor;
 varying float vSplash;
+varying float vVeil;
 
 float cover(vec2 xz) {
   vec2 uv = (xz - uCoverRect.xy) * uCoverRect.zw;
@@ -127,6 +149,7 @@ void main() {
   vUv = position.xy;
   bool splash = seed.w < uSplash;
   vSplash = splash ? 1.0 : 0.0;
+  vVeil = 0.0;
   vec3 world;
   float alpha = 1.0;
   vec3 middle = uEye + vec3(0.0, uBox.y * 0.2, 0.0);
@@ -144,18 +167,37 @@ void main() {
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
   } else {
     world = middle + mod(seed.xyz * uBox + uDrift - middle + uBox * 0.5, uBox) - uBox * 0.5;
-    world.xz += uSway * vec2(sin(uTime * 1.3 + seed.w * 40.0), cos(uTime * 1.1 + seed.w * 23.0));
+    bool veil = seed.w > 1.0 - uVeil;
+    if (!veil) world.xz += uSway * vec2(sin(uTime * 1.3 + seed.w * 40.0), cos(uTime * 1.1 + seed.w * 23.0));
     if (world.y < cover(world.xz)) alpha = 0.0;
     vec4 at = viewMatrix * vec4(world, 1.0);
     float far = length(at.xyz);
-    // Never thinner than a pixel and a bit: fainter instead, so far ones do not twinkle.
-    float width = max(uSize, uPixel * -at.z);
-    alpha *= uSize / width;
-    vec2 along = (viewMatrix * vec4(uVel, 0.0)).xy * uShutter;
-    if (length(along) < width) along = vec2(0.0, width);
+    vec2 blown = (viewMatrix * vec4(uVel, 0.0)).xy;
+    float width;
+    vec2 along;
+    if (veil) {
+      // A veil: a faint cloud of blown snow some metres long, lying along the wind.
+      width = 2.2 + 1.6 * seed.x;
+      along = normalize(blown + vec2(0.0, 1.0e-4)) * width * 2.4;
+      alpha *= 0.2 * smoothstep(1.2, 4.0, far);
+      vVeil = 1.0;
+    } else {
+      // No two flakes or drops the same size.
+      float size = uSize * (0.6 + seed.w);
+      // Never thinner than a pixel and a bit: fainter instead, so far ones do not twinkle.
+      width = max(size, uPixel * -at.z);
+      alpha *= size / width;
+      along = blown * uShutter;
+      // Flakes tumble in the gusts, each its own way; drops fall true.
+      float turn = uSway * (3.0 * (seed.y - 0.5) + 1.5 * sin(uTime * 2.3 + seed.w * 50.0));
+      along = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * along;
+      if (length(along) < width) along = vec2(0.0, width);
+      alpha *= smoothstep(0.3, 1.3, far);
+      vVeil = 0.0;
+    }
     vec2 across = normalize(vec2(along.y, -along.x)) * width;
     at.xy += along * position.y * 0.5 + across * position.x * 0.5;
-    alpha *= smoothstep(0.3, 1.8, far) * (1.0 - smoothstep(0.8, 1.0, far / (uBox.x * 0.5)));
+    alpha *= 1.0 - smoothstep(0.8, 1.0, far / (uBox.x * 0.5));
     gl_Position = projectionMatrix * at;
   }
   vec3 light = uBase;
@@ -177,14 +219,16 @@ uniform float uRound;
 varying vec2 vUv;
 varying vec4 vColor;
 varying float vSplash;
+varying float vVeil;
 
 void main() {
   float d = length(vUv);
   // A streak is brightest down its middle; a flake is a soft dot; a splash is a ring.
   float streak = (1.0 - abs(vUv.x)) * (1.0 - vUv.y * vUv.y);
-  float dot_ = 1.0 - smoothstep(0.35, 1.0, d);
+  float dot_ = 1.0 - smoothstep(0.15, 1.0, d);
   float ring = smoothstep(0.55, 0.8, d) * (1.0 - smoothstep(0.85, 1.0, d));
-  float shape = mix(mix(streak, dot_, uRound), ring, vSplash);
+  float cloud = 1.0 - smoothstep(0.0, 1.0, d);
+  float shape = mix(mix(mix(streak, dot_, uRound), ring, vSplash), cloud, vVeil);
   gl_FragColor = vec4(vColor.rgb, vColor.a * shape * uOpacity);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -203,8 +247,8 @@ export class Falling {
   private readonly at = new THREE.Vector3();
   private quality: Quality | null = null;
 
-  constructor(readonly weather: Weather, triangles: Float32Array | undefined, bounds: { min: Vec3; max: Vec3 }, look: MapLook) {
-    const c = coverOf((weatherSwitch.roofs && triangles) || new Float32Array(0), bounds);
+  constructor(readonly weather: Weather, cover: Cover, look: MapLook) {
+    const c = weatherSwitch.roofs ? cover : coverOf(new Float32Array(0), { min: [0, 0, 0], max: [1, 1, 1] });
     // Where nothing is overhead, a number lower than any floor: not every phone keeps an infinity in a texture.
     const data = c.heights.map((h) => (Number.isFinite(h) ? h : -1e5));
     this.cover = new THREE.DataTexture(data, c.nx, c.nz, THREE.RedFormat, THREE.FloatType);
@@ -218,8 +262,9 @@ export class Falling {
       uniforms: {
         uEye: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(1, 1, 1) }, uDrift: { value: this.drift },
         uVel: { value: new THREE.Vector3(0, -1, 0) }, uTime: { value: 0 },
-        uSize: { value: rain ? 0.014 : 0.04 }, uShutter: { value: rain ? 0.05 : 0.005 }, uSway: { value: rain ? 0 : 0.18 },
-        uSplash: { value: rain ? SPLASHES : 0 }, uPixel: { value: 0.002 }, uFog: { value: new THREE.Vector2(look.fogNear, look.fogFar) },
+        uSize: { value: rain ? 0.014 : 0.026 }, uShutter: { value: rain ? 0.05 : 0.0065 }, uSway: { value: rain ? 0 : 0.18 },
+        uSplash: { value: rain ? SPLASHES : 0 },
+        uVeil: { value: !rain && Math.hypot(...(weather.wind ?? [0, 0])) >= VEIL_WIND ? VEILS : 0 }, uPixel: { value: 0.002 }, uFog: { value: new THREE.Vector2(look.fogNear, look.fogFar) },
         uCover: { value: this.cover },
         uCoverRect: { value: new THREE.Vector4(c.min[0], c.min[1], 1 / (c.nx * c.cell), 1 / (c.nz * c.cell)) },
         uBase: { value: base },
@@ -249,7 +294,7 @@ export class Falling {
     for (let i = 0; i < seeds.length; i++) seeds[i] = next();
     this.geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4));
     this.geometry.instanceCount = n;
-    (this.material.uniforms.uBox!.value as THREE.Vector3).set(...BOX[quality]);
+    (this.material.uniforms.uBox!.value as THREE.Vector3).set(...BOX[this.weather.kind][quality]);
     this.drift.set(0, 0, 0);
   }
 
