@@ -132,3 +132,40 @@ export function softShare(p: Picture): number {
   for (let i = 3; i < p.data.length; i += 4) if (p.data[i]! > 8 && p.data[i]! < 247) soft++;
   return soft / (p.width * p.height);
 }
+
+/** What a costume is made of. */
+export type Dye = 'fleece' | 'fur';
+
+const DYES: Record<Dye, { colour: [number, number, number]; keep: number; grain: number; streak: number }> = {
+  // White fleece: nearly flat, with a little of the cloth's own shading and a fine nap.
+  fleece: { colour: [236, 228, 211], keep: 0.22, grain: 0.05, streak: 0 },
+  // Black fur: darker, with streaks running down the picture as hair lies.
+  fur: { colour: [34, 28, 24], keep: 0.5, grain: 0.22, streak: 0.3 },
+};
+
+/**
+ * Redraws a body's picture as one cloth all over, for a costume: whatever was
+ * printed on the clothes goes, and only their broad light and shade stays.
+ * The same picture always gives the same result.
+ */
+export function dye(p: Picture, kind: Dye): Picture {
+  const { colour, keep, grain, streak } = DYES[kind];
+  const data = new Uint8Array(p.data.length);
+  const noise = (x: number, y: number) => {
+    let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295 - 0.5;
+  };
+  for (let y = 0; y < p.height; y++) {
+    for (let x = 0; x < p.width; x++) {
+      const i = (y * p.width + x) * 4;
+      const light = (p.data[i]! * 0.299 + p.data[i + 1]! * 0.587 + p.data[i + 2]! * 0.114) / 255;
+      // Hairs are a few pixels wide and many long.
+      const hair = streak ? noise(x >> 1, y >> 5) * streak : 0;
+      const k = 1 + (light - 0.5) * keep + noise(x, y) * grain + hair;
+      for (let c = 0; c < 3; c++) data[i + c] = Math.max(0, Math.min(255, Math.round(colour[c]! * k)));
+      data[i + 3] = p.data[i + 3]!;
+    }
+  }
+  return { data, width: p.width, height: p.height };
+}

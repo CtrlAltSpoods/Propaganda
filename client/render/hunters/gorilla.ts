@@ -84,9 +84,18 @@ const kit: HunterKit = {
       const dark = [-0.022, 0.022].map((x) => placed(new THREE.SphereGeometry(0.012, 8, 6), [x, cy - ry * 0.32, z + 0.172]));
       const eyes = [-0.045, 0.045].map((x) => placed(new THREE.SphereGeometry(0.014, 10, 8), [x, cy + ry * 0.12, z + 0.128]));
       const cap = top - 0.055;
+      // The suit's padding: a barrel chest and a belly.
+      const spine = at('Spine1'), shoulders = at('L_UpperArm'), pelvis = at('Pelvis');
+      const padding = fuse([
+        placed(new THREE.SphereGeometry(1, 20, 14), [0, shoulders.y - 0.12, spine.z], [0, 0, 0], [0.225, 0.2, 0.185]),
+        placed(new THREE.SphereGeometry(1, 20, 14), [0, (pelvis.y + spine.y) / 2 + 0.03, spine.z + 0.015], [0, 0, 0], [0.2, 0.2, 0.18]),
+      ]);
+      const pecs = placed(new THREE.SphereGeometry(1, 18, 12), [0, shoulders.y - 0.1, spine.z + 0.1], [0, 0, 0], [0.16, 0.12, 0.1]);
       const plates: Plate[] = [
         { bone: 'Head', geometry: fuse(fur), color: '#15110e', kind: 'matte' },
         { bone: 'Head', geometry: fuse(skin), color: '#2c2521', kind: 'matte' },
+        { bone: 'Spine1', geometry: padding, color: '#15110e', kind: 'matte' },
+        { bone: 'Spine2', geometry: pecs, color: '#2c2521', kind: 'matte' },
         { bone: 'Head', geometry: fuse(dark), color: '#0b0908', kind: 'matte' },
         { bone: 'Head', geometry: fuse(eyes), color: '#6b4a1e', kind: 'gloss' },
         { bone: 'Head', geometry: placed(lathe([[0, 0], [0.085, 0], [0.09, 0.012], [0.092, 0.05], [0, 0.055]], 20), [0, cap, z]), color: '#b3261e', kind: 'matte' },

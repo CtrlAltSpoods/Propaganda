@@ -25,6 +25,7 @@ the bake tools fetch them from their source.
 | [Male_Adult_01](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 64.5 MB |
 | [Male_Adult_03](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 56.5 MB |
 | [Male_Adult_08](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 64.5 MB |
+| [Police_Male_01](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 51.6 MB |
 | [Security_Female_01](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 60.6 MB |
 | [Security_Male_01](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 60.6 MB |
 | [antique_ceramic_vase_01](https://polyhaven.com/a/antique_ceramic_vase_01) | model | Poly Haven | James Ray Cock | CC0-1.0 | 0.5 MB |

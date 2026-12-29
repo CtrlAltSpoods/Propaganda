@@ -74,8 +74,11 @@ const kit: HunterKit = {
         limb(new THREE.Vector3(0, neck.y - 0.05, neck.z), new THREE.Vector3(0, cy - 0.04, z - 0.01), 0.1, 0.08, 18),
         // A tail.
       ];
-      const pelvis = at('Pelvis');
-      const tail = placed(new THREE.ConeGeometry(0.11, 0.26, 14), [0, pelvis.y + 0.05, pelvis.z - 0.17], [-1.15, 0, 0], [1, 1, 0.55]);
+      const pelvis = at('Pelvis'), chest = at('Spine1');
+      // The costume's padded belly: an egg from the hips to the collar.
+      const low = pelvis.y - 0.1, high = neck.y - 0.04;
+      const belly = placed(new THREE.SphereGeometry(1, 22, 16), [0, (low + high) / 2, chest.z + 0.01], [0, 0, 0], [0.235, (high - low) / 2, 0.225]);
+      const tail = placed(new THREE.ConeGeometry(0.11, 0.26, 14), [0, pelvis.y + 0.02, pelvis.z - 0.26], [-1.15, 0, 0], [1, 1, 0.55]);
       const bill = placed(new THREE.ConeGeometry(0.05, 0.19, 14), [0, cy - 0.015, z + 0.2], [Math.PI / 2, 0, 0], [1, 1, 0.8]);
       const eyes = [-0.075, 0.075].map((x) => placed(new THREE.SphereGeometry(0.02, 10, 8), [x, cy + 0.025, z + 0.085]));
       const h = shadeTop - shadeLow;
@@ -93,11 +96,14 @@ const kit: HunterKit = {
       const scarf = placed(lathe([[0.09, 0], [0.108, 0.01], [0.104, 0.05], [0.086, 0.06]], 18), [0, neck.y - 0.045, neck.z]);
       const feet = (['L', 'R'] as const).map((s): Plate => {
         const foot = at(`${s}_Foot`), toe = at(`${s}_Toe0`);
-        return { bone: `${s}_Foot`, geometry: slab(0.15, 0.035, 0.36, [foot.x, 0.02, (foot.z + toe.z) / 2 + 0.05]), color: '#d9742a', kind: 'matte' };
+        // Webbed feet worn over the shoes: a low dome, wide at the toes.
+        const web = placed(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), [foot.x, 0.004, (foot.z + toe.z) / 2 + 0.035], [0, 0, 0], [0.085, foot.y + 0.035, 0.2]);
+        return { bone: `${s}_Foot`, geometry: fuse([web, slab(0.2, 0.02, 0.16, [foot.x, 0.012, toe.z + 0.07])]), color: '#d9742a', kind: 'matte' };
       });
       return [
         { bone: 'Head', geometry: fuse(down), color: '#efe7d6', kind: 'matte' },
         { bone: 'Pelvis', geometry: tail, color: '#efe7d6', kind: 'matte' },
+        { bone: 'Spine1', geometry: belly, color: '#efe7d6', kind: 'matte' },
         { bone: 'Head', geometry: bill, color: '#e0761f', kind: 'gloss' },
         { bone: 'Head', geometry: fuse(eyes), color: '#141212', kind: 'gloss' },
         { bone: 'Head', geometry: shade, color: '#dba640', kind: 'matte' },
