@@ -211,9 +211,9 @@ async function play(p: Player) {
     check(name, 'Leaflets button shows', await press(p, 'leaflets'));
     check(name, 'Leaflets reach the server', saw(p, from, 'leaflets'));
 
-    // Turn until something can be copied, then become it.
+    // Turn until something can be copied, then become it. Now and then run on, further each time, as an open map may have nothing near the start.
     let became = false, offered = false;
-    for (let i = 0; i < 90 && !became; i++) {
+    for (let i = 0; i < 130 && !became; i++) {
       if (await visible(p, '.prompt')) {
         offered = true;
         from = p.sent.length;
@@ -222,7 +222,7 @@ async function play(p: Player) {
         break;
       }
       await drag(p, 2, [W * 0.6, H * 0.45], [W * 0.6 + 30, H * 0.45 + (i % 12 < 6 ? 16 : -16)], 60);
-      if (i % 12 === 11) await drag(p, 1, rest, [rest[0], rest[1] - 34], 700);
+      if (i % 10 === 9) await drag(p, 1, rest, [rest[0], rest[1] - 80], 500 + i * 15);
       if (process.env.DEBUG_AIM && i % 9 === 4) await shot(p, `aim${i}`);
     }
     // Finding something to copy is down to where the round began; only a refused Become is a fault.
