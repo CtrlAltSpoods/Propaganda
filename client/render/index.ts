@@ -3,6 +3,7 @@
  * ask for the natural look keep their own materials and lighting.
  */
 import * as THREE from 'three';
+import { PERSON } from '../../shared/constants.ts';
 import { DEFAULT_HUNTER } from '../../shared/hunters.ts';
 import { INK } from '../../shared/palette.ts';
 import { choicesKey } from '../../shared/maps/glb-assets.ts';
@@ -12,7 +13,7 @@ import type { ActiveProp, LoadedMap, MapDef, MapLook, Vec3 } from '../../shared/
 import type { Frame, GameRenderer, GlbVisual, Quality } from '../contracts.ts';
 import { wantsLite } from '../net/packs.ts';
 import { createAssetSheet, disposeObject } from './assets.ts';
-import { Cast } from './characters.ts';
+import { Cast, hunterFigure } from './characters.ts';
 import { Effects } from './effects.ts';
 import { loadGlbVisual } from './glb.ts';
 import { hunterKit, hunterOf } from './hunters/index.ts';
@@ -438,9 +439,19 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     return url;
   }
 
+  function hunterIcon(id: string): string {
+    const key = `hunter:${id}`;
+    const had = icons.get(key);
+    if (had) return had;
+    // A model whose file is still on its way has no picture yet; asking again a moment later gets it.
+    const figure = hunterFigure(id, iconMats.opaque);
+    return figure ? icons.draw(gl, key, figure, [0.7, PERSON.height, 0.7], null) : '';
+  }
+
   return {
     loadMap,
     propIcon,
+    hunterIcon,
 
     loadAssets: (url) => createAssetSheet(gl, url, (id) => {
       const def = getProp(null, id);

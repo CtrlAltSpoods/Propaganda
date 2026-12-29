@@ -59,7 +59,7 @@ describe('hunter models', () => {
           const n = g.getAttribute('position').count;
           expect(n).toBeGreaterThan(0);
           for (const name of ['normal', 'color', 'aSurf', 'aPbr']) expect(g.getAttribute(name).count).toBe(n);
-          expect(Number.isFinite(g.getAttribute('position').array.reduce((a, b) => a + b, 0))).toBe(true);
+          expect(Array.from(g.getAttribute('position').array as Float32Array).every(Number.isFinite)).toBe(true);
           triangles += n / 3;
         }
         // Light enough for sixteen on a phone.

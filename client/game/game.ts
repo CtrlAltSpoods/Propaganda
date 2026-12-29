@@ -362,6 +362,7 @@ export class Game {
     const players: RenderPlayer[] = others.map((p) => ({
       id: p.id, name: this.nameOf(p.id), pos: p.p, yaw: p.yaw, pitch: p.pitch, role: p.role, prop: p.prop,
       moving: p.moving, grounded: p.grounded, isSelf: false, showName: seeAll || p.role === this.role,
+      ...(p.role === 'hunter' && { hunter: this.deps.room()?.players.find((q) => q.id === p.id)?.hunter }),
     }));
     this.footsteps(dt, others);
 

@@ -6,6 +6,8 @@ import {
   SHOT_RANGE, SNAPSHOT_HZ, TAUNT_COOLDOWN_MS, TAUNT_COUNT, WRONG_HIT_COST, colliderFor, moveParams, propMaxHp,
 } from '../../shared/constants.ts';
 import { forward } from '../../shared/geometry.ts';
+import { DEFAULT_HUNTER } from '../../shared/hunters.ts';
+import { levelFor, roundXp, type RoundTally } from '../../shared/levels.ts';
 import { choicesKey } from '../../shared/maps/glb-assets.ts';
 import { activeProps } from '../../shared/maps/index.ts';
 import type { CollisionWorld } from '../../shared/physics/index.ts';
@@ -16,7 +18,7 @@ import type {
   RoomPlayer, RoomSettings, RoomState, RoomSummary, Spawn, Vec3,
 } from '../../shared/types.ts';
 import { packVoiceDown, voiceRoute, type VoiceParty } from '../../shared/voice.ts';
-import type { BotBrain, BotView, Logger, MapStore, NavGrid } from '../contracts.ts';
+import type { BotBrain, BotView, LevelBook, Logger, MapStore, NavGrid } from '../contracts.ts';
 import { History, resolveShot, type ShotTarget } from './combat.ts';
 import { Bucket, cleanChat, mergeSettings, parseClientMsg, parseCmd, setsHunt } from './validate.ts';
 
@@ -36,6 +38,7 @@ export interface Link {
 export interface RoomDeps {
   maps: MapStore;
   log: Logger;
+  levels: LevelBook;
   now: () => number;
   rng: () => number;
   createWorld: (map: LoadedMap, active: readonly ActiveProp[]) => CollisionWorld;
@@ -86,6 +89,8 @@ interface Member {
   alive: boolean;
   ready: boolean;
   prefers: RolePreference;
+  level: number;
+  hunter: string;
   score: number;
   catches: number;
   hunterTurns: number;
@@ -94,6 +99,8 @@ interface Member {
   loadedRound: number;
   chat: Bucket;
   // ---- this round
+  /** For experience. `won` and `survived` are filled in at the end. */
+  tally: RoundTally;
   inRound: boolean;
   move: MoveState;
   yaw: number;
@@ -131,6 +138,7 @@ interface Queued {
 
 type BotObject = BotView['objects'][number];
 
+const newTally = (): RoundTally => ({ acted: false, won: false, survived: false, hid: 0, people: 0, bots: 0, taunts: 0 });
 const v3 = (p: readonly number[]): Vec3 => [p[0]!, p[1]!, p[2]!];
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -149,6 +157,8 @@ export class Room {
   /** Everyone banned from this room, by player id, with the browser they played in. It lasts as long as the room. */
   private readonly banned = new Map<string, Ban & { device: string | null }>();
   private huntingSince = 0;
+  /** Experience each person was given in this match, in case they turn out to be cheating. */
+  private readonly earned = new Map<string, number>();
   /** The host set the length of the hunt, so changing the map leaves it alone. */
   private huntChosen: boolean;
   private mapName = '';
@@ -242,7 +252,12 @@ export class Room {
     const m = this.members.get(id);
     if (!m || m.brain) return false;
     this.banned.set(id, { id, name: m.name, reason, device: m.device });
-    if (reason === 'cheating') this.broadcast({ t: 'cheater', id, name: m.name });
+    if (reason === 'cheating') {
+      this.broadcast({ t: 'cheater', id, name: m.name });
+      this.deps.levels.takeBack(id, this.earned.get(id) ?? 0);
+      this.earned.delete(id);
+      m.link?.send({ t: 'progress', progress: { ...this.deps.levels.get(id), gain: null } });
+    }
     this.remove(id, reason === 'cheating' ? 'cheating' : 'banned');
     return true;
   }
@@ -260,6 +275,7 @@ export class Room {
     const m = this.newMember(identity.id, identity.name, identity.avatarUrl, identity.kind, null);
     m.link = link;
     m.device = device;
+    this.readLevel(m);
     this.members.set(m.id, m);
     if (!this.members.has(this.hostId) || this.members.get(this.hostId)!.brain) this.hostId = m.id;
     if (this.phase === 'lobby') this.syncBots();
@@ -283,6 +299,21 @@ export class Room {
     if (this.phase !== 'lobby' && this.phase !== 'matchEnd') this.sendRoundTo(m);
     this.dirty = true;
     return true;
+  }
+
+  private readLevel(m: Member): void {
+    if (m.brain) return;
+    const { xp, hunter } = this.deps.levels.get(m.id);
+    m.level = levelFor(xp);
+    m.hunter = hunter;
+  }
+
+  /** A person picked another hunter. Nobody changes shape during a round, so then it waits for the next. */
+  hunterChosen(id: string): void {
+    const m = this.members.get(id);
+    if (!m || (this.phase !== 'lobby' && this.phase !== 'matchEnd')) return;
+    this.readLevel(m);
+    this.dirty = true;
   }
 
   /** Sends the room again to someone already connected to it. */
@@ -343,9 +374,9 @@ export class Room {
   private newMember(id: string, name: string, avatarUrl: string | null, kind: Identity['kind'], brain: BotBrain | null): Member {
     return {
       id, name, avatarUrl, kind, link: null, device: null, brain,
-      role: 'spectator', alive: true, ready: brain !== null, prefers: 'any', score: 0, catches: 0, hunterTurns: 0,
+      role: 'spectator', alive: true, ready: brain !== null, prefers: 'any', level: brain ? 0 : 1, hunter: DEFAULT_HUNTER, score: 0, catches: 0, hunterTurns: 0,
       disconnectedAt: 0, loadedRound: 0, chat: new Bucket(0.8, 4),
-      inRound: false, move: { pos: [0, 0, 0], vel: [0, 0, 0], grounded: false }, yaw: 0, pitch: 0,
+      tally: newTally(), inRound: false, move: { pos: [0, 0, 0], vel: [0, 0, 0], grounded: false }, yaw: 0, pitch: 0,
       ack: 0, lastSeq: 0, queue: [], tokens: 0, lastCmdAt: 0,
       hp: 0, maxHp: 0, prop: null, locked: false, lockedYaw: 0, decoys: 0, leaflets: 0,
       tauntReadyAt: 0, megaphoneReadyAt: 0, shootReadyAt: 0, disguiseReadyAt: 0, autoTauntAt: 0, blindedUntil: 0,
@@ -400,7 +431,7 @@ export class Room {
     for (const m of this.members.values()) {
       players.push({
         id: m.id, name: m.name, avatarUrl: m.avatarUrl, kind: m.kind, role: m.role, alive: m.alive,
-        connected: m.brain !== null || m.link !== null, ready: m.ready, prefers: m.prefers, score: m.score,
+        connected: m.brain !== null || m.link !== null, ready: m.ready, prefers: m.prefers, level: m.level, hunter: m.hunter, score: m.score,
         catches: m.catches, ping: m.link ? Math.round(m.link.ping) : 0,
       });
     }
@@ -565,6 +596,7 @@ export class Room {
   // ------------------------------------------------------------ round flow
 
   private startMatch(): void {
+    this.earned.clear();
     for (const m of this.members.values()) {
       m.score = 0;
       m.catches = 0;
@@ -653,6 +685,8 @@ export class Room {
       m.alive = true;
       m.inRound = false;
       m.loadedRound = 0;
+      m.tally = newTally();
+      this.readLevel(m);
     });
   }
 
@@ -747,6 +781,8 @@ export class Room {
   }
 
   private endRound(winner: 'props' | 'hunters', reason: 'time' | 'allCaught' | 'huntersOut' | 'left'): void {
+    const now = this.deps.now();
+    const hunted = this.phase === 'hunting' ? (now - this.huntingSince) / 1000 : 0;
     const survivors: string[] = [];
     for (const m of this.members.values()) {
       if (m.inRound && m.alive && m.role === 'prop') {
@@ -754,9 +790,30 @@ export class Room {
         if (winner === 'props') m.score += SCORE_SURVIVE;
       }
     }
-    this.setPhase('roundEnd', this.deps.now() + ROUND_END_MS);
+    this.setPhase('roundEnd', now + ROUND_END_MS);
     this.broadcast({ t: 'roundEnd', winner, survivors, reason });
+    this.giveXp(winner, hunted);
     this.flushRoom();
+  }
+
+  /** Experience goes to those who were there to the end and did something. */
+  private giveXp(winner: 'props' | 'hunters', hunted: number): void {
+    const people = [...this.members.values()].filter((m) => !m.brain && m.link && m.inRound && m.tally.acted);
+    for (const m of people) {
+      const t = m.tally;
+      t.won = m.role === (winner === 'props' ? 'prop' : 'hunter');
+      // Caught props who did not join the hunters keep their role, but are out.
+      t.survived = m.role === 'prop' && m.alive && winner === 'props';
+      if (m.role === 'prop' && m.alive) t.hid = 1;
+      const alone = people.length < 2;
+      const gain = roundXp(t, hunted, !alone);
+      if (!gain) continue;
+      gain.total = this.deps.levels.award(m.id, gain.total, alone);
+      this.earned.set(m.id, (this.earned.get(m.id) ?? 0) + gain.total);
+      const { xp, hunter } = this.deps.levels.get(m.id);
+      m.level = levelFor(xp);
+      m.link!.send({ t: 'progress', progress: { xp, hunter, gain } });
+    }
   }
 
   private afterRound(): void {
@@ -778,6 +835,7 @@ export class Room {
       m.alive = true;
       m.inRound = false;
       m.ready = m.brain !== null;
+      this.readLevel(m);
     }
     this.round = 0;
     this.syncBots();
@@ -904,6 +962,7 @@ export class Room {
       while (m.tokens >= 1 && m.queue.length > 0) {
         const cmd = m.queue.shift()!;
         m.tokens--;
+        if (cmd.mx || cmd.mz) m.tally.acted = true;
         this.step(m, cmd);
         m.ack = cmd.seq;
         ran = true;
@@ -1002,6 +1061,7 @@ export class Room {
     const now = this.deps.now();
     const hiding = this.phase === 'hiding', hunting = this.phase === 'hunting';
     if (!hiding && !hunting) return;
+    m.tally.acted = true;
     const pos = m.move.pos;
 
     if (m.role === 'prop') {
@@ -1033,6 +1093,7 @@ export class Room {
           if (now < m.tauntReadyAt - COOLDOWN_SLACK_MS) return;
           if (hunting) {
             m.score += SCORE_TAUNT;
+            m.tally.taunts++;
             this.dirty = true;
           }
           this.taunt(m, msg.id, false, now);
@@ -1136,6 +1197,9 @@ export class Room {
     this.emit({ e: 'caught', victim: victim.id, by: by.id, pos: v3(victim.move.pos), prop: victim.prop?.id ?? null });
     by.score += SCORE_CATCH;
     by.catches++;
+    if (victim.brain) by.tally.bots++;
+    else by.tally.people++;
+    victim.tally.hid = (this.deps.now() - this.huntingSince) / 1000 / this.settings.huntSeconds;
     by.hp = Math.min(HUNTER_HP, by.hp + CATCH_HEAL);
     victim.hp = 0;
     victim.alive = false;

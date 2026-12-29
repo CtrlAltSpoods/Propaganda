@@ -1,4 +1,5 @@
 import type { AudioEngine, UiActions, UiState } from '../contracts.ts';
+import type { levelsUi } from './levels.ts';
 
 export type Slice = keyof UiState;
 
@@ -9,6 +10,7 @@ export interface Ctx {
   audio: AudioEngine;
   toast(text: string, kind?: 'info' | 'good' | 'bad'): void;
   openSettings(): void;
+  levels: ReturnType<typeof levelsUi>;
 }
 
 export interface View {

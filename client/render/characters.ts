@@ -119,13 +119,6 @@ function modelLimbs(id: string, hunter: PosterHunter): LimbGeo {
   return g;
 }
 
-/** A hunter model standing still, base at the origin, facing +Z: for pictures of it. */
-export function posterFigure(id: string, hunter: PosterHunter | null, mat: THREE.Material): THREE.Object3D {
-  const person = new Person('hunter', id, mat, hunter && { id, hunter });
-  person.update({ id, name: '', pos: [0, 0, 0], yaw: Math.PI, pitch: 0, role: 'hunter', prop: null, moving: false, grounded: true, isSelf: false, showName: false }, 0, 1);
-  return person.root;
-}
-
 class Person implements Figure {
   readonly root = new THREE.Group();
   private readonly hips = new THREE.Group();
@@ -189,6 +182,23 @@ class Person implements Figure {
     this.root.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
     this.root.rotation.y = p.yaw + Math.PI;
   }
+}
+
+/**
+ * A hunter standing still with the stamp out, facing +Z, for the picker's
+ * pictures. Null while the model's file is still being fetched; an id without
+ * a model is drawn as the default hunter.
+ */
+export function hunterFigure(id: string, mat: THREE.Material): THREE.Object3D | null {
+  const model = hunterOf({ role: 'hunter', hunter: id });
+  const kit = hunterKit(model);
+  if (model !== DEFAULT_HUNTER && !kit) return null;
+  const person = new Person('hunter', 'picker', mat, kit && { id: model, hunter: kit.poster });
+  person.update({
+    id: 'picker', name: '', pos: [0, 0, 0], yaw: -Math.PI, pitch: -0.5, role: 'hunter', prop: null, hunter: id,
+    moving: false, grounded: true, isSelf: false, showName: false,
+  }, 0, 1);
+  return person.root;
 }
 
 interface Actor {

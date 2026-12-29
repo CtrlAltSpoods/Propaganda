@@ -24,11 +24,11 @@ export const DEFAULT_HUNTER = 'inspector';
 /** In the order they unlock. */
 export const HUNTERS: readonly HunterModel[] = [
   { id: 'inspector', name: 'The Inspector', about: 'Red cap, big stamp, no sense of humour.', level: 1, drawn: true },
-  { id: 'gander', name: 'The Gander', about: 'The goose from the posters, let loose.', level: 2, drawn: false },
-  { id: 'police', name: 'The Constable', about: 'You are nicked, and so is that chair.', level: 3, drawn: false },
-  { id: 'gorilla', name: 'The Gorilla', about: 'Sorts furniture by throwing it.', level: 5, drawn: false },
-  { id: 'robot', name: 'The Auditor 3000', about: 'Counts every chair. Twice.', level: 8, drawn: false },
-  { id: 'knight', name: 'The Night Watch', about: 'A suit of armour that got tired of standing still.', level: 12, drawn: false },
+  { id: 'gander', name: 'The Gander', about: 'The goose from the posters, let loose.', level: 2, drawn: true },
+  { id: 'police', name: 'The Constable', about: 'You are nicked, and so is that chair.', level: 3, drawn: true },
+  { id: 'gorilla', name: 'The Gorilla', about: 'Sorts furniture by throwing it.', level: 5, drawn: true },
+  { id: 'robot', name: 'The Auditor 3000', about: 'Counts every chair. Twice.', level: 8, drawn: true },
+  { id: 'knight', name: 'The Night Watch', about: 'A suit of armour that got tired of standing still.', level: 12, drawn: true },
 ];
 
 const byId = new Map(HUNTERS.map((h) => [h.id, h]));

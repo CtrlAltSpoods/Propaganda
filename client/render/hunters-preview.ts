@@ -90,7 +90,7 @@ const cast: Stand[] = [
   ]),
 ];
 
-function lineup(t: number): (RenderPlayer & { hunter?: string })[] {
+function lineup(t: number): RenderPlayer[] {
   return cast.map((c, i) => {
     const x = at[0] + (i - (cast.length - 1) / 2) * gap;
     let y = at[1], z = at[2], grounded = true, yaw = Math.PI + Number(q.get('turn') ?? 0);

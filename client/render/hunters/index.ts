@@ -22,7 +22,7 @@ const ready = new Map<string, HunterKit>();
 const asked = new Map<string, Promise<HunterKit | null>>();
 
 /** The model a player is drawn as: their choice when they hunt and it is known here, else the Inspector. */
-export function hunterOf(p: Pick<RenderPlayer, 'role'> & { hunter?: string }): string {
+export function hunterOf(p: Pick<RenderPlayer, 'role' | 'hunter'>): string {
   return p.role === 'hunter' && p.hunter && Object.hasOwn(FILES, p.hunter) ? p.hunter : DEFAULT_HUNTER;
 }
 

@@ -5,6 +5,7 @@ import { createHub } from './game/hub.ts';
 import { createApp } from './http/app.ts';
 import { ConfigError, readConfig, resolveSessionSecret } from './http/config.ts';
 import { createLogger } from './http/log.ts';
+import { openLevelBook } from './levels/book.ts';
 import { createMapStore } from './maps/store.ts';
 
 const EXIT_LIMIT_MS = 4500;
@@ -22,8 +23,9 @@ async function main(): Promise<void> {
   const sessionSecret = await resolveSessionSecret(config);
   const packsDir = path.join(root, 'packs');
   const maps = await createMapStore({ dir: path.join(config.dataDir, 'maps'), log, packsDir });
-  const hub = createHub({ maps, log });
-  const app = await createApp({ config, sessionSecret, maps, hub, log, clientDir: path.join(root, 'dist'), packsDir });
+  const levels = await openLevelBook({ file: path.join(config.dataDir, 'levels.json'), log });
+  const hub = createHub({ maps, log, levels });
+  const app = await createApp({ config, sessionSecret, maps, hub, levels, log, clientDir: path.join(root, 'dist'), packsDir });
 
   const stop = (signal: string) => {
     log.info(`${signal}: closing`);
