@@ -4,6 +4,7 @@
  */
 import { DEFAULT_SETTINGS } from '../../shared/constants.ts';
 import { BUILTIN_MAPS, summarise } from '../../shared/maps/index.ts';
+import type { CustomSounds } from '../../shared/sounds.ts';
 import type { MapSummary, RoomPlayer, RoomState } from '../../shared/types.ts';
 import type { Hud, UiActions, UiState } from '../contracts.ts';
 import { createAudio } from '../audio/index.ts';
@@ -79,6 +80,8 @@ const scenes: Record<string, Partial<UiState>> = {
   unfocused: game({ pointerLocked: false }),
 };
 
+const audio = createAudio();
+let sounds: CustomSounds = {};
 const log = (name: string) => (...args: unknown[]) => { (window as any).calls = [...((window as any).calls ?? []), [name, ...args]]; };
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const actions: UiActions = {
@@ -116,12 +119,28 @@ const actions: UiActions = {
     await pause(500);
     return { summary: current.maps!.find((m) => m.id === id)!, warnings: ['The map has only 12 props, so hiding will be hard. Forty or more is better.'] };
   },
+  customSounds: async () => { await pause(150); return sounds; },
+  saveSound: async (id, file, progress) => {
+    log('saveSound')(id, file.name);
+    await audio.checkSound(id, file);
+    for (let i = 0; i <= 10; i++) { progress(i / 10); await pause(60); }
+    sounds = { ...sounds, [id]: { url: URL.createObjectURL(file), name: file.name, seconds: 2.3, bytes: file.size } };
+    audio.setCustomSounds(sounds);
+    return sounds;
+  },
+  resetSound: async (id) => {
+    log('resetSound')(id);
+    const { [id]: _, ...rest } = sounds;
+    sounds = rest;
+    audio.setCustomSounds(sounds);
+    return sounds;
+  },
   changeSettings: (p) => { log('changeSettings')(p); current.settings = { ...current.settings!, ...p }; ui.set({ settings: current.settings }); },
   resume: () => { log('resume')(); ui.set({ menuOpen: false, hud: { ...hud, pointerLocked: true } }); },
   setChatOpen: (open) => { log('setChatOpen')(open); ui.set({ chatOpen: open }); },
 };
 
-const ui = createUi(document.querySelector('#ui')!, actions, createAudio());
+const ui = createUi(document.querySelector('#ui')!, actions, audio);
 usePropIcons(() => `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1 3h8v1H1zM4 4h2v5H4z" fill="#7a4a2b"/></svg>')}`);
 const current: Partial<UiState> = {
   connection: 'online', me: { id: 'g_me', name: 'Robin', avatarUrl: null, kind: 'guest' }, discordEnabled: true, admin: q.has('admin'), maps, room,

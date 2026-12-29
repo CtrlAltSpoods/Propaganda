@@ -2,6 +2,7 @@
 import { BUILTIN_MAPS, builtinMap } from '../shared/maps/index.ts';
 import { isImportId } from '../shared/packs.ts';
 import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
+import { sizeProblem, type CustomSounds } from '../shared/sounds.ts';
 import type { Identity, MapSummary, RoomState, RoomSummary } from '../shared/types.ts';
 import { watchCovers } from './anticheat/covers.ts';
 import { createAudio } from './audio/index.ts';
@@ -159,6 +160,14 @@ const actions: UiActions = {
     await refreshMaps();
     return out;
   },
+  customSounds: refreshSounds,
+  async saveSound(id, file, onProgress) {
+    const problem = sizeProblem(id, file.size);
+    if (problem) throw new Error(problem);
+    await audio.checkSound(id, file);
+    return useSounds(await api.saveSound(id, file, onProgress));
+  },
+  resetSound: async (id) => useSounds(await api.resetSound(id)),
   changeSettings(patch) {
     settings = sanitiseSettings({ ...settings, ...patch }, settings);
     saveSettings(settings);
@@ -340,6 +349,7 @@ function setRoom(next: RoomState | null): void {
 function onMessage(msg: ServerMsg): void {
   switch (msg.t) {
     case 'welcome':
+      keepSoundsFresh();
       selfId = msg.id;
       if (wantRoom) send({ t: 'join', code: wantRoom });
       wantRoom = null;
@@ -359,6 +369,7 @@ function onMessage(msg: ServerMsg): void {
       void refreshRooms();
       break;
     case 'round':
+      keepSoundsFresh();
       result = null;
       ui.set({ result });
       // The round's map takes the place of the menu backdrop in the renderer.
@@ -430,6 +441,18 @@ async function refreshMaps(): Promise<void> {
     // Kept as it was.
   }
 }
+
+function useSounds(sounds: CustomSounds): CustomSounds {
+  audio.setCustomSounds(sounds);
+  return sounds;
+}
+
+async function refreshSounds(): Promise<CustomSounds> {
+  return useSounds(await api.sounds());
+}
+
+/** Picks up what the admin changed meanwhile. Without an answer, the sounds stay as they were. */
+const keepSoundsFresh = () => void refreshSounds().catch(() => {});
 
 function enterHome(): void {
   ui.set({ me });
@@ -516,4 +539,5 @@ function tick(time: number): void {
 }
 requestAnimationFrame(tick);
 
+keepSoundsFresh();
 void boot();

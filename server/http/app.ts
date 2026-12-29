@@ -8,18 +8,23 @@ import { MAX_NAME } from '../../shared/constants.ts';
 import { readChoices } from '../../shared/maps/glb-assets.ts';
 import { MapImportError } from '../../shared/maps/glb.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
+import { isSoundId, maxBytes, sizeProblem } from '../../shared/sounds.ts';
 import type { Identity } from '../../shared/types.ts';
 import { isAdmin } from '../auth/admin.ts';
 import { createDiscordAuth } from '../auth/discord.ts';
 import { cleanName } from '../auth/name.ts';
 import { createSessions, createSigner } from '../auth/session.ts';
 import type { Hub, Logger, MapStore } from '../contracts.ts';
+import { SoundError } from '../sounds/probe.ts';
+import { createSoundStore } from '../sounds/store.ts';
 import type { Config } from './config.ts';
-import { clientAddress, createLimiter, HttpError, isSameOrigin, readJson, redirect, sendJson } from './http.ts';
+import { clientAddress, createLimiter, HttpError, isSameOrigin, readBody, readJson, redirect, sendJson } from './http.ts';
 import { createPacks, createStatic, sendFile } from './static.ts';
 import { createUploads } from './uploads.ts';
 
 const MAX_MAP_NAME = 40;
+const MAX_SOUND_NAME = 80;
+const UPLOAD_STALL_MS = 60_000;
 const MAX_WS_MESSAGE = 64 * 1024;
 const MAX_CHOICES_BYTES = 32 * 1024;
 const PING_MS = 25_000;
@@ -55,6 +60,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   const sessions = createSessions(signer, config.secureCookies);
   const discord = config.discord ? createDiscordAuth({ ...config, discord: config.discord }, signer, opts.fetch) : null;
   const uploads = await createUploads({ dir: path.join(config.dataDir, 'uploads'), maps, maxBytes: opts.maxUploadBytes });
+  const sounds = await createSoundStore({ dir: path.join(config.dataDir, 'sounds'), log });
   const serveClient = createStatic(opts.clientDir);
   const servePacks = opts.packsDir ? createPacks(opts.packsDir) : null;
 
@@ -62,6 +68,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   const signInLimit = createLimiter(60, 60_000);
   const uploadLimit = createLimiter(30, 600_000);
   const editLimit = createLimiter(60, 600_000);
+  const soundLimit = createLimiter(200, 600_000);
   const socketLimit = createLimiter(240, 60_000);
 
   const sockets = new Map<WebSocket, { sid: string; alive: boolean }>();
@@ -89,6 +96,32 @@ export async function createApp(opts: AppOptions): Promise<App> {
       const session = sessions.read(req);
       if (!session) throw new HttpError(401, 'Sign in first.');
       if (!isAdmin(session.identity, config.admins)) throw new HttpError(403, 'Only the admin can do that.');
+    }
+
+    const adminSound = /^\/api\/admin\/sounds\/(\w+)$/.exec(url.pathname);
+    if (adminSound && (method === 'PUT' || method === 'DELETE')) {
+      const id = adminSound[1]!;
+      if (!isSoundId(id)) throw new HttpError(404, 'There is no such sound.');
+      if (method === 'DELETE') await sounds.reset(id);
+      else {
+        limit(soundLimit, req);
+        req.setTimeout(UPLOAD_STALL_MS, () => req.destroy());
+        const bytes = await readBody(req, maxBytes(id), sizeProblem(id, Infinity)!).finally(() => req.setTimeout(0));
+        try {
+          await sounds.save(id, bytes, cleanName(url.searchParams.get('name'), MAX_SOUND_NAME) || 'Untitled');
+        } catch (err) {
+          if (err instanceof SoundError) throw new HttpError(422, err.message);
+          throw err;
+        }
+      }
+      return sendJson(res, 200, sounds.list());
+    }
+
+    const soundFile = /^\/api\/sounds\/([\w.-]+)$/.exec(url.pathname);
+    if (soundFile && method === 'GET') {
+      const file = sounds.filePath(soundFile[1]!);
+      if (file && await sendFile(req, res, file, 'public, max-age=31536000, immutable')) return;
+      throw new HttpError(404, 'That sound does not exist.');
     }
 
     const mapFile = /^\/api\/maps\/([^/]+)\/file\.glb$/.exec(url.pathname);
@@ -184,6 +217,9 @@ export async function createApp(opts: AppOptions): Promise<App> {
         for (const [ws, info] of sockets) if (info.sid === session?.sid) ws.close(1000, 'Signed out');
         return sendJson(res, 200, { ok: true });
       }
+
+      case 'GET /api/sounds':
+        return sendJson(res, 200, sounds.list());
 
       case 'GET /api/rooms':
         return sendJson(res, 200, hub.publicRooms());

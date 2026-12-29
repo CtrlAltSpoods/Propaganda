@@ -226,6 +226,17 @@
 .ui .admin[open] { display: flex; flex-direction: column; width: 860px; height: calc(100dvh - 32px); padding: 0; overflow: hidden; }
 .ui .admin > .head { padding: 18px 24px 14px; }
 .ui .admin-pages { flex: 1; min-height: 0; overflow: auto; padding: 24px; }
+.ui .sound-page { display: grid; gap: 10px; }
+.ui .sound-page section { margin-top: 14px; }
+.ui .sounds { margin-top: 8px; }
+.ui .sound { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 10px 12px; }
+.ui .sound:nth-child(odd) { background: var(--paper); }
+.ui .sound:nth-child(odd) .btn.plain:not(.on) { --bg: var(--cream); }
+.ui .sound.own { box-shadow: inset 5px 0 0 var(--red); }
+.ui .sound.over { background: var(--mustard); }
+.ui .sound-text { flex: 1 1 260px; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.ui .sound-text strong { font-size: 18px; }
+.ui .sound .btn.plain.on { --bg: var(--mustard); }
 .ui .picker { width: 1000px; }
 .ui .picker .head { margin-bottom: 16px; }
 

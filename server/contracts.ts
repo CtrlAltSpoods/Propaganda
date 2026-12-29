@@ -5,6 +5,7 @@ import type {
   ActiveProp, Decoy, Identity, InputCmd, LoadedMap, MapSummary, MoveState, Phase, PropChoices, Role, RoomSummary,
 } from '../shared/types.ts';
 import type { ClientMsg } from '../shared/protocol.ts';
+import type { CustomSounds, SoundId } from '../shared/sounds.ts';
 
 export interface Logger {
   info(msg: string, extra?: Record<string, unknown>): void;
@@ -33,6 +34,18 @@ export interface MapStore {
   setPropChoices(id: string, choices: PropChoices, ownerId: string): Promise<{ summary: MapSummary; warnings: string[] } | null>;
   /** Only the uploader may delete. */
   remove(id: string, ownerId: string): Promise<boolean>;
+}
+
+// server/sounds/store.ts: export function createSoundStore(opts: { dir: string; log: Logger }): Promise<SoundStore>
+/** The admin's own sounds. A sound that is not in it plays its default. */
+export interface SoundStore {
+  list(): CustomSounds;
+  /** Absolute path of a file named in `list()`, or null. Never trusts `file` as a path. */
+  filePath(file: string): string | null;
+  /** Checks and saves, in place of any earlier one. Throws SoundError with a message fit for the admin. */
+  save(id: SoundId, bytes: Uint8Array, name: string): Promise<void>;
+  /** Back to the default. */
+  reset(id: SoundId): Promise<void>;
 }
 
 // server/game/hub.ts: export function createHub(opts: { maps: MapStore; log: Logger }): Hub
