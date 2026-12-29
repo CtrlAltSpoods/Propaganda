@@ -20,10 +20,14 @@ export type ClientMsg =
   | { t: 'ping'; at: number }
   | { t: 'create'; settings: Partial<RoomSettings> }
   | { t: 'join'; code: string }
+  /** Come in as a spectator. Needs a Discord sign-in, and a room whose host allows it. */
+  | { t: 'watch'; code: string }
+  /** Where a spectator's camera is, for the others to see. */
+  | { t: 'camera'; pos: Vec3; yaw: number; pitch: number }
   /** Join any open public room, or create one. */
   | { t: 'quick' }
   | { t: 'leave' }
-  | { t: 'settings'; settings: Partial<RoomSettings> } // host, lobby only
+  | { t: 'settings'; settings: Partial<RoomSettings> } // host, lobby only; allowSpectators at any time
   | { t: 'ready'; ready: boolean } // lobby
   | { t: 'prefer'; role: RolePreference } // lobby
   | { t: 'start' } // host, lobby only
@@ -63,6 +67,14 @@ export interface PlayerSnap {
   grounded: boolean;
 }
 
+/** A spectator's camera. */
+export interface CameraSnap {
+  id: string;
+  p: Vec3;
+  yaw: number;
+  pitch: number;
+}
+
 /** Private details of the receiving player. */
 export interface SelfSnap {
   move: MoveState;
@@ -99,14 +111,15 @@ export type GameEvent =
 
 export type ErrorCode =
   | 'bad_request' | 'not_signed_in' | 'no_room' | 'room_full' | 'not_host'
-  | 'wrong_phase' | 'need_players' | 'bad_map' | 'rate_limited' | 'kicked' | 'banned' | 'replaced' | 'version';
+  | 'wrong_phase' | 'need_players' | 'bad_map' | 'rate_limited' | 'kicked' | 'banned' | 'replaced' | 'version'
+  | 'discord_only' | 'no_spectators';
 
 export type ServerMsg =
   | { t: 'welcome'; id: string; now: number }
   | { t: 'pong'; at: number; now: number }
   /** Full room state: on join and whenever anything in it changes. */
   | { t: 'room'; room: RoomState }
-  | { t: 'left'; reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'closed' }
+  | { t: 'left'; reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'closed' | 'spectators_off' }
   /** Someone was caught cheating and is about to be removed. Sent to everyone in the room, them included. */
   | { t: 'cheater'; id: string; name: string }
   /**
@@ -116,8 +129,9 @@ export type ServerMsg =
    */
   | { t: 'round'; round: number; mapId: string; layoutSeed: number; role: Role; propChoices?: PropChoices }
   | { t: 'phase'; phase: Phase; endsAt: number }
-  /** 20 per second during hiding/hunting/roundEnd. Hunters are not sent props while they are blindfolded or under leaflets. */
-  | { t: 'snap'; now: number; self: SelfSnap | null; players: PlayerSnap[]; decoys: Decoy[]; events: GameEvent[] }
+  /** 20 per second during hiding/hunting/roundEnd. Hunters are not sent props while they are blindfolded or under leaflets, and spectators are not while props hide. */
+  | { t: 'snap'; now: number; self: SelfSnap | null; players: PlayerSnap[]; decoys: Decoy[]; events: GameEvent[]; cameras: CameraSnap[] }
   | { t: 'roundEnd'; winner: 'props' | 'hunters'; survivors: string[]; reason: 'time' | 'allCaught' | 'huntersOut' | 'left' }
-  | { t: 'chat'; from: string | null; name: string; text: string }
+  /** `aside`: between spectators, and sent to nobody else. */
+  | { t: 'chat'; from: string | null; name: string; text: string; aside?: true }
   | { t: 'error'; code: ErrorCode; message: string };

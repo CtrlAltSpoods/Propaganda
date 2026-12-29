@@ -80,7 +80,7 @@ export interface TouchControls {
   draw(hud: Hud | null, ui: TouchUiState): void;
 }
 
-type ButtonId = 'jump' | 'crouch' | 'stamp' | 'become' | 'hold' | 'taunt' | 'decoy' | 'leaflets' | 'megaphone';
+type ButtonId = 'up' | 'down' | 'jump' | 'crouch' | 'stamp' | 'become' | 'hold' | 'taunt' | 'decoy' | 'leaflets' | 'megaphone';
 
 const VIEW_BLOCKERS = 'input, textarea, select, button, a, label, summary, dialog, [role="button"], [data-no-lock]';
 
@@ -116,12 +116,13 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
       },
     };
   };
+  const up = make('up', 'Up'), down = make('down', 'Down');
   const jump = make('jump', 'Jump', 'tp-big'), crouch = make('crouch', 'Crouch'), stamp = make('stamp', 'Stamp', 'tp-big tp-red'),
     become = make('become', 'Become', 'tp-big tp-mustard'), hold = make('hold', 'Hold angle'), taunt = make('taunt', 'Taunt'),
     decoy = make('decoy', 'Decoy'), leaflet = make('leaflets', 'Leaflets'), megaphone = make('megaphone', 'Megaphone');
   const buttons = h('div', { class: 'tp-actions' },
     h('div', { class: 'tp-row' }, hold.el, taunt.el, decoy.el, leaflet.el, megaphone.el),
-    h('div', { class: 'tp-row' }, crouch.el, jump.el, become.el, stamp.el));
+    h('div', { class: 'tp-row' }, crouch.el, down.el, up.el, jump.el, become.el, stamp.el));
 
   const tauntTray = h('div', { class: 'tp-taunts', role: 'group', 'aria-label': 'Taunts' },
     h('div', { class: 'tp-btn', role: 'button', 'data-taunt': 'any' }, h('span', {}, 'Any')),
@@ -188,7 +189,7 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
   // ---- buttons
   function press(id: ButtonId): void {
     switch (id) {
-      case 'jump': return;
+      case 'up': case 'down': case 'jump': return;
       case 'crouch': crouched = !crouched; return;
       case 'stamp': return opts.onAction({ a: 'fire' });
       case 'become': return opts.onAction({ a: 'use' });
@@ -284,9 +285,9 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
     if (f) {
       looks.delete(ev.pointerId);
       pinch = 0;
-      // With no body of their own, a tap on the view moves on to the next player.
+      // With no body of their own, or as a spectator, a tap on the view moves on to the next player.
       const tapped = ev.type === 'pointerup' && !id && !f.moved && isTap(ev.timeStamp - f.t0, f.x - f.x0, f.y - f.y0);
-      if (tapped && hud && !playing && !ui.over) opts.onAction({ a: 'fire' });
+      if (tapped && hud && (!playing || hud.watching) && !ui.over) opts.onAction({ a: 'fire' });
     }
   };
   pad.addEventListener('pointerup', end);
@@ -314,12 +315,13 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
     },
     move() {
       if (!on || !playing) return { mx: 0, mz: 0, buttons: 0 };
-      const jumping = [...held.values()].includes('jump');
+      const pressed = [...held.values()];
+      const jumping = pressed.includes('jump') || pressed.includes('up');
       const out = stick?.out;
       return {
         mx: out?.mx ?? 0,
         mz: out?.mz ?? 0,
-        buttons: (jumping ? Button.Jump : 0) | (crouched ? Button.Crouch : 0) | (out?.sprint && !crouched ? Button.Sprint : 0),
+        buttons: (jumping ? Button.Jump : 0) | (crouched || pressed.includes('down') ? Button.Crouch : 0) | (out?.sprint && !crouched ? Button.Sprint : 0),
       };
     },
     takeLook() {
@@ -347,7 +349,7 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
       // The bars sit above everything, so they step aside for the menu.
       show(left, !ui.menuOpen);
       show(right, !ui.menuOpen);
-      const body =v.alive && v.role !== 'spectator' && !v.spectating && !ui.over;
+      const body = v.watching || (v.alive && v.role !== 'spectator' && !v.spectating && !ui.over);
       const active = body && (v.phase === 'hiding' || v.phase === 'hunting');
       const waiting = v.waiting && body;
       const was = playing;
@@ -363,8 +365,10 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
       const wait = (s: number) => (s > 0 ? `${Math.ceil(s)} s` : '');
       show(base, playing);
       show(buttons, playing);
-      jump.draw(playing);
-      crouch.draw(playing);
+      up.draw(playing && v.watching);
+      down.draw(playing && v.watching);
+      jump.draw(playing && !v.watching);
+      crouch.draw(playing && !v.watching);
       flag(crouch.el, 'on', crouched);
       become.draw(prop, !!v.target);
       hold.draw(prop && !!v.prop, true, '', v.locked ? 'Let go' : 'Hold angle');
