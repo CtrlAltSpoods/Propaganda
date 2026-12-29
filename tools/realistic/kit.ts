@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { Document, Logger, type Material, type Node, NodeIO, PropertyType, type Scene, type Texture } from '@gltf-transform/core';
-import { EXTMeshoptCompression, KHRLightsPunctual, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
+import { EXTMeshoptCompression, KHRLightsPunctual, KHRMaterialsEmissiveStrength, KHRMaterialsSpecular, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
 import { cloneDocument, dedup, listTextureSlots, mergeDocuments, meshopt, prune, reorder, unpartition } from '@gltf-transform/functions';
 import { encodeToKTX2 } from 'ktx2-encoder';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
@@ -20,7 +20,7 @@ export async function createIo(): Promise<NodeIO> {
   await MeshoptDecoder.ready;
   await MeshoptEncoder.ready;
   return new NodeIO()
-    .registerExtensions([EXTMeshoptCompression, KHRLightsPunctual, KHRMeshQuantization, KHRTextureBasisu])
+    .registerExtensions([EXTMeshoptCompression, KHRLightsPunctual, KHRMaterialsEmissiveStrength, KHRMaterialsSpecular, KHRMeshQuantization, KHRTextureBasisu])
     .registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 }
 
@@ -96,8 +96,10 @@ export class Builder {
    * `group` and material into one object named `<group>_<material>`. A
    * building is thousands of boxes; drawn one by one they would be too slow.
    */
-  slab(group: string, min: V3, max: V3, material: Material, tile = 2, turn = false): void {
-    boxInto(this.batch(group, material), min, max, tile, turn);
+  slab(group: string, min: V3, max: V3, material: Material, tile = 2, turn = false, tint?: V3): void {
+    const to = this.batch(group, material);
+    boxInto(to, min, max, tile, turn);
+    if (tint) paint(to, tint);
   }
 
   /**
@@ -105,8 +107,47 @@ export class Builder {
    * its four lower and four upper corners, each anticlockwise seen from
    * above, top[i] over bottom[i].
    */
-  wedge(group: string, bottom: readonly V3[], top: readonly V3[], material: Material, tile = 2): void {
-    hexInto(this.batch(group, material), bottom, top, tile);
+  wedge(group: string, bottom: readonly V3[], top: readonly V3[], material: Material, tile = 2, tint?: V3): void {
+    const to = this.batch(group, material);
+    hexInto(to, bottom, top, tile);
+    if (tint) paint(to, tint);
+  }
+
+  /** Any other shape made of triangles, joined with the rest of its `group` and material. */
+  shape(group: string, g: Geometry, material: Material, tint?: V3): void {
+    const to = this.batch(group, material), at = to.pos.length / 3;
+    for (const v of g.pos) to.pos.push(v);
+    for (const v of g.nor) to.nor.push(v);
+    for (const v of g.uv) to.uv.push(v);
+    for (const i of g.idx) to.idx.push(at + i);
+    if (tint) paint(to, tint);
+  }
+
+  /** Many copies of one small scanned model, joined into one object: plants in a bed. */
+  async scatter(path: string, group: string, spots: readonly { pos: V3; yaw: number; scale: number }[]): Promise<void> {
+    const { roots, min, max } = await this.model(path), v = [0, 0, 0], uv = [0, 0];
+    const walk = (node: Node, s: (typeof spots)[number]) => {
+      const m = node.getWorldMatrix(), c = Math.cos(s.yaw), q = Math.sin(s.yaw);
+      for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+        const p = prim.getAttribute('POSITION')!, n = prim.getAttribute('NORMAL')!, t = prim.getAttribute('TEXCOORD_0')!, idx = prim.getIndices()!;
+        const to = this.batch(group, prim.getMaterial()!), at = to.pos.length / 3;
+        const turned = (x: number, y: number, z: number): V3 => [x * c + z * q, y, z * c - x * q];
+        for (let i = 0; i < p.getCount(); i++) {
+          p.getElement(i, v);
+          const w = [0, 1, 2].map((a) => m[a]! * v[0]! + m[a + 4]! * v[1]! + m[a + 8]! * v[2]! + m[a + 12]!) as V3;
+          const r = turned((w[0] - (min[0] + max[0]) / 2) * s.scale, (w[1] - min[1]) * s.scale, (w[2] - (min[2] + max[2]) / 2) * s.scale);
+          to.pos.push(r[0] + s.pos[0], r[1] + s.pos[1], r[2] + s.pos[2]);
+          n.getElement(i, v);
+          const d = [0, 1, 2].map((a) => m[a]! * v[0]! + m[a + 4]! * v[1]! + m[a + 8]! * v[2]!) as V3, len = Math.hypot(...d) || 1;
+          to.nor.push(...turned(d[0] / len, d[1] / len, d[2] / len));
+          t.getElement(i, uv);
+          to.uv.push(uv[0]!, uv[1]!);
+        }
+        for (let i = 0; i < idx.getCount(); i++) to.idx.push(at + idx.getScalar(i));
+      }
+      for (const child of node.listChildren()) walk(child, s);
+    };
+    for (const s of spots) for (const root of roots) walk(root, s);
   }
 
   /** An invisible solid box, joined into the object `COL_<group>`. */
@@ -138,6 +179,7 @@ export class Builder {
       prim.setAttribute('NORMAL', acc('VEC3', new Float32Array(g.nor)))
         .setAttribute('TEXCOORD_0', acc('VEC2', new Float32Array(g.uv)))
         .setMaterial(material);
+      if (g.col) prim.setAttribute('COLOR_0', acc('VEC3', new Float32Array(g.col)));
     }
     return this.doc.createMesh(name).addPrimitive(prim);
   }
@@ -263,7 +305,14 @@ function disposeTree(node: Node): void {
   node.dispose();
 }
 
-interface Geometry { pos: number[]; nor: number[]; uv: number[]; idx: number[] }
+/** `col` is a colour for each corner, multiplied with the material's own, so that paint of many colours can be one object. */
+export interface Geometry { pos: number[]; nor: number[]; uv: number[]; idx: number[]; col?: number[] }
+
+/** Gives every corner that has no colour yet this one. */
+export function paint(g: Geometry, tint: V3): void {
+  g.col ??= [];
+  while (g.col.length < g.pos.length) g.col.push(...tint);
+}
 
 const newGeometry = (): Geometry => ({ pos: [], nor: [], uv: [], idx: [] });
 
