@@ -134,6 +134,44 @@
       }
     }
   },
+  "model/antique_estoc@1k": {
+    "id": "antique_estoc",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/antique_estoc",
+    "authors": [
+      "James Ray Cock",
+      "Ulan Cabanilla"
+    ],
+    "files": {
+      "antique_estoc_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/antique_estoc/antique_estoc_1k.gltf",
+        "sha256": "8b89790cb865aade4992cafc6310292318528a6bad6b2445b194733a1ba924e8",
+        "bytes": 2884
+      },
+      "textures/antique_estoc_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/antique_estoc/antique_estoc_arm_1k.jpg",
+        "sha256": "f8b8b340672af212d019c49e51dcd7a0f1ebac1db361f0a64b363352038e7dc9",
+        "bytes": 895669
+      },
+      "textures/antique_estoc_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/antique_estoc/antique_estoc_nor_gl_1k.jpg",
+        "sha256": "0f8bbbcc2ab273d87d66711c65bd61cb44de654543db8576c5fcb2139ae51df2",
+        "bytes": 719026
+      },
+      "textures/antique_estoc_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/antique_estoc/antique_estoc_diff_1k.jpg",
+        "sha256": "a67b7f734e8eaaed7584fb35f55166209e2df4d62e349c379309b44def844dd4",
+        "bytes": 683853
+      },
+      "antique_estoc.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/antique_estoc/antique_estoc.bin",
+        "sha256": "ef986112b317dd667f0bc8ca80647621572e82b04dacddbe4eed078121af89d7",
+        "bytes": 226660
+      }
+    }
+  },
   "model/ArmChair_01@1k": {
     "id": "ArmChair_01",
     "kind": "model",
@@ -451,6 +489,43 @@
       }
     }
   },
+  "model/brass_pot_02@1k": {
+    "id": "brass_pot_02",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/brass_pot_02",
+    "authors": [
+      "Rico Cilliers"
+    ],
+    "files": {
+      "brass_pot_02_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/brass_pot_02/brass_pot_02_1k.gltf",
+        "sha256": "cde8f5999217e71fa6153a7ace0f2c17fb485b9b2b6787993b003b1cc722c06d",
+        "bytes": 2683
+      },
+      "textures/brass_pot_02_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/brass_pot_02/brass_pot_02_diff_1k.jpg",
+        "sha256": "723ec51238cc800cf18bb85a91c406600ea5e9a91ec4a2af2bc1d7ba73bd2634",
+        "bytes": 548206
+      },
+      "textures/brass_pot_02_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/brass_pot_02/brass_pot_02_nor_gl_1k.jpg",
+        "sha256": "8eb46dc1588ffbe0a2d535aa15a33f8dc366a1006a7401120af1f510eb14e5b1",
+        "bytes": 329928
+      },
+      "brass_pot_02.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/brass_pot_02/brass_pot_02.bin",
+        "sha256": "11f32d175485d541850f96e7a84fedd057ba564bfbf7c25d471b67db0a7b85d9",
+        "bytes": 86816
+      },
+      "textures/brass_pot_02_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/brass_pot_02/brass_pot_02_arm_1k.jpg",
+        "sha256": "6ff681c075ce8b5c597f987e214939c2da0b4b1b8321a60dc60bcff45ff78c27",
+        "bytes": 444849
+      }
+    }
+  },
   "model/brass_vase_01@1k": {
     "id": "brass_vase_01",
     "kind": "model",
@@ -525,6 +600,81 @@
       }
     }
   },
+  "model/bull_head@1k": {
+    "id": "bull_head",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/bull_head",
+    "authors": [
+      "Tina"
+    ],
+    "files": {
+      "bull_head_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/bull_head/bull_head_1k.gltf",
+        "sha256": "02385d6be1cee95c1ee614cb01b619d3aeb9ea5e90504562ce4eb57f06e75947",
+        "bytes": 2738
+      },
+      "textures/bull_head_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/bull_head/bull_head_nor_gl_1k.jpg",
+        "sha256": "060746ec7956cc454de3234450c4a7fc581c1641e47498449c0a8a4361f703df",
+        "bytes": 534294
+      },
+      "textures/bull_head_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/bull_head/bull_head_diff_1k.jpg",
+        "sha256": "890beefd7bbd1ff32f7bbd5d2485d44324a90a4d9bcc4b713832509aa329d2c5",
+        "bytes": 398303
+      },
+      "textures/bull_head_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/bull_head/bull_head_arm_1k.jpg",
+        "sha256": "554b78c5400c2770bc5a1487f0c2e2b254d9d5dec632607fa66e737f8fdb3100",
+        "bytes": 684843
+      },
+      "bull_head.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/bull_head/bull_head.bin",
+        "sha256": "935f767641f7f0ac80aba121746db7d1f51fce475817e208ce6a51f5768e5ec3",
+        "bytes": 401192
+      }
+    }
+  },
+  "model/cannon_01@1k": {
+    "id": "cannon_01",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/cannon_01",
+    "authors": [
+      "Yann Kervran",
+      "James Ray Cock"
+    ],
+    "files": {
+      "cannon_01_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/cannon_01/cannon_01_1k.gltf",
+        "sha256": "b845b146081eb70083365e39a42bdd5c24ebc42206263df94e9eabc336adfe22",
+        "bytes": 31121
+      },
+      "textures/cannon_01_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/cannon_01/cannon_01_nor_gl_1k.jpg",
+        "sha256": "f041013490c5549c797485abf8479adbd8f4977438daa75eb42ff234c0175b4c",
+        "bytes": 758209
+      },
+      "textures/cannon_01_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/cannon_01/cannon_01_diff_1k.jpg",
+        "sha256": "5ea48e1e18f8a9156b9f6464d8a8679db169d6aa07e479cec54e3b61bb015fac",
+        "bytes": 729247
+      },
+      "textures/cannon_01_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/cannon_01/cannon_01_arm_1k.jpg",
+        "sha256": "7a7afd1a036964272219b514f9deaa29e512e9792ac6df9d33dcfd9ea909a881",
+        "bytes": 837622
+      },
+      "cannon_01.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/cannon_01/cannon_01.bin",
+        "sha256": "8bdfd7a7b7801e0eced16205efc8673f8aadb838522e47ee1ff16b9deef7c255",
+        "bytes": 1705448
+      }
+    }
+  },
   "model/carrot_cake@1k": {
     "id": "carrot_cake",
     "kind": "model",
@@ -560,6 +710,43 @@
         "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/carrot_cake/carrot_cake_arm_1k.jpg",
         "sha256": "26405096b38d90dca735cf4e0f2ee39a337100a887e3d819804d19e86c92e7f7",
         "bytes": 1038430
+      }
+    }
+  },
+  "model/carved_wooden_plate@1k": {
+    "id": "carved_wooden_plate",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/carved_wooden_plate",
+    "authors": [
+      "Jan Martens"
+    ],
+    "files": {
+      "carved_wooden_plate_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/carved_wooden_plate/carved_wooden_plate_1k.gltf",
+        "sha256": "90ec83004a3fd256fb846c7b04fbf0b2514f0e99b2bb7aeb586f62b844ed9219",
+        "bytes": 2836
+      },
+      "textures/carved_wooden_plate_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/carved_wooden_plate/carved_wooden_plate_diff_1k.jpg",
+        "sha256": "ae95d5de9e1dc18e5102d648b589f2043b1c712ac4103f624e1a9c5c5f05a7da",
+        "bytes": 476516
+      },
+      "textures/carved_wooden_plate_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/carved_wooden_plate/carved_wooden_plate_arm_1k.jpg",
+        "sha256": "54f106d208fd68e93d8f0f8da30284189bf0796e9e04425296719a9dc71dd6e8",
+        "bytes": 450417
+      },
+      "textures/carved_wooden_plate_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/carved_wooden_plate/carved_wooden_plate_nor_gl_1k.jpg",
+        "sha256": "3a6c6dc2f9a7def9e6a02847743f448bd855d47dbbc36cc0b80a557faf633b61",
+        "bytes": 582309
+      },
+      "carved_wooden_plate.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/carved_wooden_plate/carved_wooden_plate.bin",
+        "sha256": "4a605b576b1e79968f668c8624733e2e0fff073ae9fc1107b55ad4d976b99787",
+        "bytes": 52160
       }
     }
   },
@@ -612,6 +799,117 @@
         "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/CashRegister_01/CashRegister_01_glass_diff_1k.jpg",
         "sha256": "25607764f4956a2c59657b0eb4384a1623040ff7fa55acf18d69b2d6facfc1ec",
         "bytes": 99676
+      }
+    }
+  },
+  "model/ceramic_pot@1k": {
+    "id": "ceramic_pot",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/ceramic_pot",
+    "authors": [
+      "Aron Łyczek"
+    ],
+    "files": {
+      "ceramic_pot_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/ceramic_pot/ceramic_pot_1k.gltf",
+        "sha256": "7d8c28f171f701a422341c82322d439ea5041a6edd4443a85e3c8f88ce12ab0e",
+        "bytes": 2990
+      },
+      "textures/ceramic_pot_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ceramic_pot/ceramic_pot_nor_gl_1k.jpg",
+        "sha256": "2102b4345882c9648de7ee3b3e547bf7a2a3c9fd35db0ded322df60df16a5c57",
+        "bytes": 252874
+      },
+      "textures/ceramic_pot_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ceramic_pot/ceramic_pot_diff_1k.jpg",
+        "sha256": "583e49e8be2ba460700f2dcd6466ab347f5285ccc651dd9054b59ef6a78d812b",
+        "bytes": 664480
+      },
+      "textures/ceramic_pot_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ceramic_pot/ceramic_pot_arm_1k.jpg",
+        "sha256": "b688549e4defe29de262ccba81278360cd2f42037a40b70f8f4693a96c14bc45",
+        "bytes": 633246
+      },
+      "ceramic_pot.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/ceramic_pot/ceramic_pot.bin",
+        "sha256": "f47636aa57f9a258c0ae6874763b9fe5dc87943ea932367e9d5526cdf914ff04",
+        "bytes": 87952
+      }
+    }
+  },
+  "model/ceramic_vase_02@1k": {
+    "id": "ceramic_vase_02",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/ceramic_vase_02",
+    "authors": [
+      "James Ray Cock"
+    ],
+    "files": {
+      "ceramic_vase_02_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/ceramic_vase_02/ceramic_vase_02_1k.gltf",
+        "sha256": "1bda047833b68c2c1b190ee53a55b1aa42d30748c84739909b6ca65b2f2d76c9",
+        "bytes": 2716
+      },
+      "textures/ceramic_vase_02_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ceramic_vase_02/ceramic_vase_02_nor_gl_1k.jpg",
+        "sha256": "29fc2dc6f236d29d403367517249a32c87eb7ce4b70d79ba9ee22d7571eb153f",
+        "bytes": 164130
+      },
+      "textures/ceramic_vase_02_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ceramic_vase_02/ceramic_vase_02_diff_1k.jpg",
+        "sha256": "12320e404c744095945b164293e522baadb6a0b393648f5908bfea2903f7fcc0",
+        "bytes": 98894
+      },
+      "ceramic_vase_02.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/ceramic_vase_02/ceramic_vase_02.bin",
+        "sha256": "b8e13a9fc140b563526afd11bb233d3a838f03abc779824504d89186dfaacd3a",
+        "bytes": 293776
+      },
+      "textures/ceramic_vase_02_rough_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ceramic_vase_02/ceramic_vase_02_rough_1k.jpg",
+        "sha256": "137ffbd61551654d94aebfd5f0b18fe9d85ed5c1515d32cca65c9db62fccd01b",
+        "bytes": 190645
+      }
+    }
+  },
+  "model/ceramic_vase_04@1k": {
+    "id": "ceramic_vase_04",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/ceramic_vase_04",
+    "authors": [
+      "James Ray Cock"
+    ],
+    "files": {
+      "ceramic_vase_04_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+        "sha256": "ca6461229bd6379b621396581e32400f93884fe77f7fa8abe6ddbeb64d57421b",
+        "bytes": 2716
+      },
+      "ceramic_vase_04.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/ceramic_vase_04/ceramic_vase_04.bin",
+        "sha256": "00d6b5743358cba4bc78d25010b1bfc262d6cb313de8cbeffa570bb95387dfc7",
+        "bytes": 239728
+      },
+      "textures/ceramic_vase_04_rough_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ceramic_vase_04/ceramic_vase_04_rough_1k.jpg",
+        "sha256": "56186ba6e1980655ff8284a59b2bf04588c047fe61d69d09b98dde40a85f503e",
+        "bytes": 134635
+      },
+      "textures/ceramic_vase_04_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ceramic_vase_04/ceramic_vase_04_diff_1k.jpg",
+        "sha256": "b8682d194184e15b97b3e8547ebb92e96101d16260412528f37e3096b3844b67",
+        "bytes": 95512
+      },
+      "textures/ceramic_vase_04_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ceramic_vase_04/ceramic_vase_04_nor_gl_1k.jpg",
+        "sha256": "a1c1cc5eda4157a17ba104387d9898362f2731632b840af62f76c2d00c751bd3",
+        "bytes": 123462
       }
     }
   },
@@ -691,6 +989,73 @@
         "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Chandelier_03/Chandelier_03_opacity_1k.jpg",
         "sha256": "708ec4bb612ef2086f93c203b40d05e9e40c441178d000d02a52ffdf524ccbc9",
         "bytes": 21515
+      }
+    }
+  },
+  "model/chess_set@1k": {
+    "id": "chess_set",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/chess_set",
+    "authors": [
+      "Riley Queen"
+    ],
+    "files": {
+      "chess_set_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/chess_set/chess_set_1k.gltf",
+        "sha256": "3e21ecd0c2ffb703dfdb3f3ea7a379c1dbd4ec513ba2cb8e6cb1e5f276d7eb91",
+        "bytes": 53740
+      },
+      "textures/chess_set_pieces_white_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_pieces_white_nor_gl_1k.jpg",
+        "sha256": "51c31dc44d1d0f01c10b759be7903bea9d5b04781b63dc45738dd70a6e31dd6c",
+        "bytes": 443642
+      },
+      "textures/chess_set_pieces_black_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_pieces_black_nor_gl_1k.jpg",
+        "sha256": "b92343bba552e82f271f86def504e806e73c6f5dfc4469a90fa5b4f66013bfcd",
+        "bytes": 421230
+      },
+      "textures/chess_set_pieces_black_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_pieces_black_arm_1k.jpg",
+        "sha256": "e0413b36e970c645bd9b6192bfe788b318d9bd9f4f3746cf137552bfee118982",
+        "bytes": 833327
+      },
+      "textures/chess_set_board_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_board_diff_1k.jpg",
+        "sha256": "cca44d214f48ebe2205362a3996265d1fed727e094835bec2c873e91c653eaa5",
+        "bytes": 602985
+      },
+      "textures/chess_set_board_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_board_nor_gl_1k.jpg",
+        "sha256": "bc5657ec58e0e04a2e8fa6d50ec0f6e3009b1c22b8391ccdde1a4d5d9db30d4d",
+        "bytes": 227381
+      },
+      "textures/chess_set_board_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_board_arm_1k.jpg",
+        "sha256": "67387308ce3a6424a1666e742c6556853344c01fbfcda8453b6e2e2f62bc6d30",
+        "bytes": 756404
+      },
+      "chess_set.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/chess_set/chess_set.bin",
+        "sha256": "c73476fd032a2cb4a9c256f70573eed260708132fdc42fec161c6216711560b3",
+        "bytes": 1732220
+      },
+      "textures/chess_set_pieces_white_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_pieces_white_arm_1k.jpg",
+        "sha256": "9604c461ee6d5d4f5937891b0468ff7efd354299074b139d04029b03c326e434",
+        "bytes": 841156
+      },
+      "textures/chess_set_pieces_black_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_pieces_black_diff_1k.jpg",
+        "sha256": "74471018f96f197c963cc89e7dae19960b03bc2e4bf448e4b0beb51bfee5b85d",
+        "bytes": 480796
+      },
+      "textures/chess_set_pieces_white_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_pieces_white_diff_1k.jpg",
+        "sha256": "d9e06002509d73c3f343e1643f0c89ef84e24602f1f6858b5628e8f3e55ae77d",
+        "bytes": 590948
       }
     }
   },
@@ -916,6 +1281,75 @@
       }
     }
   },
+  "model/dutch_ship_medium@1k": {
+    "id": "dutch_ship_medium",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/dutch_ship_medium",
+    "authors": [
+      "James Ray Cock",
+      "Rico Cilliers",
+      "Nicolò Zubbini"
+    ],
+    "files": {
+      "dutch_ship_medium_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/dutch_ship_medium/dutch_ship_medium_1k.gltf",
+        "sha256": "208112252d4f83a9c404563371053820a90963a53b465fd6c745b16868f4bade",
+        "bytes": 7494
+      },
+      "textures/dutch_ship_medium_hull_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/dutch_ship_medium/dutch_ship_medium_hull_arm_1k.jpg",
+        "sha256": "10274d6f3815b73f559a920d01a7e9df8feba2ee2e3f574fdc106cedd769106b",
+        "bytes": 992318
+      },
+      "textures/dutch_ship_medium_sails_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/dutch_ship_medium/dutch_ship_medium_sails_diff_1k.jpg",
+        "sha256": "0a877ee5b446ee5fe624618b3bc7224bd4555a077804c4f1afe61d8ae4600147",
+        "bytes": 579788
+      },
+      "textures/dutch_ship_medium_rigging_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/dutch_ship_medium/dutch_ship_medium_rigging_arm_1k.jpg",
+        "sha256": "7429a00828ab899e00460c128e06dcd8fb291ab906f4af9a5bd49568e6d3062e",
+        "bytes": 556896
+      },
+      "dutch_ship_medium.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/dutch_ship_medium/dutch_ship_medium.bin",
+        "sha256": "7ff5d886d3baea1f60afdc17c50b99029d7abca159db10212c89c95e39c5437e",
+        "bytes": 2480380
+      },
+      "textures/dutch_ship_medium_hull_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/dutch_ship_medium/dutch_ship_medium_hull_nor_gl_1k.jpg",
+        "sha256": "9f2c281b1b34182a8487cb2358d5e926bd1b2a5b898e8a22d17e0c4a5de9fb23",
+        "bytes": 967533
+      },
+      "textures/dutch_ship_medium_rigging_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/dutch_ship_medium/dutch_ship_medium_rigging_nor_gl_1k.jpg",
+        "sha256": "1a6c2fd46ba46239c6fe8d19b7462d86252f161d2dc21954780c12addbb6622c",
+        "bytes": 535119
+      },
+      "textures/dutch_ship_medium_sails_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/dutch_ship_medium/dutch_ship_medium_sails_arm_1k.jpg",
+        "sha256": "ecc0c3b7903ae642cd74214d6a20e6804386cab98759c2f0738a6b0268f825c5",
+        "bytes": 532281
+      },
+      "textures/dutch_ship_medium_hull_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/dutch_ship_medium/dutch_ship_medium_hull_diff_1k.jpg",
+        "sha256": "8bb56d0a31b08c5ca133041cf703daa33d6742d6df0d267c7fe5eced45c9d605",
+        "bytes": 745169
+      },
+      "textures/dutch_ship_medium_sails_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/dutch_ship_medium/dutch_ship_medium_sails_nor_gl_1k.jpg",
+        "sha256": "3ba665979b047c91386e89a855d1b9038f1c2e5cda116ecea1a54f976cf12fa4",
+        "bytes": 770917
+      },
+      "textures/dutch_ship_medium_rigging_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/dutch_ship_medium/dutch_ship_medium_rigging_diff_1k.jpg",
+        "sha256": "e88492e5cceef5b17e31d727b7d67ddce07ca58418e86581d845b949df2cb2d7",
+        "bytes": 567644
+      }
+    }
+  },
   "model/electric_stove@1k": {
     "id": "electric_stove",
     "kind": "model",
@@ -1059,6 +1493,80 @@
       }
     }
   },
+  "model/folding_wooden_stool@1k": {
+    "id": "folding_wooden_stool",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/folding_wooden_stool",
+    "authors": [
+      "Ulan Cabanilla"
+    ],
+    "files": {
+      "folding_wooden_stool_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/folding_wooden_stool/folding_wooden_stool_1k.gltf",
+        "sha256": "c8ae926ce28737ca8b8f2ef928094fe114d7c71ca32e1040bace53337290a819",
+        "bytes": 2842
+      },
+      "textures/folding_wooden_stool_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/folding_wooden_stool/folding_wooden_stool_nor_gl_1k.jpg",
+        "sha256": "f1c2220760d244a846cf2f0281597f18052b2d96ebb84b5eef473a72c7fd4586",
+        "bytes": 726559
+      },
+      "folding_wooden_stool.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/folding_wooden_stool/folding_wooden_stool.bin",
+        "sha256": "84fcfeea3355ff011b9e821691fca04110705cfddba8b8617db868b4c33864fa",
+        "bytes": 193016
+      },
+      "textures/folding_wooden_stool_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/folding_wooden_stool/folding_wooden_stool_diff_1k.jpg",
+        "sha256": "e5927deb2ce44e6204cfd39a05960f4811cf752bacb2b687d96e04af12a4d3ad",
+        "bytes": 661939
+      },
+      "textures/folding_wooden_stool_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/folding_wooden_stool/folding_wooden_stool_arm_1k.jpg",
+        "sha256": "1133c852e5ba6b1b05fe643926847d8a9b710e8ba869d825076c3d94cafa700b",
+        "bytes": 683576
+      }
+    }
+  },
+  "model/food_apple_01@1k": {
+    "id": "food_apple_01",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/food_apple_01",
+    "authors": [
+      "Oliver Harries"
+    ],
+    "files": {
+      "food_apple_01_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/food_apple_01/food_apple_01_1k.gltf",
+        "sha256": "6a7dc1cda1271c8b08e36e2b9fd44371b7149cca6262c71bc36d971cdac4325f",
+        "bytes": 2705
+      },
+      "textures/food_apple_01_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/food_apple_01/food_apple_01_diff_1k.jpg",
+        "sha256": "b7fc17cfb5013958167bbc089ea4d1c193fb1c61ea4f3c974a9894ed9ba82e8a",
+        "bytes": 183791
+      },
+      "food_apple_01.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/food_apple_01/food_apple_01.bin",
+        "sha256": "f14ff9647fdd9f5a59ef325f94154e91f1f14cc2563cd3fb572c4fe9ce5756ca",
+        "bytes": 170680
+      },
+      "textures/food_apple_01_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/food_apple_01/food_apple_01_nor_gl_1k.jpg",
+        "sha256": "c81b1e51ce7e789b65bfde2f046dcb5ba5773b5c6be3e572313be0600c51721b",
+        "bytes": 63513
+      },
+      "textures/food_apple_01_rough_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/food_apple_01/food_apple_01_rough_1k.jpg",
+        "sha256": "2e5a503af38df7b570b0e81cc9563125f0913b466e01140d4e24ea5ebdbec587",
+        "bytes": 53123
+      }
+    }
+  },
   "model/gallinera_chair@1k": {
     "id": "gallinera_chair",
     "kind": "model",
@@ -1130,6 +1638,80 @@
         "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/gallinera_table/gallinera_table.bin",
         "sha256": "ba3f5e6f1b7ffcf82450f2b012f39055a8987485ce6c0227238adeec065c1a36",
         "bytes": 190608
+      }
+    }
+  },
+  "model/gothic_coffee_table@1k": {
+    "id": "gothic_coffee_table",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/gothic_coffee_table",
+    "authors": [
+      "Ulan Cabanilla"
+    ],
+    "files": {
+      "gothic_coffee_table_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/gothic_coffee_table/gothic_coffee_table_1k.gltf",
+        "sha256": "4368fa0a0d81cd8651bfcc8a6b48bf43576e1549770c1057eea71eea3d99d54b",
+        "bytes": 2842
+      },
+      "textures/gothic_coffee_table_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gothic_coffee_table/gothic_coffee_table_nor_gl_1k.jpg",
+        "sha256": "9c066c887be6cb5ccf78979a631e48a5b6f58adbde5b1395481055f20b98d2a0",
+        "bytes": 836624
+      },
+      "textures/gothic_coffee_table_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gothic_coffee_table/gothic_coffee_table_diff_1k.jpg",
+        "sha256": "d3e2f091c0010da1f5e5e974ee09c2639674a78231a8b920b2f95098be8a588d",
+        "bytes": 618166
+      },
+      "textures/gothic_coffee_table_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gothic_coffee_table/gothic_coffee_table_arm_1k.jpg",
+        "sha256": "da1f1a69554aa5b5fd571f32ac54a9fe2e9cafc235a00a901e887537ce0174dc",
+        "bytes": 965587
+      },
+      "gothic_coffee_table.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/gothic_coffee_table/gothic_coffee_table.bin",
+        "sha256": "6f138d3da02e5d70b2cd0932b015d72a306b9f91acbbc8e6abdb2f4982eddb40",
+        "bytes": 843496
+      }
+    }
+  },
+  "model/gothic_statue@1k": {
+    "id": "gothic_statue",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/gothic_statue",
+    "authors": [
+      "Benny Weimer"
+    ],
+    "files": {
+      "gothic_statue_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/gothic_statue/gothic_statue_1k.gltf",
+        "sha256": "eecbc67793a1e1efa1359d57fa497cb267fc7a4039823d3feecb6d0fcd2ad2db",
+        "bytes": 2900
+      },
+      "textures/gothic_statue_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gothic_statue/gothic_statue_nor_gl_1k.jpg",
+        "sha256": "f0d1de09cb49f38ea5de9fb3b0af80834837616188d0504f07ee0cfc39a1ca91",
+        "bytes": 1064867
+      },
+      "textures/gothic_statue_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gothic_statue/gothic_statue_diff_1k.jpg",
+        "sha256": "7c74e5a4e5af689d5c7556bb8b0bd60c8cc6c0cac9d8445fbd9f153abd1eddf1",
+        "bytes": 1037433
+      },
+      "textures/gothic_statue_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gothic_statue/gothic_statue_arm_1k.jpg",
+        "sha256": "fbe7cec4c4745fb796c98a03209b6d664fca81b8b20d155e39509f85daa61fbb",
+        "bytes": 960949
+      },
+      "gothic_statue.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/gothic_statue/gothic_statue.bin",
+        "sha256": "8608701ecff6b56e9fd9cddd130541f831ff8131a7758d54e7964af3d0152b9c",
+        "bytes": 912484
       }
     }
   },
@@ -1281,6 +1863,43 @@
       }
     }
   },
+  "model/horse_head@1k": {
+    "id": "horse_head",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/horse_head",
+    "authors": [
+      "Tina"
+    ],
+    "files": {
+      "horse_head_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/horse_head/horse_head_1k.gltf",
+        "sha256": "bb46cbabf202aa1af209678619f912c5605477fa098a46c238cdc46b3696bb0d",
+        "bytes": 2755
+      },
+      "textures/horse_head_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/horse_head/horse_head_nor_gl_1k.jpg",
+        "sha256": "903f946c7978dd5d11281dc4e35853f8ab7f4e9a51248fc48f83af8c4bc156e0",
+        "bytes": 437446
+      },
+      "textures/horse_head_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/horse_head/horse_head_diff_1k.jpg",
+        "sha256": "bc7409baf955bc970d7397314f2f126862aef5b8c076167902df7b5742694435",
+        "bytes": 511649
+      },
+      "textures/horse_head_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/horse_head/horse_head_arm_1k.jpg",
+        "sha256": "a7ebc06bb771f2e17652880dac6d3dff36abcbda5c2c5004f1caa90e46a44264",
+        "bytes": 520190
+      },
+      "horse_head.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/horse_head/horse_head.bin",
+        "sha256": "e56c0a19bc3aaf859612634665f17e461156423889e7954d72b949211a37b10b",
+        "bytes": 293272
+      }
+    }
+  },
   "model/jug_01@1k": {
     "id": "jug_01",
     "kind": "model",
@@ -1315,6 +1934,58 @@
         "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/jug_01/jug_01_arm_1k.jpg",
         "sha256": "ca3559de912341bf0661ea89d2b33c8b804344124e1f0ba65f1d34cd2859f947",
         "bytes": 578188
+      }
+    }
+  },
+  "model/kite_shield@1k": {
+    "id": "kite_shield",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/kite_shield",
+    "authors": [
+      "Ulan Cabanilla"
+    ],
+    "files": {
+      "kite_shield_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/kite_shield/kite_shield_1k.gltf",
+        "sha256": "269a2467ca0c52df75bc5272a5246e2bcaf6cfe128eecf801542696a7bfef61d",
+        "bytes": 6826
+      },
+      "textures/kite_shield_body_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/kite_shield/kite_shield_body_diff_1k.jpg",
+        "sha256": "7ed490545ccf4df0902d9b9cd71910cdbacb2f4cfef9aac72ca04134436d471b",
+        "bytes": 761392
+      },
+      "textures/kite_shield_body_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/kite_shield/kite_shield_body_nor_gl_1k.jpg",
+        "sha256": "562b943c11ff3ba16cc0e10b49976faba38f7602c83d501cb36dee5b3ea027db",
+        "bytes": 843237
+      },
+      "textures/kite_shield_clamps_trim_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/kite_shield/kite_shield_clamps_trim_diff_1k.jpg",
+        "sha256": "fd786e98045804fc772b1a3005b38a936fe30852919644a30d9241c7beb67f98",
+        "bytes": 417567
+      },
+      "textures/kite_shield_clamps_trim_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/kite_shield/kite_shield_clamps_trim_arm_1k.jpg",
+        "sha256": "2e1fe58aab65306124a63b8878fece977382b4662e23a2957c434e71272dc190",
+        "bytes": 521972
+      },
+      "kite_shield.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/kite_shield/kite_shield.bin",
+        "sha256": "5f936bc82f628fe243b062f2a240ea11549995fbf24d1c1055bdc29292cf96a9",
+        "bytes": 289804
+      },
+      "textures/kite_shield_clamps_trim_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/kite_shield/kite_shield_clamps_trim_nor_gl_1k.jpg",
+        "sha256": "e430f8032662bccd15ef42037e6971c94277da6eb3549d00965d61b7e3f604d2",
+        "bytes": 413510
+      },
+      "textures/kite_shield_body_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/kite_shield/kite_shield_body_arm_1k.jpg",
+        "sha256": "a4b6e349a5f33cae71c00f9ab98ee41b2b06817d87d0ef07e8e815f0dc628e38",
+        "bytes": 563372
       }
     }
   },
@@ -1519,6 +2190,80 @@
       }
     }
   },
+  "model/ornate_medieval_dagger@1k": {
+    "id": "ornate_medieval_dagger",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/ornate_medieval_dagger",
+    "authors": [
+      "Sofia Pahaoja"
+    ],
+    "files": {
+      "ornate_medieval_dagger_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/ornate_medieval_dagger/ornate_medieval_dagger_1k.gltf",
+        "sha256": "8b6d2de7a45205b300699ec9ad6addc825a63df9385a072c377fb4a0012b5648",
+        "bytes": 4405
+      },
+      "textures/ornate_medieval_dagger_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ornate_medieval_dagger/ornate_medieval_dagger_diff_1k.jpg",
+        "sha256": "7a8f812df75180496ea66d59486656aa8981f9515987cfc3354b0b02e85975e6",
+        "bytes": 520870
+      },
+      "textures/ornate_medieval_dagger_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ornate_medieval_dagger/ornate_medieval_dagger_nor_gl_1k.jpg",
+        "sha256": "f12c3cb208027b3b034e9066296e57a58189f34b4bb8fd1eae99eb8cc6a1eb5d",
+        "bytes": 826948
+      },
+      "textures/ornate_medieval_dagger_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ornate_medieval_dagger/ornate_medieval_dagger_arm_1k.jpg",
+        "sha256": "ec68a9389fe420692c5191c1f4d7112f04b423a4f8ee73fb97d2f91294ccd70b",
+        "bytes": 622365
+      },
+      "ornate_medieval_dagger.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/ornate_medieval_dagger/ornate_medieval_dagger.bin",
+        "sha256": "2e417ca746f83b30a3abb04c845206468ec5a9cf928900082f423cc77e226bb4",
+        "bytes": 162124
+      }
+    }
+  },
+  "model/ornate_medieval_mace@1k": {
+    "id": "ornate_medieval_mace",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/ornate_medieval_mace",
+    "authors": [
+      "Ulan Cabanilla"
+    ],
+    "files": {
+      "ornate_medieval_mace_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/ornate_medieval_mace/ornate_medieval_mace_1k.gltf",
+        "sha256": "e79fb8f805fd52d5e5b33e94c290be2a2b195adc01d1b4bbafad815f55ada5de",
+        "bytes": 2849
+      },
+      "textures/ornate_medieval_mace_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ornate_medieval_mace/ornate_medieval_mace_nor_gl_1k.jpg",
+        "sha256": "fef7c8ce5a2388636a7385b7f7e9ac8760429ee53215ea533702a83b57fb9f06",
+        "bytes": 720625
+      },
+      "textures/ornate_medieval_mace_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ornate_medieval_mace/ornate_medieval_mace_diff_1k.jpg",
+        "sha256": "fb312fb03eac47b9a596b42018cf553eed9fb6bbb94e0847342fbce7718277d5",
+        "bytes": 682413
+      },
+      "textures/ornate_medieval_mace_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ornate_medieval_mace/ornate_medieval_mace_arm_1k.jpg",
+        "sha256": "dd007d4e418f141d7037a44e2fce77b19ff55370b3298865523bb4fd8fc64de3",
+        "bytes": 950262
+      },
+      "ornate_medieval_mace.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/ornate_medieval_mace/ornate_medieval_mace.bin",
+        "sha256": "0af21aacc8abfea56898b11577d6fc32e9b22ae4a60c5ed906341e4d6933b1fe",
+        "bytes": 405980
+      }
+    }
+  },
   "model/ornate_mirror_01@1k": {
     "id": "ornate_mirror_01",
     "kind": "model",
@@ -1556,6 +2301,44 @@
       }
     }
   },
+  "model/ornate_war_hammer@1k": {
+    "id": "ornate_war_hammer",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/ornate_war_hammer",
+    "authors": [
+      "James Ray Cock",
+      "Ulan Cabanilla"
+    ],
+    "files": {
+      "ornate_war_hammer_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/ornate_war_hammer/ornate_war_hammer_1k.gltf",
+        "sha256": "041d46492319e0ec6774151f5ae98ef363d15a6c46deee035f4924002b467dac",
+        "bytes": 2814
+      },
+      "textures/ornate_war_hammer_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ornate_war_hammer/ornate_war_hammer_nor_gl_1k.jpg",
+        "sha256": "755184ba8605744bc74b3afc671c8a93ed4722ada5eb4b3bb28bbd8238e2f21a",
+        "bytes": 539947
+      },
+      "textures/ornate_war_hammer_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ornate_war_hammer/ornate_war_hammer_diff_1k.jpg",
+        "sha256": "ea2dc7bdf58e879fa1db7a4e9ead2a0daf61e953fb55f1ffc8c7ef4643cf1b4b",
+        "bytes": 674407
+      },
+      "textures/ornate_war_hammer_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/ornate_war_hammer/ornate_war_hammer_arm_1k.jpg",
+        "sha256": "5cab498a070f3786d0ecb45e9e94818c44f4ef6fdd5425162301ae40dd0351b8",
+        "bytes": 724699
+      },
+      "ornate_war_hammer.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/ornate_war_hammer/ornate_war_hammer.bin",
+        "sha256": "df61f2ff67862804077de605196759375747ff64c367599348bc619fc83ca550",
+        "bytes": 147952
+      }
+    }
+  },
   "model/Ottoman_01@1k": {
     "id": "Ottoman_01",
     "kind": "model",
@@ -1590,6 +2373,43 @@
         "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Ottoman_01/Ottoman_01_nor_gl_1k.jpg",
         "sha256": "3220215de4173c81c4128619a0000ce5368a3d125409f5e7d64e1269e258d923",
         "bytes": 236930
+      }
+    }
+  },
+  "model/painted_wooden_bench@1k": {
+    "id": "painted_wooden_bench",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/painted_wooden_bench",
+    "authors": [
+      "Kirill Sannikov"
+    ],
+    "files": {
+      "painted_wooden_bench_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/painted_wooden_bench/painted_wooden_bench_1k.gltf",
+        "sha256": "2289ab82f3fe3045bf18f7b9541743d2c65b9f071cb34bbe424d2bc998f3e507",
+        "bytes": 2835
+      },
+      "textures/painted_wooden_bench_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/painted_wooden_bench/painted_wooden_bench_diff_1k.jpg",
+        "sha256": "9bc533313091ee71eaca5fa6334b71d27935d9d75311f64df6a53c28a67c435c",
+        "bytes": 545216
+      },
+      "textures/painted_wooden_bench_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/painted_wooden_bench/painted_wooden_bench_nor_gl_1k.jpg",
+        "sha256": "a0f53740d77fc61aac01de0b7e1ae6109445d1756839f739ae31fdf10c9911f2",
+        "bytes": 830104
+      },
+      "textures/painted_wooden_bench_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/painted_wooden_bench/painted_wooden_bench_arm_1k.jpg",
+        "sha256": "878785565eeff706b8f1e4db7e3d794a544e9cf0e56cee424d9a271ab4ead47e",
+        "bytes": 586040
+      },
+      "painted_wooden_bench.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/painted_wooden_bench/painted_wooden_bench.bin",
+        "sha256": "5799bcb20924105cccd6424de8cdb8e67eb57fddc19c395befeac634a7b2e013",
+        "bytes": 25444
       }
     }
   },
@@ -1664,6 +2484,43 @@
         "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/painted_wooden_chair_01/painted_wooden_chair_01_arm_1k.jpg",
         "sha256": "9d2de0ea0d630e8e5af05424b1f41b1ae4a80465d27a78eb471cd7f8556db84e",
         "bytes": 144503
+      }
+    }
+  },
+  "model/planter_pot_clay@1k": {
+    "id": "planter_pot_clay",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/planter_pot_clay",
+    "authors": [
+      "Amal Kumar"
+    ],
+    "files": {
+      "planter_pot_clay_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/planter_pot_clay/planter_pot_clay_1k.gltf",
+        "sha256": "f2989068dcff9737c9f3d49d435b70e36d553822ac87134daac055ae9706af1e",
+        "bytes": 2813
+      },
+      "textures/planter_pot_clay_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/planter_pot_clay/planter_pot_clay_diff_1k.jpg",
+        "sha256": "4f2962fd238401e49fd400596fdccd1ee9e2cca9ed21e44bb924dca3076f524c",
+        "bytes": 596319
+      },
+      "planter_pot_clay.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/planter_pot_clay/planter_pot_clay.bin",
+        "sha256": "effd0a038a75a054e55e2f5f71a84c57c1c6efc4e453ae3e62d4ce5167a2913c",
+        "bytes": 78096
+      },
+      "textures/planter_pot_clay_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/planter_pot_clay/planter_pot_clay_arm_1k.jpg",
+        "sha256": "68e9e509db4e330b48924c606d4a9a99b54e105c1fe1690ff2811a05d95a0def",
+        "bytes": 613484
+      },
+      "textures/planter_pot_clay_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/planter_pot_clay/planter_pot_clay_nor_gl_1k.jpg",
+        "sha256": "25a564e55b247a94863b513853b1aeaad5c894dd78e92e1fd89e794b83b483c4",
+        "bytes": 506446
       }
     }
   },
@@ -1845,6 +2702,43 @@
       }
     }
   },
+  "model/rock_moss_set_01@1k": {
+    "id": "rock_moss_set_01",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/rock_moss_set_01",
+    "authors": [
+      "Kless Gyzen"
+    ],
+    "files": {
+      "rock_moss_set_01_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rock_moss_set_01/rock_moss_set_01_1k.gltf",
+        "sha256": "c36675aca9c6b2be7785c2534cf413b03ec82a5a2a5407a2b1c0cdb0346c9727",
+        "bytes": 9987
+      },
+      "textures/rock_moss_set_01_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_01/rock_moss_set_01_nor_gl_1k.jpg",
+        "sha256": "eb4aad3f207f1dc5b624d74ae240372171626a66912bd71adf7bd3e518181d6e",
+        "bytes": 209975
+      },
+      "rock_moss_set_01.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/rock_moss_set_01/rock_moss_set_01.bin",
+        "sha256": "de8360e6175879aaf02c171911069cf5f1852547f9ca7f10e440085dbcc3315e",
+        "bytes": 1466380
+      },
+      "textures/rock_moss_set_01_rough_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_01/rock_moss_set_01_rough_1k.jpg",
+        "sha256": "4d6ec46623abd8e2cdb855f59c7ce31873ad61b36b60e4de579e9e776a497c6b",
+        "bytes": 82624
+      },
+      "textures/rock_moss_set_01_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_01/rock_moss_set_01_diff_1k.jpg",
+        "sha256": "40cea65d8aa4ee73a93b04af19963834d061eee9779c3fc2c1cba76eef812ccc",
+        "bytes": 168099
+      }
+    }
+  },
   "model/Rockingchair_01@1k": {
     "id": "Rockingchair_01",
     "kind": "model",
@@ -1916,6 +2810,43 @@
         "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/round_wooden_table_01/round_wooden_table_01.bin",
         "sha256": "c2635368bc86239a73fafdd8bce20b4261155ce7241e95e809a753ed4693f157",
         "bytes": 242688
+      }
+    }
+  },
+  "model/rusted_spade_01@1k": {
+    "id": "rusted_spade_01",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/rusted_spade_01",
+    "authors": [
+      "Blemonade"
+    ],
+    "files": {
+      "rusted_spade_01_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rusted_spade_01/rusted_spade_01_1k.gltf",
+        "sha256": "6395b52cd430b718b690e4c52b2f1792837b78f938b0fb79b9583c22e8a1ce62",
+        "bytes": 2799
+      },
+      "textures/rusted_spade_01_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rusted_spade_01/rusted_spade_01_nor_gl_1k.jpg",
+        "sha256": "fd2c47c4f7ea5f72cb4ba45c1f2113d516b83c6462509d152776eb1e0a22cd96",
+        "bytes": 737050
+      },
+      "rusted_spade_01.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/rusted_spade_01/rusted_spade_01.bin",
+        "sha256": "43b162f092edc382e6f10fc9df1ae0fd1101cfc0f7d7d545773b37114c94310f",
+        "bytes": 281064
+      },
+      "textures/rusted_spade_01_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rusted_spade_01/rusted_spade_01_arm_1k.jpg",
+        "sha256": "8d39c9c1be0df4146267331a962d25e5f3b670b915fea7833cf665680322a539",
+        "bytes": 776600
+      },
+      "textures/rusted_spade_01_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rusted_spade_01/rusted_spade_01_diff_1k.jpg",
+        "sha256": "9f7e1647cfffb8d0ce48c0ed4876092c2e70155910b7948d1b9fd8015d6dbec8",
+        "bytes": 625643
       }
     }
   },
@@ -2064,6 +2995,80 @@
         "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/sofa_02/sofa_02.bin",
         "sha256": "cb337e03211be0309afa1ded2b6cbb2d402c0f794aaf8828fba559d27a42d3f5",
         "bytes": 74864
+      }
+    }
+  },
+  "model/spinning_wheel_01@1k": {
+    "id": "spinning_wheel_01",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/spinning_wheel_01",
+    "authors": [
+      "Sofia Pahaoja"
+    ],
+    "files": {
+      "spinning_wheel_01_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/spinning_wheel_01/spinning_wheel_01_1k.gltf",
+        "sha256": "a56305f75df7a6cb143875c2b5c3c4cf736b2d8ad0f040f942188b7fcc847a93",
+        "bytes": 2737
+      },
+      "textures/spinning_wheel_01_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/spinning_wheel_01/spinning_wheel_01_diff_1k.jpg",
+        "sha256": "b81f7849d93841e34c68292a26cb7825ceeff204b51717c3703b6c6a0b86450e",
+        "bytes": 233457
+      },
+      "spinning_wheel_01.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/spinning_wheel_01/spinning_wheel_01.bin",
+        "sha256": "2764af36cbfcf6ba26e5175f63ba9aa72347bb52a7b7f06ad26895d89b14f099",
+        "bytes": 1444300
+      },
+      "textures/spinning_wheel_01_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/spinning_wheel_01/spinning_wheel_01_nor_gl_1k.jpg",
+        "sha256": "51c087cac58416d320859848433a378b75f1177444707bf1237d0e707862273a",
+        "bytes": 209097
+      },
+      "textures/spinning_wheel_01_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/spinning_wheel_01/spinning_wheel_01_arm_1k.jpg",
+        "sha256": "1cc2a9e7b2d3d4b5dd5fd04044b709708e05af463530ffac6894cd34d587cea2",
+        "bytes": 235836
+      }
+    }
+  },
+  "model/street_rat@1k": {
+    "id": "street_rat",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/street_rat",
+    "authors": [
+      "Sean Buckley"
+    ],
+    "files": {
+      "street_rat_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/street_rat/street_rat_1k.gltf",
+        "sha256": "66d822f0828838a5ffd1f82b846bdf90c962c73781bf8f1da22b487eef6950b2",
+        "bytes": 2770
+      },
+      "textures/street_rat_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/street_rat/street_rat_nor_gl_1k.jpg",
+        "sha256": "22b82eb903e46be050c454903879d0ff867b8cbc58f2c3e8c87b52085154f8b9",
+        "bytes": 730495
+      },
+      "textures/street_rat_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/street_rat/street_rat_diff_1k.jpg",
+        "sha256": "afdbbe2bb1dd7176561c2dce1bf401930e109c5669ad6496384d0fbae24d62a7",
+        "bytes": 529505
+      },
+      "street_rat.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/street_rat/street_rat.bin",
+        "sha256": "8b7a6b9bba805537b2009a5e3f7678558edc8a365fb8e5ee2af8dc7ed0bf9f56",
+        "bytes": 1365280
+      },
+      "textures/street_rat_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/street_rat/street_rat_arm_1k.jpg",
+        "sha256": "c511beb5d626f9fc9ec02be9d96322d309904f50746146b7ec1188200e7582c2",
+        "bytes": 982063
       }
     }
   },
@@ -2574,6 +3579,43 @@
       }
     }
   },
+  "model/wicker_basket_02@1k": {
+    "id": "wicker_basket_02",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/wicker_basket_02",
+    "authors": [
+      "Kuutti Siitonen"
+    ],
+    "files": {
+      "wicker_basket_02_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wicker_basket_02/wicker_basket_02_1k.gltf",
+        "sha256": "78c7a3bdd7025eb092b3ac744e9d83e9a75fbb242696b5dce87ec215af617768",
+        "bytes": 4497
+      },
+      "textures/wicker_basket_02_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wicker_basket_02/wicker_basket_02_nor_gl_1k.jpg",
+        "sha256": "d3de9d9ec34955ed866a819763eb323a0dee571f55b02f5b4c44b0fc34cf2376",
+        "bytes": 1041220
+      },
+      "wicker_basket_02.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wicker_basket_02/wicker_basket_02.bin",
+        "sha256": "bd92d61a377879fa28c2bdb18fd0b0a42c42c7333c04e324f346b68689655fdb",
+        "bytes": 432572
+      },
+      "textures/wicker_basket_02_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wicker_basket_02/wicker_basket_02_arm_1k.jpg",
+        "sha256": "641013be798757f4bf2c82cf335b80db2b6d2b52f8fbf0b1f1e2e22196bc60ee",
+        "bytes": 718943
+      },
+      "textures/wicker_basket_02_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wicker_basket_02/wicker_basket_02_diff_1k.jpg",
+        "sha256": "c03525c27579160bcd71054aa17796570a074ff4cdd560bfed3fb9770c9ba975",
+        "bytes": 867277
+      }
+    }
+  },
   "model/wine_barrel_01@1k": {
     "id": "wine_barrel_01",
     "kind": "model",
@@ -2694,6 +3736,154 @@
       }
     }
   },
+  "model/wooden_axe_03@1k": {
+    "id": "wooden_axe_03",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/wooden_axe_03",
+    "authors": [
+      "Ulan Cabanilla"
+    ],
+    "files": {
+      "wooden_axe_03_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_axe_03/wooden_axe_03_1k.gltf",
+        "sha256": "50f920315e42dfa49160e0dd84b1857743ce166389ce52472ff67e05d6f35b9a",
+        "bytes": 2766
+      },
+      "textures/wooden_axe_03_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_axe_03/wooden_axe_03_nor_gl_1k.jpg",
+        "sha256": "2b3caac37429b41b0c3c06675ec1eede95eebe44c03f1b7b134f18cdd07ba3a0",
+        "bytes": 744661
+      },
+      "textures/wooden_axe_03_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_axe_03/wooden_axe_03_diff_1k.jpg",
+        "sha256": "0e6ec0dffe6657326c50a6a3dee8cc69ef6f148e0c0bc196d3704a2c07216f46",
+        "bytes": 634878
+      },
+      "textures/wooden_axe_03_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_axe_03/wooden_axe_03_arm_1k.jpg",
+        "sha256": "8b4e7a704f446048e6cd98ba933fc90f2678e66661a5d5d1e3793e3f2c44ee91",
+        "bytes": 778593
+      },
+      "wooden_axe_03.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/wooden_axe_03/wooden_axe_03.bin",
+        "sha256": "99ced67c826fc2f649ab3401f6f6d1d18c0525dc844216e9ae781a194f951a83",
+        "bytes": 106900
+      }
+    }
+  },
+  "model/wooden_axe@1k": {
+    "id": "wooden_axe",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/wooden_axe",
+    "authors": [
+      "Ulan Cabanilla"
+    ],
+    "files": {
+      "wooden_axe_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_axe/wooden_axe_1k.gltf",
+        "sha256": "c1f0015f482a7ac0dd0378e28df5948d4281f951c89485015d392c8b7b1218ee",
+        "bytes": 2744
+      },
+      "textures/wooden_axe_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_axe/wooden_axe_arm_1k.jpg",
+        "sha256": "32b74d486ac8246965f5ae1c168f589328baca306a6206a4fcb0f0f44a312a8e",
+        "bytes": 698691
+      },
+      "wooden_axe.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/wooden_axe/wooden_axe.bin",
+        "sha256": "f94ea2e160f43b6a50e7d0ca270faf55a3fa5cd6b6e424f6e56b8623da26f658",
+        "bytes": 91288
+      },
+      "textures/wooden_axe_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_axe/wooden_axe_diff_1k.jpg",
+        "sha256": "941e5af6c2152ecc3e031d6044385d3949d758cf51e9dd65c61bead9b78f1d95",
+        "bytes": 694821
+      },
+      "textures/wooden_axe_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_axe/wooden_axe_nor_gl_1k.jpg",
+        "sha256": "003712db67956ee8a96557a7f5f997037fbe5fb9f5c1fe286c7197af04eeff7c",
+        "bytes": 542696
+      }
+    }
+  },
+  "model/wooden_bookshelf_worn@1k": {
+    "id": "wooden_bookshelf_worn",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/wooden_bookshelf_worn",
+    "authors": [
+      "Ulan Cabanilla"
+    ],
+    "files": {
+      "wooden_bookshelf_worn_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_bookshelf_worn/wooden_bookshelf_worn_1k.gltf",
+        "sha256": "a1c5b3f1e71ae0b5eb73047e8097bceaa5f17e5d2d0d7ae1b8053d5ec0878fc6",
+        "bytes": 2849
+      },
+      "textures/wooden_bookshelf_worn_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_bookshelf_worn/wooden_bookshelf_worn_nor_gl_1k.jpg",
+        "sha256": "90ffb1b3f7bb638d5a7e1a2b244a260d623e314a6010a6b8c23c57203e510ac9",
+        "bytes": 993276
+      },
+      "wooden_bookshelf_worn.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/wooden_bookshelf_worn/wooden_bookshelf_worn.bin",
+        "sha256": "170758113b50132380ab46943f6eab18f2714460dead065aae37241a94abf0f9",
+        "bytes": 267964
+      },
+      "textures/wooden_bookshelf_worn_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_bookshelf_worn/wooden_bookshelf_worn_arm_1k.jpg",
+        "sha256": "41b3aca38fb55cb300d971016a597c80425da3744a6d33d82fe78f9dbe609eaa",
+        "bytes": 713979
+      },
+      "textures/wooden_bookshelf_worn_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_bookshelf_worn/wooden_bookshelf_worn_diff_1k.jpg",
+        "sha256": "970f60178decadd0d8fb1e5872f718350a49b027fd69469210c41ead350cba56",
+        "bytes": 799126
+      }
+    }
+  },
+  "model/wooden_bowl_01@1k": {
+    "id": "wooden_bowl_01",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/wooden_bowl_01",
+    "authors": [
+      "Oliver Harries"
+    ],
+    "files": {
+      "wooden_bowl_01_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_bowl_01/wooden_bowl_01_1k.gltf",
+        "sha256": "7fe0d6aa4b58e1b9bfc704a8142f4f23f651640c5701b26037fbee3c01613c3b",
+        "bytes": 2811
+      },
+      "textures/wooden_bowl_01_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_bowl_01/wooden_bowl_01_diff_1k.jpg",
+        "sha256": "7c33269d85411cf905d5bb53d95bd148c174b26a3cfb86ee58a26735123098b1",
+        "bytes": 450565
+      },
+      "wooden_bowl_01.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wooden_bowl_01/wooden_bowl_01.bin",
+        "sha256": "2659e19ea140aed29edca6761b6ee117e0a488ac14cd32c30fd0f1116f645761",
+        "bytes": 321052
+      },
+      "textures/wooden_bowl_01_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_bowl_01/wooden_bowl_01_nor_gl_1k.jpg",
+        "sha256": "f25955450f21c80e8db34b4621ceec3778199f73c8d5c3350367640cac8cc214",
+        "bytes": 597196
+      },
+      "textures/wooden_bowl_01_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_bowl_01/wooden_bowl_01_arm_1k.jpg",
+        "sha256": "206e84e320ebc4eb538a1509d3a59cfce5feb96596f7cae3700382d1a0790c81",
+        "bytes": 451613
+      }
+    }
+  },
   "model/wooden_bucket_01@1k": {
     "id": "wooden_bucket_01",
     "kind": "model",
@@ -2728,6 +3918,80 @@
         "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_bucket_01/wooden_bucket_01_nor_gl_1k.jpg",
         "sha256": "ae12106f8dd1e69813d42d714e9c99b70af3b5fcce6953cfbf8d8a741b4da40f",
         "bytes": 693440
+      }
+    }
+  },
+  "model/wooden_bucket_02@1k": {
+    "id": "wooden_bucket_02",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/wooden_bucket_02",
+    "authors": [
+      "James Ray Cock"
+    ],
+    "files": {
+      "wooden_bucket_02_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_bucket_02/wooden_bucket_02_1k.gltf",
+        "sha256": "9ced8ec4849e59e7135d1ab342dbb106adc8c927d2178b1643f1089f19d548b5",
+        "bytes": 5625
+      },
+      "textures/wooden_bucket_02_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_bucket_02/wooden_bucket_02_nor_gl_1k.jpg",
+        "sha256": "206d606d5ce5d27fcc13e5a0c34e338d7841f6f26a3dd3f3a4f9d45644da45be",
+        "bytes": 756137
+      },
+      "textures/wooden_bucket_02_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_bucket_02/wooden_bucket_02_diff_1k.jpg",
+        "sha256": "473693e53010cf87e0800037c39d8a5843351888b907c213e775bf1c10aac559",
+        "bytes": 648386
+      },
+      "wooden_bucket_02.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wooden_bucket_02/wooden_bucket_02.bin",
+        "sha256": "d733864312ab54d3d7908b930e858acde4eabe332ea742e0d1d15097c09aab93",
+        "bytes": 227128
+      },
+      "textures/wooden_bucket_02_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_bucket_02/wooden_bucket_02_arm_1k.jpg",
+        "sha256": "4873fc1f3cda8a0e49f254861b1a6761bc9d8f192509e7f9b2163fdc84d7e86d",
+        "bytes": 875674
+      }
+    }
+  },
+  "model/wooden_candlestick@1k": {
+    "id": "wooden_candlestick",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/wooden_candlestick",
+    "authors": [
+      "Josh Dean"
+    ],
+    "files": {
+      "wooden_candlestick_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_candlestick/wooden_candlestick_1k.gltf",
+        "sha256": "fea19adb5e06397d654d089c2852e599bd313063fec38912089f19d607220ca3",
+        "bytes": 2799
+      },
+      "textures/wooden_candlestick_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_candlestick/wooden_candlestick_diff_1k.jpg",
+        "sha256": "b89345f84067f38b40b137f5eeebed64e8d4cbd84a089ecf886cf2d6c49fada3",
+        "bytes": 768160
+      },
+      "textures/wooden_candlestick_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_candlestick/wooden_candlestick_nor_gl_1k.jpg",
+        "sha256": "8339a39429e777f3dc21a413778bfebffddee06e2bff9e574b382702efdca995",
+        "bytes": 530930
+      },
+      "wooden_candlestick.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/wooden_candlestick/wooden_candlestick.bin",
+        "sha256": "2b772374c98f7f812b8cdf8852017410ca4c3cbb6567f29893516f32e2897894",
+        "bytes": 6177600
+      },
+      "textures/wooden_candlestick_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_candlestick/wooden_candlestick_arm_1k.jpg",
+        "sha256": "096024a3540cb878d087eeb35a1230437c8c4b83d04865e0c63f9035a5a816f7",
+        "bytes": 949583
       }
     }
   },
@@ -2768,6 +4032,58 @@
       }
     }
   },
+  "model/wooden_lantern_01@1k": {
+    "id": "wooden_lantern_01",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/wooden_lantern_01",
+    "authors": [
+      "James Ray Cock"
+    ],
+    "files": {
+      "wooden_lantern_01_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_lantern_01/wooden_lantern_01_1k.gltf",
+        "sha256": "2380275a5c90bf3442c426f3363e826e6b1ceff12a7e65f83b03cc8fac70a099",
+        "bytes": 9540
+      },
+      "textures/wooden_lantern_01_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_lantern_01/wooden_lantern_01_nor_gl_1k.jpg",
+        "sha256": "06a7d3bb7342b5aa96d8c22d46883153df8948b59cab26e19f0e91ba82dba9ef",
+        "bytes": 747945
+      },
+      "textures/wooden_lantern_01_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_lantern_01/wooden_lantern_01_diff_1k.jpg",
+        "sha256": "5a346e7e3335e9502eb4e25178d16ba29ae49786b75853d7bd36b386edf7a30d",
+        "bytes": 712250
+      },
+      "textures/wooden_lantern_01_glass_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_lantern_01/wooden_lantern_01_glass_nor_gl_1k.jpg",
+        "sha256": "0aaab86f76172aeb7ccfa5f5c7f047f616726e6b3ce6636e162caf633f173c0a",
+        "bytes": 216436
+      },
+      "textures/wooden_lantern_01_glass_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_lantern_01/wooden_lantern_01_glass_arm_1k.jpg",
+        "sha256": "2d549dde55d65c690872f148581d81b3468100e8a0eb22847f31273e47d8f1fb",
+        "bytes": 561615
+      },
+      "textures/wooden_lantern_01_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_lantern_01/wooden_lantern_01_arm_1k.jpg",
+        "sha256": "6bbe63887f60d20445df75dcaef75653b86cb47fe9e139baab717de542cab429",
+        "bytes": 842111
+      },
+      "textures/wooden_lantern_01_glass_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_lantern_01/wooden_lantern_01_glass_diff_1k.jpg",
+        "sha256": "1bfced8c9470ea01e73085439e8cee0c44c8ee8199b806a22cc4f2434ae2f151",
+        "bytes": 410747
+      },
+      "wooden_lantern_01.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wooden_lantern_01/wooden_lantern_01.bin",
+        "sha256": "65c6b1a776c66d4170dab3657f0809b1a8a88219507589d6c9aad70ffbe687a3",
+        "bytes": 268136
+      }
+    }
+  },
   "model/wooden_stool_01@1k": {
     "id": "wooden_stool_01",
     "kind": "model",
@@ -2805,6 +4121,43 @@
       }
     }
   },
+  "model/wooden_stool_02@1k": {
+    "id": "wooden_stool_02",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/wooden_stool_02",
+    "authors": [
+      "Kuutti Siitonen"
+    ],
+    "files": {
+      "wooden_stool_02_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_stool_02/wooden_stool_02_1k.gltf",
+        "sha256": "8bb8bc3e420db0f69cee3d2ee74eccad7cabd1110a864a7d945549684e6f32cf",
+        "bytes": 4077
+      },
+      "textures/wooden_stool_02_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_stool_02/wooden_stool_02_diff_1k.jpg",
+        "sha256": "591d92444c37bc2e7ba106e4f4e267f55d43cea517ac8ea6f54cd5bfadd5cbca",
+        "bytes": 829284
+      },
+      "textures/wooden_stool_02_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_stool_02/wooden_stool_02_nor_gl_1k.jpg",
+        "sha256": "463af01cee188aaaeb2b89298b6f3b814ef3991315fafa5ea2e66c2e8402c570",
+        "bytes": 854910
+      },
+      "textures/wooden_stool_02_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_stool_02/wooden_stool_02_arm_1k.jpg",
+        "sha256": "dc346290637bc0ae074e8662b62b00a70d0852f2b1857bc03a751998ad69cf2c",
+        "bytes": 699298
+      },
+      "wooden_stool_02.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wooden_stool_02/wooden_stool_02.bin",
+        "sha256": "6b277259e77b8359fa6bd97a2b09d2b59ec615dd78f301f9ef63d25013d257b8",
+        "bytes": 268448
+      }
+    }
+  },
   "model/wooden_table_02@1k": {
     "id": "wooden_table_02",
     "kind": "model",
@@ -2839,6 +4192,117 @@
         "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_table_02/wooden_table_02_arm_1k.jpg",
         "sha256": "b970a81e4b03f3b8a341c9eb639f112fff1782d681c846255ebc9073cd803ced",
         "bytes": 174545
+      }
+    }
+  },
+  "model/WoodenChair_01@1k": {
+    "id": "WoodenChair_01",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/WoodenChair_01",
+    "authors": [
+      "Jake Mobley"
+    ],
+    "files": {
+      "WoodenChair_01_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/WoodenChair_01/WoodenChair_01_1k.gltf",
+        "sha256": "d7139c63be77bb91ceb25cb38733008156bf93d2299a6ca4673ea3c49f5fdec6",
+        "bytes": 2705
+      },
+      "textures/WoodenChair_01_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/WoodenChair_01/WoodenChair_01_nor_gl_1k.jpg",
+        "sha256": "ddf8d239f1381a8c9407b1af5508b8b9b178b72228ff39f8dcc2feae5cb47e66",
+        "bytes": 213336
+      },
+      "textures/WoodenChair_01_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/WoodenChair_01/WoodenChair_01_arm_1k.jpg",
+        "sha256": "ab1ef5b47cfe96cb11f380310d9b6efe458f14bccf4540a45c350919c0c1232c",
+        "bytes": 169084
+      },
+      "WoodenChair_01.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/WoodenChair_01/WoodenChair_01.bin",
+        "sha256": "d36a4fb77139769e17301904dd9fe45a19e29f01273e587bf4e7478d687a016e",
+        "bytes": 546416
+      },
+      "textures/WoodenChair_01_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/WoodenChair_01/WoodenChair_01_diff_1k.jpg",
+        "sha256": "4deb2125ad6e7dc17597db40be4f01c09a4d7c3b991ea0c269836f864aa67301",
+        "bytes": 147990
+      }
+    }
+  },
+  "model/WoodenTable_01@1k": {
+    "id": "WoodenTable_01",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/WoodenTable_01",
+    "authors": [
+      "Ethan Place"
+    ],
+    "files": {
+      "WoodenTable_01_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/WoodenTable_01/WoodenTable_01_1k.gltf",
+        "sha256": "413804e054055c397b4cfbd0916027097d2a20853b165b533007a46d131e1d17",
+        "bytes": 2688
+      },
+      "WoodenTable_01.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/WoodenTable_01/WoodenTable_01.bin",
+        "sha256": "1083a3442969d27e18e6a7a454bc164407439e3908bf8f17f5fb24d58cd0172e",
+        "bytes": 42064
+      },
+      "textures/WoodenTable_01_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/WoodenTable_01/WoodenTable_01_nor_gl_1k.jpg",
+        "sha256": "330655534ea1fc7c7387b5d2ba5ca3231711a9fa680b980933a3a9c82cdb1c67",
+        "bytes": 151350
+      },
+      "textures/WoodenTable_01_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/WoodenTable_01/WoodenTable_01_diff_1k.jpg",
+        "sha256": "9535de577ad6b64deb68457af14240dd9b6d82143da0b6d2bf337660ebd855f3",
+        "bytes": 160147
+      },
+      "textures/WoodenTable_01_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/WoodenTable_01/WoodenTable_01_arm_1k.jpg",
+        "sha256": "ad876f814215006d35f74670d4fc14a9f6eab386a9307764521449464a1cd6ef",
+        "bytes": 198099
+      }
+    }
+  },
+  "model/WoodenTable_02@1k": {
+    "id": "WoodenTable_02",
+    "kind": "model",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/WoodenTable_02",
+    "authors": [
+      "Fran Calvente"
+    ],
+    "files": {
+      "WoodenTable_02_1k.gltf": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/WoodenTable_02/WoodenTable_02_1k.gltf",
+        "sha256": "3a54261d3757fd78561f1f4bedb7304e0f7b98dae433998e280bc2843cf3fb24",
+        "bytes": 2692
+      },
+      "textures/WoodenTable_02_arm_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/WoodenTable_02/WoodenTable_02_arm_1k.jpg",
+        "sha256": "232a482ff423c5c214c8a892b378b56995f53058f9c4ee5fb5c1798c9afa2adf",
+        "bytes": 157036
+      },
+      "textures/WoodenTable_02_nor_gl_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/WoodenTable_02/WoodenTable_02_nor_gl_1k.jpg",
+        "sha256": "9ceabc356fb177af63e118c1ea24245fcec627a027c0e5503fb5d2165e0f5aa3",
+        "bytes": 149799
+      },
+      "WoodenTable_02.bin": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/WoodenTable_02/WoodenTable_02.bin",
+        "sha256": "740bca56c0c6eff1209bb046825f5a8467badef1aebe38aab80d309884d4352e",
+        "bytes": 49564
+      },
+      "textures/WoodenTable_02_diff_1k.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/WoodenTable_02/WoodenTable_02_diff_1k.jpg",
+        "sha256": "559a27ea7d127010c5557213020b7d4e43d57289ca041291665dfe1213f5fe6c",
+        "bytes": 144218
       }
     }
   },
@@ -3192,6 +4656,60 @@
       }
     }
   },
+  "texture/castle_wall_slates@2k": {
+    "id": "castle_wall_slates",
+    "kind": "texture",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/castle_wall_slates",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "files": {
+      "color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/castle_wall_slates/castle_wall_slates_diff_2k.jpg",
+        "sha256": "89e1dce61cf53decf586bd123b9280365e447019ebedaf3b8e48663ab37eab30",
+        "bytes": 2381426
+      },
+      "normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/castle_wall_slates/castle_wall_slates_nor_gl_2k.jpg",
+        "sha256": "ea6042cdb95576d9c2d67c7fa26e3648cca09d8d2fcaf4dfe7d6052a970d7b28",
+        "bytes": 4054865
+      },
+      "arm.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/castle_wall_slates/castle_wall_slates_arm_2k.jpg",
+        "sha256": "0d233f78fde99498001339f5ae87d5e95f1ccd1950f1328868fd273473eb6e37",
+        "bytes": 1149678
+      }
+    }
+  },
+  "texture/cobblestone_floor_08@2k": {
+    "id": "cobblestone_floor_08",
+    "kind": "texture",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/cobblestone_floor_08",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "files": {
+      "color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_08/cobblestone_floor_08_diff_2k.jpg",
+        "sha256": "9aaf7db7f660f03d0c5c129c11e83caa828fb8bca63f8cd5154d450ffc4c340f",
+        "bytes": 2289909
+      },
+      "normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_08/cobblestone_floor_08_nor_gl_2k.jpg",
+        "sha256": "42dd5fc2da4a858f9c076c9ac5002857a1c064f8f4c4ffb12fafecffb84e96cc",
+        "bytes": 3948187
+      },
+      "arm.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_08/cobblestone_floor_08_arm_2k.jpg",
+        "sha256": "c963cb6e73960e0a0562a2650d13fc6a259ef57e85945ed3b47d502697df4c03",
+        "bytes": 805558
+      }
+    }
+  },
   "texture/dark_wood@2k": {
     "id": "dark_wood",
     "kind": "texture",
@@ -3218,6 +4736,33 @@
         "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dark_wood/dark_wood_arm_2k.jpg",
         "sha256": "92583d92c722eb58db4c5e32e35041898f7fee1ce9eca2ae63250ffb7a286fdb",
         "bytes": 2604559
+      }
+    }
+  },
+  "texture/dark_wooden_planks@2k": {
+    "id": "dark_wooden_planks",
+    "kind": "texture",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/dark_wooden_planks",
+    "authors": [
+      "Amal Kumar"
+    ],
+    "files": {
+      "color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dark_wooden_planks/dark_wooden_planks_diff_2k.jpg",
+        "sha256": "527fa684c78d0a3b4fbfa87b9e2b48691215fcac8af0bf79fc6e01cefb4c4647",
+        "bytes": 2884395
+      },
+      "normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dark_wooden_planks/dark_wooden_planks_nor_gl_2k.jpg",
+        "sha256": "047941a8e483d941abf6562270abd2c91d30d65e0a339fca0b1d3df125e92154",
+        "bytes": 2930852
+      },
+      "arm.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dark_wooden_planks/dark_wooden_planks_arm_2k.jpg",
+        "sha256": "f1ac45d462735e24fbc443d7825a5528bf7a7dafd9d42597cb40172bec339d58",
+        "bytes": 3171369
       }
     }
   },
@@ -3331,6 +4876,114 @@
       }
     }
   },
+  "texture/medieval_blocks_03@2k": {
+    "id": "medieval_blocks_03",
+    "kind": "texture",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/medieval_blocks_03",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "files": {
+      "color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/medieval_blocks_03/medieval_blocks_03_diff_2k.jpg",
+        "sha256": "63cc2220ed9e72c8dda620474c10fc26657552c5309c77c114b5ac725edfb902",
+        "bytes": 3839924
+      },
+      "normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/medieval_blocks_03/medieval_blocks_03_nor_gl_2k.jpg",
+        "sha256": "16c8a4e4828752992725a57b2b69d32021f15dbc3548bced3f786a03e40cf5fe",
+        "bytes": 5073770
+      },
+      "arm.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/medieval_blocks_03/medieval_blocks_03_arm_2k.jpg",
+        "sha256": "50b7486187a39cf92bdd27f2723b45d048458dae8eca20723f447bbfe7057b8c",
+        "bytes": 2286192
+      }
+    }
+  },
+  "texture/medieval_blocks_05@2k": {
+    "id": "medieval_blocks_05",
+    "kind": "texture",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/medieval_blocks_05",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "files": {
+      "color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/medieval_blocks_05/medieval_blocks_05_diff_2k.jpg",
+        "sha256": "50e63a7fbf6fe0440a7707ea32b7c34528c235906a8e20060027bc24fb94d965",
+        "bytes": 2461352
+      },
+      "normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/medieval_blocks_05/medieval_blocks_05_nor_gl_2k.jpg",
+        "sha256": "091b012685ff753b63d3f2d06ee086ececd670172f1e655cc2f3b1578d142428",
+        "bytes": 3890074
+      },
+      "arm.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/medieval_blocks_05/medieval_blocks_05_arm_2k.jpg",
+        "sha256": "c3378a3f55828a2a182dc158df0185f6b37aab5423b46883ef5f9dea9515129e",
+        "bytes": 667549
+      }
+    }
+  },
+  "texture/medieval_wall_01@2k": {
+    "id": "medieval_wall_01",
+    "kind": "texture",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/medieval_wall_01",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "files": {
+      "color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/medieval_wall_01/medieval_wall_01_diff_2k.jpg",
+        "sha256": "e30ada0ac9d631178a5bd4350c2b7fe06bf78b25fb2e72fd99f507b8c8dbd9a6",
+        "bytes": 2195783
+      },
+      "normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/medieval_wall_01/medieval_wall_01_nor_gl_2k.jpg",
+        "sha256": "57a82fba8cb9df7b51fe0420a4c745943f480250a124558f30e47a9de08d4919",
+        "bytes": 2780004
+      },
+      "arm.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/medieval_wall_01/medieval_wall_01_arm_2k.jpg",
+        "sha256": "cbe2bd005627c047c6b7d7bb5836983e7015090dc50fab0afcb44adb3f366eea",
+        "bytes": 503638
+      }
+    }
+  },
+  "texture/monastery_stone_floor@2k": {
+    "id": "monastery_stone_floor",
+    "kind": "texture",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/monastery_stone_floor",
+    "authors": [
+      "Amal Kumar"
+    ],
+    "files": {
+      "color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/monastery_stone_floor/monastery_stone_floor_diff_2k.jpg",
+        "sha256": "aa12137fff1728bbbfe98b30480e33a34cba3b5c096575702c1d66939214e14a",
+        "bytes": 3021140
+      },
+      "normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/monastery_stone_floor/monastery_stone_floor_nor_gl_2k.jpg",
+        "sha256": "8f3e131a9d6d9c3a95c872173393830f7c1de389cd60d4878b2211058d706d2c",
+        "bytes": 4248820
+      },
+      "arm.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/monastery_stone_floor/monastery_stone_floor_arm_2k.jpg",
+        "sha256": "05b540e571d2c7250bce9763f7ea0b03120d726fdc6e48f1a16fd7f922a5f891",
+        "bytes": 2331525
+      }
+    }
+  },
   "texture/painted_plaster_wall@2k": {
     "id": "painted_plaster_wall",
     "kind": "texture",
@@ -3355,6 +5008,88 @@
         "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/painted_plaster_wall/painted_plaster_wall_arm_2k.jpg",
         "sha256": "8d6a2e391e87130aabb1dc6fea23e6ebcc80aca6559a0aa82e57b75729055be5",
         "bytes": 2159906
+      }
+    }
+  },
+  "texture/quatrefoil_jacquard_fabric@2k": {
+    "id": "quatrefoil_jacquard_fabric",
+    "kind": "texture",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/quatrefoil_jacquard_fabric",
+    "authors": [
+      "colormass",
+      "Rico Cilliers"
+    ],
+    "files": {
+      "color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/quatrefoil_jacquard_fabric/quatrefoil_jacquard_fabric_diff_2k.jpg",
+        "sha256": "7ecc9e2c7f0e8640d229fefc7f97f0cb5615a73687c258d42072facc31f743cd",
+        "bytes": 2631567
+      },
+      "normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/quatrefoil_jacquard_fabric/quatrefoil_jacquard_fabric_nor_gl_2k.jpg",
+        "sha256": "56526e6c911b17e572a41aae99b0b09f8f67ac3be75b693435a529e2c4dddb5a",
+        "bytes": 3928243
+      },
+      "arm.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/quatrefoil_jacquard_fabric/quatrefoil_jacquard_fabric_arm_2k.jpg",
+        "sha256": "1ccf792f6da201ed7a024f72f545255647fba0b02d5a552c8a10e1e4bc696580",
+        "bytes": 4712310
+      }
+    }
+  },
+  "texture/roof_slates_02@2k": {
+    "id": "roof_slates_02",
+    "kind": "texture",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/roof_slates_02",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "files": {
+      "color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_slates_02/roof_slates_02_diff_2k.jpg",
+        "sha256": "5be7e739997e9f5560b07ee42f335d7ad70213359d48cbffc9c04ad129e9a2c4",
+        "bytes": 1838933
+      },
+      "normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_slates_02/roof_slates_02_nor_gl_2k.jpg",
+        "sha256": "4ff2618aa5f2eac52f728b8b4f7e715d87c410719effc66eb6f528378ef9f49e",
+        "bytes": 2919261
+      },
+      "arm.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_slates_02/roof_slates_02_arm_2k.jpg",
+        "sha256": "2696f42f9d3d021ce32fa7999bbb0b1e33dab673a5df2a334214526d1d456193",
+        "bytes": 788012
+      }
+    }
+  },
+  "texture/stone_wall_04@2k": {
+    "id": "stone_wall_04",
+    "kind": "texture",
+    "source": "Poly Haven",
+    "licence": "CC0-1.0",
+    "page": "https://polyhaven.com/a/stone_wall_04",
+    "authors": [
+      "Amal Kumar"
+    ],
+    "files": {
+      "color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/stone_wall_04/stone_wall_04_diff_2k.jpg",
+        "sha256": "041e01dad24326dc81df801ac55c97c7f7f46cc007c62f8a957e1143071d4565",
+        "bytes": 3957414
+      },
+      "normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/stone_wall_04/stone_wall_04_nor_gl_2k.jpg",
+        "sha256": "71df588e40b294ad1196f4d27376ec8c1c4a78b3884d6af34b403d9b76234975",
+        "bytes": 4900694
+      },
+      "arm.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/stone_wall_04/stone_wall_04_arm_2k.jpg",
+        "sha256": "d72c7b496eaf422cee812923fffd4bdca9cbad5d8a1497968000830f20f4a878",
+        "bytes": 2812773
       }
     }
   }
