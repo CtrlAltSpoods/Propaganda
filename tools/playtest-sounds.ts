@@ -94,7 +94,11 @@ try {
   // ---- the admin's page
   const identity = { id: `d_${ADMIN}`, name: 'Boss', avatarUrl: null, kind: 'discord' };
   const boss = await open('Boss', createSigner(SECRET).sign('session', { sid: 'playtest', identity, issued: Date.now() }, 3600));
-  await boss.getByRole('button', { name: 'Admin' }).click();
+  const menu = async () => {
+    await boss.getByRole('button', { name: 'Admin' }).click();
+    await boss.getByRole('tab', { name: 'Sounds' }).click();
+  };
+  await menu();
   const row = (name: string) => boss.locator('.sound').filter({ has: boss.locator('strong', { hasText: new RegExp(`^${name}$`) }) });
   await boss.getByRole('button', { name: 'Upload: Honk' }).waitFor();
   await boss.waitForTimeout(500);
@@ -131,7 +135,7 @@ try {
   check(await boss.locator('.sound .btn.on').count() === 1, 'the button shows what is playing');
   await boss.getByRole('button', { name: 'Done' }).click();
   await boss.waitForTimeout(400);
-  await boss.getByRole('button', { name: 'Admin' }).click();
+  await menu();
   check(await boss.locator('.sound .btn.on').count() === 0, 'closing the menu stops it');
   await boss.setViewportSize({ width: 390, height: 780 });
   await boss.waitForTimeout(300);

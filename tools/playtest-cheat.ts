@@ -150,7 +150,7 @@ async function togetherPart(): Promise<void> {
   await ann.waitForTimeout(700);
   for (const [who, p] of [['cheat', cheat], ['honest', honest], ['prop', props[0]!]] as const) {
     const el = p.locator('.alarm').first();
-    const said = (await el.innerText()).trim().toUpperCase();
+    const said = (await el.locator('.alarm-caught').innerText()).replace(/\s+/g, ' ').trim().toUpperCase();
     check(said === `${name} has been caught cheating!!!`.toUpperCase(), `${who} reads: ${said}`);
     const box = (await el.boundingBox())!;
     check(box.y < 60 && box.x + box.width > 1230 && box.x + box.width <= 1280, `${who}: it is in the top right corner`);
@@ -163,6 +163,10 @@ async function togetherPart(): Promise<void> {
     check(box.x >= 0 && box.x + box.width <= width && box.y + box.height < height / 2, `it fits a phone held ${turn}`);
     await props[0]!.screenshot({ path: `${out}/cheat-phone-${turn}.png` });
   }
+  await props[0]!.setViewportSize({ width: 1280, height: 720 });
+  await props[0]!.waitForTimeout(Math.max(0, t0 + 1300 + 7000 - Date.now()));
+  const verdict = (await props[0]!.locator('.alarm-out p').innerText()).trim().toUpperCase();
+  check(verdict === `${name} has been escorted out`.toUpperCase(), `and then: ${verdict}`);
   await cheat.locator('.home').waitFor();
   check(!cheat.url().includes(code), 'the cheat is out of the room');
   check((await honest.locator('.alarm img').count()) === 0, 'the name is shown as text');
@@ -195,7 +199,7 @@ async function togetherPart(): Promise<void> {
     // Undo this one's styles, so that each case is judged by itself.
     await honest.evaluate(`document.querySelectorAll('head style').forEach((s, i) => { if (i) s.remove(); })`);
   }
-  check((await ann.locator('.clock').innerText()).includes('Hiding') || honest === ann, 'props were still hiding at the end of that');
+  check((await props[0]!.locator('.clock').innerText()).includes('Hiding'), 'props were still hiding at the end of that');
   for (const p of [honest, props[0]!]) await p.context().close();
 }
 

@@ -1,6 +1,6 @@
 /** Wording and number rules, free of the DOM so they can be tested. */
 import { MAX_GLB_BYTES, SETTING_LIMITS } from '../../shared/constants.ts';
-import type { MapAsset, Phase, PropChoices, RoomSettings, Vec3 } from '../../shared/types.ts';
+import type { BanRecord, MapAsset, Phase, PropChoices, RoomSettings, Vec3 } from '../../shared/types.ts';
 
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.ceil(Number.isFinite(seconds) ? seconds : 0));
@@ -43,6 +43,20 @@ export const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 10
 
 export const downloadText = ({ done, total }: { done: number; total: number }) =>
   `Downloading the map: ${Math.floor(done / 1048576)} of ${megabytes(total)}`;
+
+// ---- the admin's ban list
+
+/** Who a banned player is, beyond the name they used. */
+export const banWho = (b: BanRecord) => (b.playerId.startsWith('d_') ? `Discord ID ${b.playerId.slice(2)}` : 'Guest');
+
+export const banWhy = (b: BanRecord) => (b.reason === 'cheating' ? `Caught cheating in room ${b.room}` : `Banned by the host of room ${b.room}`);
+
+/** How far a current ban reaches, or how a past one ended. `when` writes a time. */
+export function banState(b: BanRecord, when: (ms: number) => string): string {
+  if (!b.ended) return b.server ? 'Banned from the whole server until you lift it' : 'Banned from that room until it closes';
+  const how = { admin: 'Lifted by the admin', host: 'Lifted by the host', room: 'Ended when the room closed' }[b.ended.how];
+  return `${how}, ${when(b.ended.at)}`;
+}
 
 // ---- the prop editor
 

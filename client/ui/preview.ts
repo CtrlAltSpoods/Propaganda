@@ -5,7 +5,7 @@
 import { DEFAULT_SETTINGS } from '../../shared/constants.ts';
 import { BUILTIN_MAPS, summarise } from '../../shared/maps/index.ts';
 import type { CustomSounds } from '../../shared/sounds.ts';
-import type { MapSummary, RoomPlayer, RoomState } from '../../shared/types.ts';
+import type { BanRecord, MapSummary, RoomPlayer, RoomState } from '../../shared/types.ts';
 import type { Hud, UiActions, UiState } from '../contracts.ts';
 import { createAudio } from '../audio/index.ts';
 import { createUi, usePropIcons } from './index.ts';
@@ -82,9 +82,40 @@ const scenes: Record<string, Partial<UiState>> = {
 
 const audio = createAudio();
 let sounds: CustomSounds = {};
+const ago = (hours: number) => Date.now() - hours * 3600_000;
+let bans: BanRecord[] = [
+  { id: 'a', playerId: 'g_x1', name: 'Peeking Pete', reason: 'cheating', room: 'K7PQA', at: ago(0.2), server: false, ended: null },
+  { id: 'b', playerId: 'd_80351110224678912', name: 'WWWWWWWWWWWWWWWWWWWW', reason: 'host', room: 'M2XAB', at: ago(30), server: true, ended: null },
+  { id: 'c', playerId: 'd_80351110224678913', name: 'Ottoman', reason: 'host', room: 'M2XAB', at: ago(50), server: false, ended: { at: ago(49), how: 'room' } },
+  { id: 'd', playerId: 'g_x2', name: 'Sideboard Sid', reason: 'cheating', room: 'Q4RST', at: ago(80), server: false, ended: { at: ago(79), how: 'admin' } },
+];
+const banned = (id: string, change: Partial<BanRecord>) => async () => (bans = bans.map((b) => (b.id === id ? { ...b, ...change } : b)));
+
 const log = (name: string) => (...args: unknown[]) => { (window as any).calls = [...((window as any).calls ?? []), [name, ...args]]; };
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const actions: UiActions = {
+  admin: {
+    bans: async () => bans,
+    liftBan: (id) => banned(id, { ended: { at: Date.now(), how: 'admin' } })(),
+    extendBan: (id) => banned(id, { ended: null, server: true })(),
+    forgetBan: async (id) => (bans = bans.filter((b) => b.id !== id)),
+    sounds: async () => { await pause(150); return sounds; },
+    saveSound: async (id, file, progress) => {
+      log('saveSound')(id, file.name);
+      await audio.checkSound(id, file);
+      for (let i = 0; i <= 10; i++) { progress(i / 10); await pause(60); }
+      sounds = { ...sounds, [id]: { url: URL.createObjectURL(file), name: file.name, seconds: 2.3, bytes: file.size } };
+      audio.setCustomSounds(sounds);
+      return sounds;
+    },
+    resetSound: async (id) => {
+      log('resetSound')(id);
+      const { [id]: _, ...rest } = sounds;
+      sounds = rest;
+      audio.setCustomSounds(sounds);
+      return sounds;
+    },
+  },
   playAsGuest: async (name) => { log('playAsGuest')(name); await pause(200); if (name === 'taken') throw new Error('Somebody is already using that name.'); ui.set({ screen: 'home' }); },
   loginDiscord: log('loginDiscord'), logout: async () => ui.set({ screen: 'title' }), refreshRooms: async () => { await pause(300); },
   quickPlay: log('quickPlay'), createRoom: (s) => { log('createRoom')(s); ui.set({ screen: 'lobby' }); }, joinRoom: log('joinRoom'), leaveRoom: () => ui.set({ screen: 'home' }),
@@ -118,22 +149,6 @@ const actions: UiActions = {
     log('savePropChoices')(id, choices);
     await pause(500);
     return { summary: current.maps!.find((m) => m.id === id)!, warnings: ['The map has only 12 props, so hiding will be hard. Forty or more is better.'] };
-  },
-  customSounds: async () => { await pause(150); return sounds; },
-  saveSound: async (id, file, progress) => {
-    log('saveSound')(id, file.name);
-    await audio.checkSound(id, file);
-    for (let i = 0; i <= 10; i++) { progress(i / 10); await pause(60); }
-    sounds = { ...sounds, [id]: { url: URL.createObjectURL(file), name: file.name, seconds: 2.3, bytes: file.size } };
-    audio.setCustomSounds(sounds);
-    return sounds;
-  },
-  resetSound: async (id) => {
-    log('resetSound')(id);
-    const { [id]: _, ...rest } = sounds;
-    sounds = rest;
-    audio.setCustomSounds(sounds);
-    return sounds;
   },
   changeSettings: (p) => { log('changeSettings')(p); current.settings = { ...current.settings!, ...p }; ui.set({ settings: current.settings }); },
   resume: () => { log('resume')(); ui.set({ menuOpen: false, hud: { ...hud, pointerLocked: true } }); },

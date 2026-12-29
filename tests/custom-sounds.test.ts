@@ -8,6 +8,7 @@ import { MUSIC_RATE, renderTrack, type Track } from '../client/audio/music.ts';
 import { SFX } from '../client/audio/sfx.ts';
 import { background } from '../client/audio/space.ts';
 import { createSigner } from '../server/auth/session.ts';
+import { createBanBook } from '../server/admin/bans.ts';
 import type { Hub, Logger, MapStore } from '../server/contracts.ts';
 import { createApp } from '../server/http/app.ts';
 import { readConfig } from '../server/http/config.ts';
@@ -117,7 +118,8 @@ async function start(dir?: string) {
   const hub: Hub = { attach() {}, publicRooms: () => [], stats: () => ({ rooms: 0, players: 0 }), close() {} };
   const maps = { list: () => [], has: () => false } as unknown as MapStore;
   const config = readConfig({ DATA_DIR: path.join(dir, 'data'), DISCORD_CLIENT_ID: '1', DISCORD_CLIENT_SECRET: '2', ADMIN_DISCORD_ID: BOSS }, quiet);
-  const app = await createApp({ config, sessionSecret: SECRET, maps, hub, log: quiet, clientDir: path.join(dir, 'dist') });
+  const bans = await createBanBook({ file: path.join(dir, 'data', 'bans.json'), log: quiet, admins: config.admins });
+  const app = await createApp({ bans, config, sessionSecret: SECRET, maps, hub, log: quiet, clientDir: path.join(dir, 'dist') });
   const port = await app.listen(0);
   cleanups.push(() => app.close());
   const call = (url: string, who = '', init: RequestInit = {}) => fetch(`http://127.0.0.1:${port}${url}`, { ...init, headers: { cookie: who } });

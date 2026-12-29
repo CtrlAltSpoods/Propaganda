@@ -106,7 +106,8 @@ export type ServerMsg =
   | { t: 'pong'; at: number; now: number }
   /** Full room state: on join and whenever anything in it changes. */
   | { t: 'room'; room: RoomState }
-  | { t: 'left'; reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'closed' }
+  /** server: the admin banned them from every room. */
+  | { t: 'left'; reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'server' | 'closed' }
   /** Someone was caught cheating and is about to be removed. Sent to everyone in the room, them included. */
   | { t: 'cheater'; id: string; name: string }
   /**

@@ -154,7 +154,7 @@ export function soundsPage(ctx: Ctx): AdminPage {
       if (!file || working || !known) return;
       css(bar, '--done', '0');
       text(state, `Checking ${file.name}`);
-      await change(() => ctx.actions.saveSound(id, file, (f) => {
+      await change(() => ctx.actions.admin.saveSound(id, file, (f) => {
         css(bar, '--done', String(Math.min(1, f)));
         text(state, `Uploading, ${Math.floor(f * 100)}%`);
       }), `${name} is now your sound.`);
@@ -166,7 +166,7 @@ export function soundsPage(ctx: Ctx): AdminPage {
       }
       clearTimeout(sure);
       sure = 0;
-      await change(() => ctx.actions.resetSound(id), `${name} is back to the default.`);
+      await change(() => ctx.actions.admin.resetSound(id), `${name} is back to the default.`);
     }
     rows.set(id, { draw });
     draw();
@@ -192,7 +192,7 @@ export function soundsPage(ctx: Ctx): AdminPage {
   return {
     id: 'sounds', label: 'Sounds', el,
     show() {
-      ctx.actions.customSounds().then(use, (e) => text(problem, message(e)));
+      ctx.actions.admin.sounds().then(use, (e) => text(problem, message(e)));
     },
   };
 }

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createBanBook } from '../server/admin/bans.ts';
 import type { Hub, Logger } from '../server/contracts.ts';
 import { createApp } from '../server/http/app.ts';
 import { readConfig } from '../server/http/config.ts';
@@ -110,7 +111,8 @@ describe('the server', () => {
     const hub: Hub = { attach: () => {}, publicRooms: () => [], stats: () => ({ rooms: 0, players: 0 }), close: () => {} };
     await writeFile(join(root, 'private.txt'), 'private');
     const config = readConfig({ DATA_DIR: join(root, 'data') }, log);
-    const app = await createApp({ config, sessionSecret: 's'.repeat(32), maps, hub, log, clientDir: join(root, 'dist'), packsDir: dir });
+    const bans = await createBanBook({ file: join(root, 'bans.json'), log, admins: config.admins });
+    const app = await createApp({ config, sessionSecret: 's'.repeat(32), maps, hub, bans, log, clientDir: join(root, 'dist'), packsDir: dir });
     try {
       const base = `http://127.0.0.1:${await app.listen(0)}`;
       const file = await fetch(base + packUrl(index, 'inn/map.glb'));

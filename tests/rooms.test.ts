@@ -1,4 +1,7 @@
 import { EventEmitter } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { WebSocket } from 'ws';
 import { describe, expect, it } from 'vitest';
 import {
@@ -10,7 +13,8 @@ import type { CollisionWorld } from '../shared/physics/index.ts';
 import { getProp } from '../shared/props/catalog.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
 import type { ActiveProp, Identity, InputCmd, LoadedMap, MapDef, PropChoices, RolePreference, RoomState, Vec3 } from '../shared/types.ts';
-import type { Logger, MapStore } from '../server/contracts.ts';
+import type { BanBook, Logger, MapStore } from '../server/contracts.ts';
+import { createBanBook } from '../server/admin/bans.ts';
 import { buildNav } from '../server/game/bots.ts';
 import { History } from '../server/game/combat.ts';
 import { createHub, type GameHub } from '../server/game/hub.ts';
@@ -106,13 +110,13 @@ const quiet: Logger = { info() {}, warn() {}, error(msg, extra) { console.error(
 class Harness {
   t = 1_000_000;
   hub: GameHub;
-  constructor(seed = 7, maps = fakeMaps()) {
+  constructor(seed = 7, maps = fakeMaps(), bans?: BanBook) {
     let a = seed;
     const rng = () => {
       a = (a * 1664525 + 1013904223) >>> 0;
       return a / 4294967296;
     };
-    this.hub = createHub({ maps, log: quiet, now: () => this.t, rng, manualTick: true, createWorld: fakeWorld, buildNav });
+    this.hub = createHub({ maps, bans, log: quiet, now: () => this.t, rng, manualTick: true, createWorld: fakeWorld, buildNav });
   }
   /** Advances the clock in 1/60 s ticks. */
   run(ms: number) {
@@ -295,6 +299,39 @@ describe('cheating', () => {
     expect([room.unban('g_bob'), room.unban('g_bob'), room.unban('g_cat')]).toEqual([true, false, false]);
     expect(room.addHuman(who('bobby'), link, 'bob-pc')).toBeNull();
     expect(room.addHuman(who('cat'), link, null)).toBe('banned');
+  });
+
+  it('tells the server list about bans, and lets the admin lift one for cheating', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'propergander-rooms-'));
+    const bans = await createBanBook({ file: join(dir, 'bans.json'), log: quiet, admins: new Set() });
+    const h = new Harness(7, fakeMaps(), bans);
+    const a = h.join('ann', true, 'laptop'), b = h.join('bob', true, 'phone');
+    a.say({ t: 'create', settings: { mapId: 'field', hideSeconds: 10 } });
+    h.hub.tick();
+    const { code } = a.room;
+    b.say({ t: 'join', code });
+    a.say({ t: 'start' });
+    await h.settle();
+    for (const p of [a, b]) p.say({ t: 'loaded', round: 1 });
+    h.run(50);
+    const cheat = a.me.role === 'hunter' ? a : b, other = cheat === a ? b : a;
+    cheat.say({ t: 'tampered', what: 'blindfold' });
+    const [ban] = bans.list();
+    expect(ban).toMatchObject({ playerId: cheat.id, name: cheat.identity.name, reason: 'cheating', room: code, server: false, ended: null });
+    cheat.say({ t: 'join', code });
+    expect(cheat.last('error')!.code).toBe('banned');
+    bans.lift(ban!.id);
+    cheat.clear();
+    cheat.say({ t: 'join', code });
+    expect(cheat.last('error')).toBeUndefined();
+    expect(cheat.room.code).toBe(code);
+
+    cheat.say({ t: 'tampered', what: 'blindfold' }); // no cover any more: nothing happens
+    bans.add(code, { id: 'g_dan', name: 'dan', reason: 'host' }, null);
+    for (const p of [cheat, other]) p.say({ t: 'leave' });
+    expect(bans.list().map((r) => r.ended?.how)).toEqual(['room', 'admin']);
+    await bans.flush();
+    await rm(dir, { recursive: true, force: true });
   });
 
   it('believes a page only about its own player, and only while a cover is up', async () => {
