@@ -81,14 +81,14 @@ await side.getByRole('button', { name: 'Create a private room' }).tap();
 await side.locator('.lobby .code').waitFor();
 const code = await side.locator('.lobby .code').innerText();
 // The shortest match there is, set through the page's own controls.
-const least = async (label: string) => { while (await side.getByLabel(label).isEnabled()) await side.getByLabel(label).tap(); };
+const least = async (label: string) => { while (await side.locator('.lobby').getByLabel(label).isEnabled()) await side.locator('.lobby').getByLabel(label).tap(); };
 for (const rule of ['Time to hide', 'Time to hunt', 'Rounds']) await least(`${rule}: less`);
 await up.locator('#room-code').fill(code);
 await up.getByRole('button', { name: 'Join', exact: true }).first().tap();
 await up.locator('.lobby .code').waitFor();
 await side.waitForTimeout(800);
 check('up: the lobby fits', await up.evaluate(() => document.querySelector('.lobby')!.scrollWidth <= innerWidth));
-check('the lobby shows levels', (await up.locator('.players').innerText()).includes('Level 1'));
+check('the lobby shows levels', (await up.locator('.players').first().innerText()).includes('Level 1'));
 await shot(side, 'side-lobby');
 await shot(up, 'up-lobby');
 await side.getByRole('button', { name: 'Start', exact: true }).tap();
