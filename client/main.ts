@@ -2,6 +2,7 @@
 import { BUILTIN_MAPS, builtinMap } from '../shared/maps/index.ts';
 import { isImportId } from '../shared/packs.ts';
 import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
+import { sizeProblem, type CustomSounds } from '../shared/sounds.ts';
 import type { Identity, MapSummary, RoomState, RoomSummary } from '../shared/types.ts';
 import { watchCovers } from './anticheat/covers.ts';
 import { createAudio } from './audio/index.ts';
@@ -17,6 +18,8 @@ import { ServerClock } from './net/clock.ts';
 import { createConnection } from './net/connection.ts';
 import { createRenderer } from './render/index.ts';
 import { createUi, usePropIcons } from './ui/index.ts';
+import { stageRect } from './ui/stage-view.ts';
+import { setTauntNames } from './ui/taunts.ts';
 import { createVoice } from './voice/index.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -43,7 +46,8 @@ let result: UiState['result'] = null;
 let wantRoom: string | null = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? null;
 /** Enter it as a spectator. */
 let wantWatch = new URLSearchParams(location.search).has('watch');
-let showcased: string | null = null;
+/** What the renderer shows while no game runs. It begins with the menu's scene by itself. */
+let showcased: string | null = 'menu';
 let music: 'menu' | 'hiding' | 'hunting' | 'none' | null = null;
 let toldToTurn = false;
 
@@ -110,8 +114,21 @@ function request(msg: ClientMsg): void {
 }
 
 const actions: UiActions = {
+  admin: {
+    bans: api.bans, liftBan: api.liftBan, extendBan: api.extendBan, forgetBan: api.forgetBan,
+    sounds: refreshSounds,
+    async saveSound(id, file, onProgress) {
+      const problem = sizeProblem(id, file.size);
+      if (problem) throw new Error(problem);
+      await audio.checkSound(id, file);
+      return useSounds(await api.saveSound(id, file, onProgress));
+    },
+    nameTaunt: async (id, name) => useSounds(await api.nameTaunt(id, name)),
+    resetSound: async (id) => useSounds(await api.resetSound(id)),
+  },
   async playAsGuest(name) {
     me = (await api.guest(name)).identity;
+    ui.set({ admin: false });
     enterHome();
   },
   loginDiscord() {
@@ -129,7 +146,7 @@ const actions: UiActions = {
     } finally {
       me = null;
       selfId = '';
-      ui.set({ me: null });
+      ui.set({ me: null, admin: false });
       updateScreen();
     }
   },
@@ -154,6 +171,11 @@ const actions: UiActions = {
   prefer: (role) => request({ t: 'prefer', role }),
   startMatch: () => request({ t: 'start' }),
   kick: (id) => request({ t: 'kick', id }),
+  ban: (id) => request({ t: 'ban', id }),
+  unban: (id) => request({ t: 'unban', id }),
+  mute: (id, muted) => request({ t: 'mute', id, muted }),
+  makeHost: (id) => request({ t: 'makeHost', id }),
+  matchControl: (what, round) => request({ t: 'matchControl', what, round }),
   chat: (text) => {
     const trimmed = text.trim();
     if (trimmed) request({ t: 'chat', text: trimmed });
@@ -220,6 +242,12 @@ function onAction(action: Action): void {
       return;
     case 'talk':
       voice.talk(action.held);
+      return;
+    case 'host':
+      if (screen !== 'game' || room?.hostId !== selfId) return;
+      setMenu(true);
+      ui.openHostMenu();
+      input.releaseLock();
       return;
     case 'chat':
       // The key only arrives here while chat is shut; the on-screen button also puts it away.
@@ -318,13 +346,14 @@ function updateScreen(): void {
   }
 }
 
-/** Behind the menus: the room's map when it is a built-in one, else the first. */
+/** Behind the lobby: the room's map when it is a built-in one, else the first. Behind the main menu: its own scene. */
 function showBackdrop(): void {
   if (screen === 'loading') return;
-  const map = (room && builtinMap(room.settings.mapId)) ?? BUILTIN_MAPS[0];
-  if (!map || map.id === showcased) return;
-  showcased = map.id;
-  renderer.showcase({ def: map }).catch((err) => console.error(err));
+  const map = room ? builtinMap(room.settings.mapId) ?? BUILTIN_MAPS[0]! : null;
+  const id = map?.id ?? 'menu';
+  if (id === showcased) return;
+  showcased = id;
+  renderer.showcase(map && { def: map }).catch((err) => console.error(err));
 }
 
 function setRoom(next: RoomState | null): void {
@@ -335,7 +364,7 @@ function setRoom(next: RoomState | null): void {
     game.reset();
     result = null;
     scoreboardOpen = false;
-    ui.set({ room: null, result, scoreboardOpen });
+    ui.set({ room: null, bans: [], result, scoreboardOpen });
     if (had) history.replaceState(null, '', location.pathname);
   } else {
     game.onRoom(next);
@@ -347,6 +376,8 @@ function setRoom(next: RoomState | null): void {
     // Imported and packed maps can be large: fetch them while everyone is still in the lobby.
     const { mapId } = next.settings;
     if (next.phase === 'lobby' && mapId !== had?.settings.mapId) mapLoader.prefetch(mapId);
+    // The host chose another map during the match: fetch it once this round is over, while the result is on screen.
+    if (next.phase === 'roundEnd' && mapId !== next.mapId && (had?.phase !== 'roundEnd' || mapId !== had.settings.mapId)) mapLoader.prefetch(mapId);
     // A page that is loaded again comes back the same way, playing or watching.
     const address = `?room=${encodeURIComponent(next.code)}${isWatching() ? '&watch' : ''}`;
     if (location.search !== address) history.replaceState(null, '', location.pathname + address);
@@ -359,6 +390,7 @@ function setRoom(next: RoomState | null): void {
 function onMessage(msg: ServerMsg): void {
   switch (msg.t) {
     case 'welcome':
+      keepSoundsFresh();
       selfId = msg.id;
       if (wantRoom) send({ t: wantWatch ? 'watch' : 'join', code: wantRoom });
       wantRoom = null;
@@ -369,17 +401,22 @@ function onMessage(msg: ServerMsg): void {
     case 'room':
       setRoom(msg.room);
       break;
+    case 'bans':
+      ui.set({ bans: msg.bans });
+      break;
     case 'left':
       wantRoom = null;
       setRoom(null);
-      if (msg.reason === 'kicked') ui.toast('You were removed from the room.', 'bad');
+      if (msg.reason === 'kicked') ui.toast('The host removed you from the room. You can come back in a minute.', 'bad');
       else if (msg.reason === 'banned') ui.toast('The host banned you from the room.', 'bad');
       else if (msg.reason === 'cheating') ui.toast('You hid part of the game that keeps play fair, so you are banned from that room.', 'bad');
       else if (msg.reason === 'spectators_off') ui.toast('The host turned spectators off, so you have left the room. You can still join it to play.', 'info');
+      else if (msg.reason === 'server') ui.toast('The admin banned you from this server.', 'bad');
       else if (msg.reason === 'closed') ui.toast('The room was closed.', 'info');
       void refreshRooms();
       break;
     case 'round':
+      keepSoundsFresh();
       result = null;
       ui.set({ result });
       // The round's map takes the place of the menu backdrop in the renderer.
@@ -421,13 +458,13 @@ function onMessage(msg: ServerMsg): void {
       if (msg.code === 'not_signed_in') {
         connection.stop();
         me = null;
-        ui.set({ me: null });
+        ui.set({ me: null, admin: false });
         setRoom(null);
       } else if (msg.code === 'replaced' || msg.code === 'version') {
         // Open in another tab, or this page is out of date: do not fight over the seat.
         connection.stop();
         setRoom(null);
-      } else if (msg.code === 'no_room' || msg.code === 'room_full' || msg.code === 'banned') {
+      } else if (msg.code === 'no_room' || msg.code === 'room_full' || msg.code === 'banned' || msg.code === 'kicked' || msg.code === 'locked') {
         history.replaceState(null, '', location.pathname);
       } else if (!room && (msg.code === 'discord_only' || msg.code === 'no_spectators')) {
         history.replaceState(null, '', location.pathname);
@@ -454,6 +491,19 @@ async function refreshMaps(): Promise<void> {
   }
 }
 
+function useSounds(sounds: CustomSounds): CustomSounds {
+  audio.setCustomSounds(sounds);
+  setTauntNames(sounds);
+  return sounds;
+}
+
+async function refreshSounds(): Promise<CustomSounds> {
+  return useSounds(await api.sounds());
+}
+
+/** Picks up what the admin changed meanwhile. Without an answer, the sounds stay as they were. */
+const keepSoundsFresh = () => void refreshSounds().catch(() => {});
+
 function enterHome(): void {
   ui.set({ me });
   updateScreen();
@@ -475,7 +525,7 @@ async function boot(): Promise<void> {
   for (let wait = 1000; ; wait = Math.min(wait * 2, 8000)) {
     try {
       const res = await api.me();
-      ui.set({ discordEnabled: res.discordEnabled });
+      ui.set({ discordEnabled: res.discordEnabled, admin: res.admin === true });
       me = res.identity;
       break;
     } catch {
@@ -494,7 +544,7 @@ async function boot(): Promise<void> {
 
 applySettings();
 ui.set({
-  screen, connection: 'offline', me, discordEnabled: false, rooms, maps, room, hud: null,
+  screen, connection: 'offline', me, discordEnabled: false, rooms, maps, room, bans: [], hud: null,
   scoreboardOpen, menuOpen, chatOpen, settings, result,
 });
 
@@ -535,10 +585,11 @@ function tick(time: number): void {
   touch.draw(hud, { menuOpen, chatOpen, scoreboardOpen, over: result !== null });
   if (hud) ui.set({ hud });
   else {
-    renderer.renderIdle(dt);
+    renderer.renderIdle(dt, stageRect(root));
     voice.place(null);
   }
 }
 requestAnimationFrame(tick);
 
+keepSoundsFresh();
 void boot();

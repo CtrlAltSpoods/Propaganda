@@ -369,6 +369,8 @@ export function createPost(): Post {
         float lap = inv(uv + vec2(o.x, 0.0)) + inv(uv - vec2(o.x, 0.0))
                   + inv(uv + vec2(0.0, o.y)) + inv(uv - vec2(0.0, o.y)) - 4.0 * c;
         float edge = smoothstep(0.45, 1.5, abs(lap) / c / (uPix * uStep));
+        // Past the border there is nothing to compare with, and a floor seen at a slant would get a line there.
+        edge *= step(o.x, uv.x) * step(uv.x, 1.0 - o.x) * step(o.y, uv.y) * step(uv.y, 1.0 - o.y);
         float dist = 1.0 / c;
         float far = smoothstep(uFog.x, uFog.y, dist);
         edge *= uInk * (1.0 - 0.8 * far);

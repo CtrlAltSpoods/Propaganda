@@ -1,7 +1,7 @@
 /** One room: lobby, round flow, authoritative movement, actions and scoring. */
 import {
-  AUTO_TAUNT_MS, CAMERA_MARGIN, CATCH_HEAL, DECOYS_PER_ROUND, DEFAULT_SETTINGS, DISGUISE_RANGE, EYE_HEIGHT, HUNTER_HP, LEAFLET_BLIND_MS,
-  LEAFLET_RADIUS, LEAFLETS_PER_ROUND, LOADING_TIMEOUT_MS, MATCH_END_MS, MAX_REWIND_MS, MAX_WATCHERS, MEGAPHONE_COOLDOWN_MS,
+  AUTO_TAUNT_MS, CAMERA_MARGIN, CATCH_HEAL, DECOYS_PER_ROUND, DEFAULT_SETTINGS, DISGUISE_RANGE, EYE_HEIGHT, HUNTER_HP, KICK_MS,
+  LEAFLET_BLIND_MS, LEAFLET_RADIUS, LEAFLETS_PER_ROUND, LOADING_TIMEOUT_MS, MATCH_END_MS, MAX_REWIND_MS, MAX_WATCHERS, MEGAPHONE_COOLDOWN_MS,
   MEGAPHONE_RADIUS, ROUND_END_MS, SCORE_CATCH, SCORE_SURVIVE, SCORE_TAUNT, SHOT_COOLDOWN_MS, SHOT_DAMAGE,
   SHOT_RANGE, SNAPSHOT_HZ, TAUNT_COOLDOWN_MS, TAUNT_COUNT, WRONG_HIT_COST, colliderFor, moveParams, propMaxHp,
 } from '../../shared/constants.ts';
@@ -18,7 +18,7 @@ import type {
 import { packVoiceDown, voiceRoute, type VoiceParty } from '../../shared/voice.ts';
 import type { BotBrain, BotView, Logger, MapStore, NavGrid } from '../contracts.ts';
 import { History, resolveShot, type ShotTarget } from './combat.ts';
-import { Bucket, cleanChat, mergeSettings, onlySpectators, parseClientMsg, parseCmd, setsHunt } from './validate.ts';
+import { Bucket, cleanChat, mergeSettings, parseClientMsg, parseCmd, setsHunt } from './validate.ts';
 
 /** How the room talks to one connected player. */
 export interface Link {
@@ -45,6 +45,9 @@ export interface RoomDeps {
   /** The member no longer belongs to this room. */
   onMemberGone(id: string): void;
   onClosed(room: Room): void;
+  /** For the server's own list of bans. */
+  onBan?(room: Room, ban: Ban, device: string | null): void;
+  onHostUnban?(room: Room, id: string): void;
 }
 
 /** Commands a player may bank, to cover a short stall. Sending faster does not move faster. */
@@ -62,12 +65,12 @@ const HOST_HANDOVER_MS = 10_000;
 const DISGUISE_COOLDOWN_MS = 300;
 const COOLDOWN_SLACK_MS = 20;
 const MAX_DECOYS = 40;
+/** How often each preference hunts, next to a player without one. */
+const HUNTER_SHARE: Record<RolePreference, number> = { any: 1, hunter: 3, prop: 1 / 3 };
 /** A report of a hidden cover may arrive this long after the cover was due to go. */
 const TAMPER_LATE_MS = 2000;
 /** Leaflets begin to clear before they run out; by then the hunter must have been sent the props again. */
 const LEAFLET_CLEAR_MS = 900;
-/** How often each preference hunts, next to a player without one. */
-const HUNTER_SHARE: Record<RolePreference, number> = { any: 1, hunter: 3, prop: 1 / 3 };
 const BOT_NAMES = [
   'Comrade Lamp', 'Citizen Stool', 'Inspector Bucket', 'Deputy Teapot', 'Agent Turnip', 'Clerk Cabinet',
   'Officer Bollard', 'Minister Sofa', 'Auditor Crate', 'Warden Barrel', 'Delegate Gnome', 'Marshal Vase',
@@ -89,6 +92,8 @@ interface Member {
   score: number;
   catches: number;
   hunterTurns: number;
+  /** As they stood when this round was dealt, for playing it again. */
+  before: { score: number; catches: number; hunterTurns: number };
   /** 0 while connected. */
   disconnectedAt: number;
   loadedRound: number;
@@ -158,7 +163,7 @@ const finite3 = (p: Vec3) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && N
 
 export class Room {
   readonly members = new Map<string, Member>();
-  private readonly watchers = new Map<string, Watcher>();
+  readonly watchers = new Map<string, Watcher>();
   settings: RoomSettings;
   hostId = '';
   phase: Phase = 'lobby';
@@ -166,7 +171,14 @@ export class Room {
   round = 0;
   closed = false;
 
-  private readonly kicked = new Set<string>();
+  /** Until when each kicked player must stay away. */
+  private readonly kicked = new Map<string, number>();
+  /** Players, and their browsers, whose voice nobody is sent. Kept when they leave, so coming back does not undo it. */
+  private readonly muted = new Set<string>();
+  /** Ending and restarting rounds makes everyone load, so a host cannot do it without pause. */
+  private readonly controls = new Bucket(0.4, 3);
+  /** The settings this round is played by. Changes made meanwhile are for the next one. */
+  private rules: RoomSettings;
   /** Everyone banned from this room, by player id, with the browser they played in. It lasts as long as the room. */
   private readonly banned = new Map<string, Ban & { device: string | null }>();
   private huntingSince = 0;
@@ -180,6 +192,7 @@ export class Room {
   private activeByIndex = new Map<number, ActiveProp>();
   private layoutSeed = 0;
   private roundMapId = '';
+  private roundMapName = '';
   /** Fixed for the round, even if the map's uploader changes its props meanwhile. */
   private roundProps: PropChoices | null = null;
   private loadToken = 0;
@@ -203,6 +216,7 @@ export class Room {
     this.settings = settings;
     this.huntChosen = setsHunt(asked);
     this.suggestHunt();
+    this.rules = this.settings;
     this.lastTick = deps.now();
     this.refreshMapName();
   }
@@ -230,7 +244,7 @@ export class Room {
     return {
       code: this.code,
       hostName: this.members.get(this.hostId)?.name ?? '',
-      mapName: this.mapName,
+      mapName: this.phase === 'lobby' ? this.mapName : this.roundMapName,
       players: this.members.size,
       maxPlayers: this.settings.maxPlayers,
       phase: this.phase,
@@ -239,10 +253,19 @@ export class Room {
     };
   }
 
-  /** Why this person may never come back to this room, or null. */
-  shuns(id: string, device: string | null): 'banned' | 'kicked' | null {
+  /**
+   * Why this person may not come in now, or null. A lock does not hold for
+   * those who belong here and swap playing for watching, nor for the maker of a room nobody is in yet.
+   */
+  shuns(id: string, device: string | null, belongs = false): 'banned' | 'kicked' | 'locked' | null {
     if (this.banOn(id, device)) return 'banned';
-    return this.kicked.has(id) ? 'kicked' : null;
+    if (this.kickedFor(id) > 0) return 'kicked';
+    return this.settings.locked && !belongs && this.humans > 0 ? 'locked' : null;
+  }
+
+  /** Milliseconds until a kicked player may come back; 0 when they may. */
+  kickedFor(id: string): number {
+    return Math.max(0, (this.kicked.get(id) ?? 0) - this.deps.now());
   }
 
   /** The ban that keeps this person out, whether by their id or by their browser. */
@@ -265,19 +288,56 @@ export class Room {
     const m = this.members.get(id) ?? this.watchers.get(id);
     if (!m || ('brain' in m && m.brain)) return false;
     this.banned.set(id, { id, name: m.name, reason, device: m.device });
+    this.deps.onBan?.(this, { id, name: m.name, reason }, m.device);
     if (reason === 'cheating') this.broadcast({ t: 'cheater', id, name: m.name });
     this.remove(id, reason === 'cheating' ? 'cheating' : 'banned');
+    this.tellBans();
     return true;
   }
 
   /** Lifts a ban the host made. Whoever was caught cheating stays out until there is a new room. False when nothing was lifted. */
   unban(id: string): boolean {
-    return this.banned.get(id)?.reason === 'host' && this.banned.delete(id);
+    if (this.banned.get(id)?.reason !== 'host' || !this.pardon(id)) return false;
+    this.deps.onHostUnban?.(this, id);
+    return true;
+  }
+
+  /** Lifts any ban, one for cheating included. For the admin only. */
+  pardon(id: string): boolean {
+    const was = this.banned.delete(id);
+    if (was) this.tellBans();
+    return was;
+  }
+
+  /** The ban list goes to the host and to nobody else. */
+  private tellBans(): void {
+    this.members.get(this.hostId)?.link?.send({ t: 'bans', bans: this.bans });
+  }
+
+  private setHost(id: string): void {
+    if (this.hostId === id) return;
+    this.hostId = id;
+    this.dirty = true;
+    const m = this.members.get(id);
+    if (!m) return;
+    this.system(`${m.name} is the host now.`);
+    this.tellBans();
+  }
+
+  private isMuted(m: Pick<Member, 'id' | 'device'>): boolean {
+    return this.muted.has(m.id) || (m.device !== null && this.muted.has(m.device));
+  }
+
+  /** Removes every person, player or spectator, whom a ban from the whole server covers. */
+  expel(covers: (id: string, device: string | null) => boolean): void {
+    for (const m of [...this.watchers.values(), ...this.members.values()]) {
+      if (!('brain' in m && m.brain) && covers(m.id, m.device)) this.remove(m.id, 'server');
+    }
   }
 
   /** Adds a person. Returns an error code when they may not come in. */
-  addHuman(identity: Identity, link: Link, device: string | null = null): ErrorCode | null {
-    const shunned = this.shuns(identity.id, device);
+  addHuman(identity: Identity, link: Link, device: string | null = null, belongs = false): ErrorCode | null {
+    const shunned = this.shuns(identity.id, device, belongs);
     if (shunned) return shunned;
     if (!this.hasSpace) return 'room_full';
     const m = this.newMember(identity.id, identity.name, identity.avatarUrl, identity.kind, null);
@@ -299,9 +359,9 @@ export class Room {
   }
 
   /** Why this person may not watch here, or null. */
-  refusesWatcher(identity: Identity, device: string | null) {
+  refusesWatcher(identity: Identity, device: string | null, belongs = false) {
     if (this.closed) return 'no_room';
-    const shunned = this.shuns(identity.id, device);
+    const shunned = this.shuns(identity.id, device, belongs);
     if (shunned) return shunned;
     if (!this.settings.allowSpectators) return 'no_spectators';
     // The kind comes from the signed session, never from the page.
@@ -329,12 +389,12 @@ export class Room {
     this.dirty = true;
   }
 
-  private removeWatcher(w: Watcher, reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'spectators_off'): void {
+  private removeWatcher(w: Watcher, reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'server' | 'spectators_off'): void {
     this.watchers.delete(w.id);
     w.link?.send({ t: 'left', reason });
     this.deps.onMemberGone(w.id);
     if (reason === 'left') this.system(`${w.name} has stopped watching.`);
-    else if (reason !== 'spectators_off') this.system(`${w.name} was ${reason === 'kicked' ? 'shown the door' : 'banned from this room'}.`);
+    else if (reason !== 'spectators_off') this.system(`${w.name} was ${reason === 'kicked' ? 'shown the door' : reason === 'server' ? 'banned from this server by the admin' : 'banned from this room'}.`);
     this.dirty = true;
   }
 
@@ -381,6 +441,7 @@ export class Room {
     m.queue.length = 0;
     m.loadedRound = 0;
     link.send({ t: 'room', room: this.state() });
+    if (id === this.hostId) this.tellBans();
     if (this.phase !== 'lobby' && this.phase !== 'matchEnd') this.sendRoundTo(m);
     this.dirty = true;
     return true;
@@ -410,7 +471,7 @@ export class Room {
     this.dirty = true;
   }
 
-  remove(id: string, reason: 'left' | 'kicked' | 'banned' | 'cheating'): void {
+  remove(id: string, reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'server'): void {
     const w = this.watchers.get(id);
     if (w) return this.removeWatcher(w, reason);
     const m = this.members.get(id);
@@ -426,15 +487,15 @@ export class Room {
       this.close();
       return;
     }
-    if (this.hostId === id) this.pickHost();
     if (this.phase === 'lobby') this.syncBots();
     if (!m.brain) {
       const how = {
         left: 'has left.', kicked: 'was shown the door.', banned: 'was banned from this room by the host.',
-        cheating: 'was caught cheating and is banned from this room.',
+        cheating: 'was caught cheating and is banned from this room.', server: 'was banned from this server by the admin.',
       }[reason];
       this.system(`${m.name} ${how}`);
     }
+    if (this.hostId === id) this.setHost(this.nextHost());
     this.dirty = true;
   }
 
@@ -460,6 +521,7 @@ export class Room {
     return {
       id, name, avatarUrl, kind, link: null, device: null, brain,
       role: 'spectator', alive: true, ready: brain !== null, prefers: 'any', score: 0, catches: 0, hunterTurns: 0,
+      before: { score: 0, catches: 0, hunterTurns: 0 },
       disconnectedAt: 0, loadedRound: 0, chat: new Bucket(0.8, 4),
       inRound: false, move: { pos: [0, 0, 0], vel: [0, 0, 0], grounded: false }, yaw: 0, pitch: 0,
       ack: 0, lastSeq: 0, queue: [], tokens: 0, lastCmdAt: 0,
@@ -469,7 +531,8 @@ export class Room {
     };
   }
 
-  private pickHost(): void {
+  /** Whoever has been here longest, of those who are connected. */
+  private nextHost(): string {
     let next: Member | null = null;
     for (const m of this.members.values()) {
       if (m.brain) continue;
@@ -479,7 +542,7 @@ export class Room {
       }
       next ??= m;
     }
-    this.hostId = next?.id ?? '';
+    return next?.id ?? '';
   }
 
   /** Makes the bots match the setting, never pushing the room past its limit. */
@@ -516,14 +579,16 @@ export class Room {
     for (const m of this.members.values()) {
       players.push({
         id: m.id, name: m.name, avatarUrl: m.avatarUrl, kind: m.kind, role: m.role, alive: m.alive,
-        connected: m.brain !== null || m.link !== null, ready: m.ready, prefers: m.prefers, score: m.score,
+        connected: m.brain !== null || m.link !== null, ready: m.ready, prefers: m.prefers, muted: this.isMuted(m), score: m.score,
         catches: m.catches, ping: m.link ? Math.round(m.link.ping) : 0,
       });
     }
     const watchers: RoomWatcher[] = [...this.watchers.values()]
-      .map((w) => ({ id: w.id, name: w.name, avatarUrl: w.avatarUrl, connected: w.link !== null }));
+      .map((w) => ({ id: w.id, name: w.name, avatarUrl: w.avatarUrl, connected: w.link !== null, muted: this.isMuted(w) }));
     return {
-      code: this.code, hostId: this.hostId, settings: this.settings, mapName: this.mapName, phase: this.phase,
+      code: this.code, hostId: this.hostId, settings: this.settings, phase: this.phase,
+      mapId: this.phase === 'lobby' ? this.settings.mapId : this.roundMapId,
+      mapName: this.phase === 'lobby' ? this.mapName : this.roundMapName,
       phaseEndsAt: this.phaseEndsAt, round: this.round, players, watchers,
     };
   }
@@ -577,14 +642,16 @@ export class Room {
     switch (msg.t) {
       case 'settings': {
         if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can change the settings.');
-        if (!lobby && !onlySpectators(msg.settings)) return this.fail(m, 'wrong_phase', 'Settings can only change between matches.');
         const { settings, badMap } = mergeSettings(this.settings, msg.settings, (mapId) => this.deps.maps.has(mapId));
         settings.maxPlayers = Math.max(settings.maxPlayers, this.humans);
+        // The match cannot be shorter than what has been played of it.
+        if (!lobby) settings.rounds = Math.max(settings.rounds, this.round);
         this.settings = settings;
         if (!settings.allowSpectators) this.clearWatchers();
         this.huntChosen ||= setsHunt(msg.settings);
         this.suggestHunt();
         this.refreshMapName();
+        // During a match bots come and go with the next round, like every other rule.
         if (lobby) this.syncBots();
         if (badMap) this.fail(m, 'bad_map', 'That map is not on file.');
         this.dirty = true;
@@ -614,7 +681,7 @@ export class Room {
         if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can remove players.');
         const watcher = this.watchers.get(msg.id);
         if (watcher) {
-          this.kicked.add(watcher.id);
+          this.kicked.set(watcher.id, this.deps.now() + KICK_MS);
           this.removeWatcher(watcher, 'kicked');
           return;
         }
@@ -627,11 +694,43 @@ export class Room {
           this.dirty = true;
           return;
         }
-        this.kicked.add(target.id);
-        target.link?.send({ t: 'error', code: 'kicked', message: 'The host removed you from the room.' });
+        this.kicked.set(target.id, this.deps.now() + KICK_MS);
         this.remove(target.id, 'kicked');
         return;
       }
+      case 'ban':
+        if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can ban players.');
+        if (msg.id !== id) this.ban(msg.id, 'host');
+        return;
+      case 'unban':
+        if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can lift a ban.');
+        if (this.banned.get(msg.id)?.reason === 'cheating') return this.fail(m, 'bad_request', 'A ban for cheating lasts as long as the room.');
+        this.unban(msg.id);
+        return;
+      case 'mute': {
+        if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can mute players.');
+        const target = this.members.get(msg.id) ?? this.watchers.get(msg.id);
+        if (!target || target === m || ('brain' in target && target.brain) || this.isMuted(target) === msg.muted) return;
+        for (const mark of [target.id, target.device]) {
+          if (mark === null) continue;
+          if (msg.muted) this.muted.add(mark);
+          else this.muted.delete(mark);
+        }
+        this.dirty = true;
+        return;
+      }
+      case 'makeHost': {
+        if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can hand over the room.');
+        const target = this.members.get(msg.id);
+        if (!target || target.brain) return;
+        if (!target.link) return this.fail(m, 'bad_request', `${target.name} is not connected right now.`);
+        this.setHost(target.id);
+        return;
+      }
+      case 'matchControl':
+        if (id !== this.hostId) return this.fail(m, 'not_host', 'Only the host can do that.');
+        this.control(m, msg.what, msg.round);
+        return;
       case 'chat': {
         const text = cleanChat(msg.text);
         if (!text) return;
@@ -657,27 +756,12 @@ export class Room {
   }
 
   /**
-   * A player's own page says that a cover over their view was hidden. Nobody can
-   * say it of anyone else, and it only counts while that player had a cover.
-   */
-  private tampered(m: Member, what: Cover): void {
-    const now = this.deps.now();
-    if (m.brain || !m.inRound || !m.alive || m.role !== 'hunter') return;
-    const covered = what === 'blindfold'
-      ? this.phase === 'hiding' || (this.phase === 'hunting' && now - this.huntingSince < TAMPER_LATE_MS)
-      : m.blindedUntil > 0 && now < m.blindedUntil + TAMPER_LATE_MS;
-    if (!covered) return;
-    this.deps.log.info('A player was caught cheating', { room: this.code, player: m.id, what });
-    this.ban(m.id, 'cheating');
-  }
-
-  /**
    * Passes a member's voice on to those who may hear it. `frame` is a checked client frame.
    * Nobody is sent a voice whose place in the map they have not been shown.
    */
   voice(id: string, frame: Uint8Array): void {
     const speaker = this.members.get(id) ?? this.watchers.get(id);
-    if (!speaker?.link) return;
+    if (!speaker?.link || this.isMuted(speaker)) return;
     const party = (m: Member | Watcher): VoiceParty => ('cam' in m
       ? { live: false, watching: true, role: m.role, pos: m.cam?.p ?? NOWHERE }
       : { live: m.inRound && m.alive, role: m.role, pos: m.move.pos });
@@ -692,6 +776,21 @@ export class Room {
     }
   }
 
+  /**
+   * A player's own page says that a cover over their view was hidden. Nobody can
+   * say it of anyone else, and it only counts while that player had a cover.
+   */
+  private tampered(m: Member, what: Cover): void {
+    const now = this.deps.now();
+    if (m.brain || !m.inRound || !m.alive || m.role !== 'hunter') return;
+    const covered = what === 'blindfold'
+      ? this.phase === 'hiding' || (this.phase === 'hunting' && now - this.huntingSince < TAMPER_LATE_MS)
+      : m.blindedUntil > 0 && now < m.blindedUntil + TAMPER_LATE_MS;
+    if (!covered) return;
+    this.deps.log.info('A player was caught cheating', { room: this.code, player: m.id, what });
+    this.ban(m.id, 'cheating');
+  }
+
   // ------------------------------------------------------------ round flow
 
   private startMatch(): void {
@@ -704,14 +803,43 @@ export class Room {
     this.nextRound();
   }
 
+  /** The host steps in: skips the rest of a round, plays it again, or stops the match. */
+  private control(m: Member, what: 'end' | 'restart' | 'lobby', round: number): void {
+    const { phase } = this;
+    if (phase === 'lobby') return this.fail(m, 'wrong_phase', 'There is no match to stop.');
+    if (round !== this.round) return this.fail(m, 'wrong_phase', 'That round is already over.');
+    if (what !== 'lobby') {
+      if (phase === 'loading' || phase === 'matchEnd') return this.fail(m, 'wrong_phase', 'No round is being played right now.');
+      if (what === 'restart' && this.members.size < 2) return this.fail(m, 'need_players', 'It takes at least two to play. Invite someone or add a bot.');
+      if (what === 'restart' && !this.deps.maps.has(this.settings.mapId)) return this.fail(m, 'bad_map', 'That map is no longer on file. Pick another.');
+    }
+    if (!this.controls.take(this.deps.now())) return this.fail(m, 'rate_limited', 'One moment, then try again.');
+    switch (what) {
+      case 'end':
+        this.system(`The host ended round ${round}.`);
+        return this.afterRound();
+      case 'restart':
+        this.system(`The host started round ${round} again.`);
+        for (const p of this.members.values()) Object.assign(p, p.before);
+        this.round--;
+        return this.nextRound();
+      case 'lobby':
+        this.system('The host stopped the match.');
+        return this.toLobby();
+    }
+  }
+
   private nextRound(): void {
     const now = this.deps.now();
     this.round++;
     this.disposeWorld();
     this.syncBots();
+    this.rules = this.settings;
+    for (const m of this.members.values()) m.before = { score: m.score, catches: m.catches, hunterTurns: m.hunterTurns };
     this.assignRoles();
     this.layoutSeed = (this.deps.rng() * 0x100000000) >>> 0;
     this.roundMapId = this.settings.mapId;
+    this.roundMapName = this.mapName;
     this.roundProps = this.deps.maps.propChoices(this.roundMapId);
     this.loadFailed = false;
     this.phase = 'loading';
@@ -853,7 +981,7 @@ export class Room {
     this.staticObjects = this.active.map((a) => ({
       key: this.objectKey(`p${a.index}`), prop: a.prop, pos: v3(a.pos), yaw: a.yaw, moving: false,
     }));
-    this.setPhase('hiding', now + this.settings.hideSeconds * 1000);
+    this.setPhase('hiding', now + this.rules.hideSeconds * 1000);
     this.flushRoom();
   }
 
@@ -864,7 +992,7 @@ export class Room {
       if (m.inRound && m.role === 'prop') m.autoTauntAt = now + AUTO_TAUNT_MS;
       if (m.inRound && m.role === 'hunter') m.shootReadyAt = now;
     }
-    this.setPhase('hunting', now + this.settings.huntSeconds * 1000);
+    this.setPhase('hunting', now + this.rules.huntSeconds * 1000);
   }
 
   private checkRoundEnd(now: number): void {
@@ -999,9 +1127,7 @@ export class Room {
     this.emptySince = 0;
     const host = this.members.get(this.hostId);
     if (!host || (!host.link && now - host.disconnectedAt > HOST_HANDOVER_MS)) {
-      const before = this.hostId;
-      this.pickHost();
-      if (this.hostId !== before) this.dirty = true;
+      this.setHost(this.nextHost());
     }
     // Pings change quietly; refresh the list now and then so they show.
     if (this.phase === 'lobby' && now % 5000 < 1000) this.dirty = true;
@@ -1282,7 +1408,7 @@ export class Room {
     let others = 0;
     for (const p of this.members.values()) if (p.inRound && p.alive && p.role === 'prop') others++;
     // The last prop stays caught: the round is over, so there is nobody left to hunt.
-    if (this.settings.caughtBecomeHunters && others > 0) {
+    if (this.rules.caughtBecomeHunters && others > 0) {
       victim.role = 'hunter';
       victim.alive = true;
       victim.maxHp = victim.hp = HUNTER_HP;

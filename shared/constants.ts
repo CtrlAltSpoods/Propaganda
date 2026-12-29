@@ -45,6 +45,9 @@ export const SCORE_CATCH = 100;
 export const SCORE_SURVIVE = 150;
 export const SCORE_TAUNT = 10;
 
+/** A kicked player may come back after this. */
+export const KICK_MS = 60_000;
+
 export const MAX_NAME = 20;
 export const MAX_CHAT = 200;
 export const MAX_GLB_BYTES = 200 * 1024 * 1024;
@@ -72,6 +75,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   hunters: 0,
   caughtBecomeHunters: true,
   bots: 0,
+  locked: false,
   allowSpectators: false,
 };
 

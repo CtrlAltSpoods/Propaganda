@@ -5,7 +5,7 @@
  */
 import { createRng } from '../../shared/rng.ts';
 import type { CollisionWorld } from '../../shared/physics/contract.ts';
-import type { MapDef, Vec3 } from '../../shared/types.ts';
+import type { MapDef, Vec3, Weather } from '../../shared/types.ts';
 import type { Samples } from './dsp.ts';
 
 export type Probe = Pick<CollisionWorld, 'raycast'>;
@@ -60,6 +60,22 @@ export function mixFor(s: Space) {
   };
 }
 
+/**
+ * How loud a map's weather makes the wind and the rain, as multiples of a calm
+ * day's wind out of doors. Indoors both are heard through the walls.
+ */
+export function weatherMix(weather: Weather | undefined, s: Space): { wind: number; rain: number } {
+  if (!weather) return { wind: 0, rain: 0 };
+  const open = 1 - s.enclosure;
+  const heard = 0.22 + 0.78 * open;
+  const blow = Math.min(1, Math.hypot(...(weather.wind ?? [0, 0])) / 20);
+  return {
+    // Falling snow is quiet; it is the wind that howls.
+    wind: heard * (4.5 * blow + (weather.kind === 'snow' ? 0.5 * weather.amount : 0)),
+    rain: weather.kind === 'rain' ? heard * 3.2 * Math.sqrt(weather.amount) : 0,
+  };
+}
+
 /** 0 = in plain view, 1 = behind solid scenery. Props do not count: players hide among them. */
 export function occlusion(probe: Probe, ear: Vec3, source: Vec3): number {
   let blocked = 0;
@@ -110,11 +126,11 @@ export function impulse(kind: Reverb, channel: number, rate: number): Samples {
 }
 
 /** Soft background loops: air moving outside, or the hush of a building. */
-export function background(kind: 'wind' | 'hum', channel: number, rate: number): Samples {
+export function background(kind: 'wind' | 'hum' | 'rain', channel: number, rate: number): Samples {
   const seconds = 9;
   const seam = rate;
   const length = seconds * rate;
-  const rng = createRng(40 + channel * 11 + kind.length);
+  const rng = createRng(40 + channel * 11 + kind.length + (kind === 'rain' ? 5 : 0));
   const raw = new Float32Array(length + seam);
   let a = 0;
   let b = 0;
@@ -122,7 +138,8 @@ export function background(kind: 'wind' | 'hum', channel: number, rate: number):
   for (let i = 0; i < raw.length; i++) {
     const t = i / rate;
     const gust = kind === 'wind' ? 0.55 + 0.3 * Math.sin(t * 0.7 + channel) + 0.15 * Math.sin(t * 1.9) : 1;
-    const k = kind === 'wind' ? 0.02 + 0.05 * gust : 0.035;
+    // Rain is a hiss, far brighter than moving air, and a little uneven.
+    const k = kind === 'wind' ? 0.02 + 0.05 * gust : kind === 'rain' ? 0.55 + 0.1 * Math.sin(t * 2.3 + channel) : 0.035;
     a += (rng() * 2 - 1 - a) * k;
     b += (a - b) * k * 2;
     // Rumble too low to hear would only use up headroom.

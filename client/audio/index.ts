@@ -1,11 +1,13 @@
-/** The game's sound. Everything is synthesised; there are no audio files. */
-import type { LoadedMap, MapStyle, Vec3 } from '../../shared/types.ts';
+/** The game's sound. The defaults are all synthesised; the admin may put files in their place. */
+import { isMusic, maxSeconds, SOUND_IDS, type CustomSounds, type SoundId } from '../../shared/sounds.ts';
+import type { LoadedMap, MapStyle, Vec3, Weather } from '../../shared/types.ts';
 import type { AudioEngine, Sfx } from '../contracts.ts';
+import { BadSound, BED_LEVEL, decode, MUSIC_LEVEL, prepareEffect, songGain } from './custom.ts';
 import type { Samples } from './dsp.ts';
 import { MUSIC_RATE, renderTrack, type Track } from './music.ts';
 import { INTERFACE_SOUNDS, renderSfx, renderTaunt, SFX, TAUNT_RECIPES, TAUNT_SOUND } from './sfx.ts';
 import {
-  background, carryScale, describeSpace, impulse, mixFor, occlusion, PROBE_DIRS, PROBE_RANGE, UNKNOWN_SPACE,
+  background, carryScale, describeSpace, impulse, mixFor, occlusion, PROBE_DIRS, PROBE_RANGE, UNKNOWN_SPACE, weatherMix,
   type Probe, type Reverb,
 } from './space.ts';
 
@@ -30,7 +32,24 @@ const OWN_STEPS = 0.55;
 const CULL = 22;
 /** One surroundings ray every so often: a full look round takes about half a second. */
 const PROBE_EVERY = 0.04;
+/** The background is hardly heard on purpose, so it is louder when played on its own. */
+const BED_AUDITION = 4;
 
+type Bed = 'wind' | 'hum' | 'rain';
+const isBed = (id: SoundId): id is `bed_${Bed}` => id.startsWith('bed_');
+const isTaunt = (id: SoundId) => id.startsWith('taunt_');
+const tauntId = (id: number) => `taunt_${id + 1}` as SoundId;
+const bedOf = (id: `bed_${Bed}`) => id.slice('bed_'.length) as Bed;
+const trackOf = (id: SoundId) => id.slice('music_'.length) as Track;
+const levelOf = (id: SoundId) => (isBed(id) ? BED_LEVEL : isTaunt(id) ? TAUNT_SOUND.level : SFX[id as Sfx].level);
+
+/** A piece of music ready to play. `gain` brings it to the level of the defaults. */
+interface Song {
+  /** Null for the default. */
+  url: string | null;
+  buffer: AudioBuffer;
+  gain: number;
+}
 interface Placing {
   near: number;
   vary: number;
@@ -50,7 +69,9 @@ interface Graph {
   treble: BiquadFilterNode;
   echoes: Record<Reverb, GainNode>;
   wind: GainNode;
+  rain: GainNode;
   hum: GainNode;
+  beds: Record<Bed, AudioBufferSourceNode>;
 }
 
 const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
@@ -103,20 +124,27 @@ function buildGraph(ctx: AudioContext): Graph {
     world.connect(send);
     return send;
   };
-  const bed = (kind: 'wind' | 'hum') => {
-    const source = ctx.createBufferSource();
-    source.buffer = toBuffer(ctx, [0, 1].map((c) => background(kind, c, MUSIC_RATE)), MUSIC_RATE);
-    source.loop = true;
-    const g = gain(0, sfx);
-    source.connect(g);
-    source.start();
-    return g;
-  };
+  const wind = gain(0, sfx);
+  const hum = gain(0, sfx);
+  const rain = gain(0, sfx);
   return {
     ctx, master, sfx, music, ducker: gain(1, music), world, presence, treble,
     echoes: { room: echo('room'), hall: echo('hall'), street: echo('street') },
-    wind: bed('wind'), hum: bed('hum'),
+    wind, hum, rain,
+    beds: { wind: loop(ctx, defaultBed(ctx, 'wind'), wind), hum: loop(ctx, defaultBed(ctx, 'hum'), hum), rain: loop(ctx, defaultBed(ctx, 'rain'), rain) },
   };
+}
+
+const defaultBed = (ctx: BaseAudioContext, kind: Bed) =>
+  toBuffer(ctx, [0, 1].map((c) => background(kind, c, MUSIC_RATE)), MUSIC_RATE);
+
+function loop(ctx: BaseAudioContext, b: AudioBuffer, to: AudioNode): AudioBufferSourceNode {
+  const source = ctx.createBufferSource();
+  source.buffer = b;
+  source.loop = true;
+  source.connect(to);
+  source.start();
+  return source;
 }
 
 export function createAudio(): MapAudioEngine {
@@ -125,6 +153,7 @@ export function createAudio(): MapAudioEngine {
   let volumes = { master: 1, sfx: 1, music: 1 };
   let style: MapStyle = 'poster';
   let inMap = false;
+  let weather: Weather | undefined;
   let probe: Probe | null = null;
   let carry = 1;
   let ear: Vec3 = [0, 0, 0];
@@ -132,9 +161,23 @@ export function createAudio(): MapAudioEngine {
 
   const buffers = new Map<string, AudioBuffer>();
   const tracks = new Map<Track, AudioBuffer>();
-  const composing = new Set<Track>();
+  const composing = new Map<Track, Promise<AudioBuffer>>();
   let wanted: Track | 'none' = 'none';
-  let playing: { track: Track; source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  let playing: { track: Track; url: string | null; source: AudioBufferSourceNode; gain: GainNode } | null = null;
+
+  let custom: CustomSounds = {};
+  /** The admin's effects, ready to play. Music is not kept here, because it takes far more memory. */
+  const effects = new Map<SoundId, { url: string; buffer: AudioBuffer }>();
+  /** Files that will never play. */
+  const broken = new Set<string>();
+  /** Files that could not be fetched. They are tried again when the list next arrives. */
+  const unreachable = new Set<string>();
+  /** The one long piece kept decoded. */
+  let song: Song | null = null;
+  let fetchingSong: string | null = null;
+  let loadingEffects = false;
+  let audition: { stop(): void } | null = null;
+  let auditions = 0;
 
   const distances: number[] = PROBE_DIRS.map(() => Infinity);
   let nextRay = 0;
@@ -153,7 +196,9 @@ export function createAudio(): MapAudioEngine {
   function applySpace(seconds: number): void {
     if (!graph) return;
     const now = graph.ctx.currentTime;
-    const mix = mixFor(measured >= PROBE_DIRS.length ? describeSpace(distances) : UNKNOWN_SPACE);
+    const space = measured >= PROBE_DIRS.length ? describeSpace(distances) : UNKNOWN_SPACE;
+    const mix = mixFor(space);
+    const storm = weatherMix(inMap ? weather : undefined, space);
     const natural = style === 'natural';
     // Poster maps are a stage set: lighter echoes and hardly any weather.
     const wet = inMap ? (natural ? 1 : 0.6) : 0;
@@ -162,7 +207,8 @@ export function createAudio(): MapAudioEngine {
     to(graph.echoes.room.gain, mix.room * wet);
     to(graph.echoes.hall.gain, mix.hall * wet);
     to(graph.echoes.street.gain, mix.street * wet);
-    to(graph.wind.gain, mix.wind * air);
+    to(graph.wind.gain, mix.wind * air + storm.wind);
+    to(graph.rain.gain, storm.rain);
     to(graph.hum.gain, mix.hum * air * 0.6);
     // Poster maps sound like a wireless set; natural maps are left alone.
     to(graph.presence.gain, natural ? 0 : 3);
@@ -186,9 +232,10 @@ export function createAudio(): MapAudioEngine {
   function warmUp(): void {
     const jobs: (() => void)[] = [];
     for (const name of Object.keys(SFX) as Sfx[]) {
+      if (customUrl(name)) continue;
       for (let take = 0; take < SFX[name].takes; take++) jobs.push(() => sfxBuffer(name, take));
     }
-    for (let id = 0; id < TAUNT_RECIPES; id++) jobs.push(() => tauntBuffer(id));
+    for (let id = 0; id < TAUNT_RECIPES; id++) if (!customUrl(tauntId(id))) jobs.push(() => tauntBuffer(id));
     const next = () => {
       const job = jobs.shift();
       if (!job) return;
@@ -197,6 +244,73 @@ export function createAudio(): MapAudioEngine {
     };
     setTimeout(next, 0);
   }
+
+  // ---- the admin's files
+
+  /** The file to play in place of a sound's default, or null while there is none that works. */
+  function customUrl(id: SoundId): string | null {
+    const url = custom[id]?.url;
+    return url && !broken.has(url) && !unreachable.has(url) ? url : null;
+  }
+
+  async function fetchSound(url: string): Promise<ArrayBuffer> {
+    const res = await fetch(url);
+    // Gone: it was replaced a moment ago, and the next list says by what.
+    if (!res.ok) throw new Error(`Sound not available (${res.status})`);
+    return res.arrayBuffer();
+  }
+
+  /** Notes that a file cannot be used, so that its default plays instead. */
+  function giveUp(url: string, err: unknown): void {
+    (err instanceof BadSound ? broken : unreachable).add(url);
+  }
+
+  function makeEffect(id: SoundId, channels: Float32Array[], rate: number): AudioBuffer {
+    // Whatever has a place in the world is one point there, so it has one channel like the defaults.
+    const placed = isTaunt(id) || (!isBed(id) && !INTERFACE_SOUNDS.has(id as Sfx));
+    return toBuffer(graph!.ctx, prepareEffect(id, channels, rate, levelOf(id), placed), rate);
+  }
+
+  async function fetchSong(id: SoundId, url: string): Promise<Song> {
+    const { buffer: b, channels } = await decode(id, await fetchSound(url));
+    return { url, buffer: b, gain: songGain(channels, b.sampleRate, MUSIC_LEVEL[trackOf(id)]) };
+  }
+
+  /** Fetches the effects one after another, so as not to hold up the map. */
+  async function loadEffects(): Promise<void> {
+    if (loadingEffects || !graph) return;
+    loadingEffects = true;
+    for (;;) {
+      const id = SOUND_IDS.find((x) => !isMusic(x) && customUrl(x) && effects.get(x)?.url !== customUrl(x));
+      if (!id) break;
+      const url = customUrl(id)!;
+      try {
+        const { buffer: b, channels } = await decode(id, await fetchSound(url));
+        const ready = makeEffect(id, channels, b.sampleRate);
+        // Not if the admin changed it meanwhile.
+        if (custom[id]?.url !== url) continue;
+        effects.set(id, { url, buffer: ready });
+      } catch (err) {
+        giveUp(url, err);
+        effects.delete(id);
+        warmUp();
+      }
+      if (isBed(id)) layBed(id);
+    }
+    loadingEffects = false;
+  }
+
+  /** Puts the right loop under the map's background. */
+  function layBed(id: `bed_${Bed}`): void {
+    const { ctx, beds } = graph!;
+    const kind = bedOf(id);
+    beds[kind].stop();
+    beds[kind].disconnect();
+    beds[kind] = loop(ctx, effects.get(id)?.buffer ?? defaultBed(ctx, kind), graph![kind]);
+  }
+
+  /** The default is played until the file has loaded, and whenever it cannot be. */
+  const effectFor = (id: SoundId): AudioBuffer | null => effects.get(id)?.buffer ?? null;
 
   /** False while sound is blocked or paused: queued sounds would all burst out later. */
   function audible(): boolean {
@@ -264,26 +378,57 @@ export function createAudio(): MapAudioEngine {
     p.setTargetAtTime(1, now + seconds, 0.4);
   }
 
-  function compose(track: Track): void {
-    if (composing.has(track)) return;
-    composing.add(track);
+  /** Writes out a default piece, a little at a time. */
+  function compose(track: Track): Promise<AudioBuffer> {
+    let job = composing.get(track);
+    if (job) return job;
     const work = renderTrack(track);
-    const slice = () => {
-      const until = performance.now() + 5;
-      let step = work.next();
-      while (!step.done && performance.now() < until) step = work.next();
-      if (!step.done) return void setTimeout(slice, 4);
-      tracks.set(track, toBuffer(graph!.ctx, step.value, MUSIC_RATE));
+    job = new Promise((resolve) => {
+      const slice = () => {
+        const until = performance.now() + 5;
+        let step = work.next();
+        while (!step.done && performance.now() < until) step = work.next();
+        if (!step.done) return void setTimeout(slice, 4);
+        const b = toBuffer(graph!.ctx, step.value, MUSIC_RATE);
+        tracks.set(track, b);
+        resolve(b);
+      };
+      setTimeout(slice, 0);
+    });
+    composing.set(track, job);
+    return job;
+  }
+
+  /** The piece to play now, or null while it is being fetched or composed. */
+  function pickSong(track: Track): Song | null {
+    const id = `music_${track}` as const;
+    const url = customUrl(id);
+    if (!url) {
+      song = null;
+      const b = tracks.get(track);
+      if (b) return { url: null, buffer: b, gain: 1 };
+      void compose(track).then(updateMusic);
+      return null;
+    }
+    if (song?.url === url) return song;
+    song = null;
+    // One at a time; the end of this one looks again at what is wanted.
+    if (fetchingSong) return null;
+    fetchingSong = url;
+    fetchSong(id, url).then((s) => { song = s; }, (err: unknown) => giveUp(url, err)).finally(() => {
+      fetchingSong = null;
       updateMusic();
-    };
-    setTimeout(slice, 0);
+    });
+    return null;
   }
 
   function updateMusic(): void {
     if (!graph) return;
     const { ctx, ducker } = graph;
     const now = ctx.currentTime;
-    if (playing && playing.track !== wanted) {
+    // While its replacement is on the way, a piece plays on.
+    const next = wanted === 'none' ? null : pickSong(wanted);
+    if (playing && (playing.track !== wanted || (next && next.url !== playing.url))) {
       const { source, gain } = playing;
       gain.gain.cancelScheduledValues(now);
       gain.gain.setTargetAtTime(0, now, 0.25);
@@ -291,21 +436,45 @@ export function createAudio(): MapAudioEngine {
       source.onended = () => gain.disconnect();
       playing = null;
     }
-    if (playing || wanted === 'none') return;
-    const b = tracks.get(wanted);
-    if (!b) return compose(wanted);
+    if (playing || wanted === 'none' || !next) return;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    gain.gain.setTargetAtTime(1, now, 0.2);
+    gain.gain.setTargetAtTime(next.gain, now, 0.2);
     gain.connect(ducker);
     const source = ctx.createBufferSource();
-    source.buffer = b;
+    source.buffer = next.buffer;
     source.loop = true;
+    source.loopEnd = Math.min(next.buffer.duration, maxSeconds(`music_${wanted}`));
     source.connect(gain);
     source.start();
-    playing = { track: wanted, source, gain };
+    playing = { track: wanted, url: next.url, source, gain };
   }
 
+  // ---- one sound on its own, for the admin
+
+  /** Makes way for a sound played on its own, and brings the music back after it. */
+  function hush(on: boolean): void {
+    if (!graph) return;
+    const now = graph.ctx.currentTime;
+    graph.ducker.gain.cancelScheduledValues(now);
+    graph.ducker.gain.setTargetAtTime(on ? 0 : 1, now, 0.08);
+  }
+
+  async function auditionSource(id: SoundId, own: boolean): Promise<Pick<Song, 'buffer' | 'gain'>> {
+    if (own) {
+      const url = custom[id]?.url;
+      if (!url) throw new Error('This sound has no file of its own.');
+      const ready = effects.get(id);
+      if (ready?.url === url) return { buffer: ready.buffer, gain: 1 };
+      if (isMusic(id)) return song?.url === url ? song : fetchSong(id, url);
+      const { buffer: b, channels } = await decode(id, await fetchSound(url));
+      return { buffer: makeEffect(id, channels, b.sampleRate), gain: 1 };
+    }
+    if (isMusic(id)) return { buffer: tracks.get(trackOf(id)) ?? await compose(trackOf(id)), gain: 1 };
+    if (isBed(id)) return { buffer: defaultBed(graph!.ctx, bedOf(id)), gain: 1 };
+    if (isTaunt(id)) return { buffer: tauntBuffer(Number(id.slice('taunt_'.length)) - 1), gain: 1 };
+    return { buffer: sfxBuffer(id as Sfx, 0), gain: 1 };
+  }
   return {
     unlock() {
       if (!graph) {
@@ -321,6 +490,7 @@ export function createAudio(): MapAudioEngine {
         applySpace(0.01);
         warmUp();
         updateMusic();
+        void loadEffects();
       }
       resume();
     },
@@ -362,6 +532,7 @@ export function createAudio(): MapAudioEngine {
       const before = style;
       inMap = map !== null;
       style = map?.def.look.style ?? 'poster';
+      weather = map?.def.weather;
       // A realistic map sounds like a natural one.
       if (style === 'realistic') style = 'natural';
       probe = world ?? null;
@@ -376,14 +547,16 @@ export function createAudio(): MapAudioEngine {
     play(name, pos) {
       if (!audible()) return;
       const s = SFX[name];
-      start(sfxBuffer(name, Math.floor(Math.random() * s.takes)), pos, s, INTERFACE_SOUNDS.has(name) ? graph!.sfx : graph!.world, MINOR.has(name));
-      if (DUCKING.has(name)) duck(name === 'cheater' ? 5.8 : 1.8);
+      const own = effectFor(name);
+      start(own ?? sfxBuffer(name, Math.floor(Math.random() * s.takes)), pos, s, INTERFACE_SOUNDS.has(name) ? graph!.sfx : graph!.world, MINOR.has(name));
+      if (DUCKING.has(name)) duck(own ? own.duration * 0.85 : name === 'cheater' ? 5.8 : 1.8);
     },
 
     taunt(id, pos) {
       if (!audible() || !Number.isInteger(id) || id < 0 || id >= TAUNT_RECIPES) return;
-      start(tauntBuffer(id), pos, TAUNT_SOUND, graph!.world, false);
-      duck(1.4);
+      const own = effectFor(tauntId(id));
+      start(own ?? tauntBuffer(id), pos, TAUNT_SOUND, graph!.world, false);
+      duck(own ? own.duration * 0.85 : 1.4);
     },
 
     music(track) {
@@ -391,5 +564,65 @@ export function createAudio(): MapAudioEngine {
       wanted = track;
       updateMusic();
     },
-  };
+
+    setCustomSounds(sounds) {
+      custom = sounds;
+      unreachable.clear();
+      const gone = [...effects.keys()].filter((id) => !custom[id]);
+      for (const id of gone) effects.delete(id);
+      if (!graph) return;
+      for (const id of gone) if (isBed(id)) layBed(id);
+      if (gone.length) warmUp();
+      void loadEffects();
+      updateMusic();
+    },
+
+    async checkSound(id, file) {
+      const { buffer: b, channels } = await decode(id, await file.arrayBuffer(), true);
+      if (isMusic(id)) songGain(channels, b.sampleRate, MUSIC_LEVEL[trackOf(id)]);
+      else prepareEffect(id, channels, b.sampleRate, levelOf(id), true);
+    },
+
+    async audition(id, own) {
+      this.stopAudition();
+      const mine = auditions;
+      this.unlock();
+      if (!graph) throw new Error('This browser has no sound.');
+      let piece: Pick<Song, 'buffer' | 'gain'>;
+      try {
+        piece = await auditionSource(id, own);
+      } catch (err) {
+        throw err instanceof BadSound ? err : new Error('That sound could not be loaded. Try again.');
+      }
+      // Another was asked for while this one loaded.
+      if (mine !== auditions) return;
+      const { ctx, music: musicBus, sfx, world } = graph;
+      const gain = ctx.createGain();
+      gain.gain.value = piece.gain * (isBed(id) ? BED_AUDITION : 1);
+      gain.connect(isMusic(id) ? musicBus : isTaunt(id) || !(isBed(id) || INTERFACE_SOUNDS.has(id as Sfx)) ? world : sfx);
+      const source = ctx.createBufferSource();
+      source.buffer = piece.buffer;
+      source.connect(gain);
+      hush(true);
+
+      await new Promise<void>((resolve) => {
+        source.onended = () => {
+          gain.disconnect();
+          // Not when it was stopped, perhaps for another.
+          if (mine === auditions) this.stopAudition();
+          resolve();
+        };
+        audition = { stop: () => source.stop() };
+        source.start();
+      });
+    },
+
+    stopAudition() {
+      auditions++;
+      const now = audition;
+      audition = null;
+      if (!now) return;
+      now.stop();
+      hush(false);
+    },  };
 }

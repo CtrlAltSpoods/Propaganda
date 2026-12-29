@@ -8,7 +8,7 @@ import { choicesKey } from '../../shared/maps/glb-assets.ts';
 import { activeProps } from '../../shared/maps/index.ts';
 import { getProp } from '../../shared/props/catalog.ts';
 import type { ActiveProp, LoadedMap, MapDef, MapLook, Vec3 } from '../../shared/types.ts';
-import type { Frame, GameRenderer, GlbVisual, Quality } from '../contracts.ts';
+import type { Frame, GameRenderer, GlbVisual, Quality, ScreenBox } from '../contracts.ts';
 import { wantsLite } from '../net/packs.ts';
 import { createAssetSheet, disposeObject } from './assets.ts';
 import { Cast } from './characters.ts';
@@ -16,9 +16,11 @@ import { Effects } from './effects.ts';
 import { loadGlbVisual } from './glb.ts';
 import { Icons } from './icons.ts';
 import { createMaterials, createPost, createSky, isRealistic, styleFor, type Materials, type Style } from './look.ts';
+import { MENU_FRAME, MENU_ID, MENU_STILL, menuCast, menuStage } from './menu-stage.ts';
 import { People } from './people.ts';
 import { findProbes, Probes, probeShare } from './probes.ts';
 import { Sight, sightSwitch } from './sight.ts';
+import { Falling } from './weather.ts';
 import { ViewModel } from './viewmodel.ts';
 import { World } from './world.ts';
 
@@ -63,6 +65,9 @@ const REAL: Record<Quality, RealSpec> = {
   high: { lamps: 8, lampShadows: 2, lampShadowSize: 1024, lampShadowEvery: 1, sunEvery: 1, probeSide: 128, bounces: 3, shade: 0.85 },
 };
 
+/** The most pixels the menu's scene may use to be drawn sharper than the quality setting asks. */
+const MENU_PIXELS = 2_000_000;
+
 /** The fewest rows worth drawing, where the screen has them. */
 const MIN_ROWS = 540;
 
@@ -79,45 +84,8 @@ interface Stage {
   probes: Probes | null;
   /** Which of its rooms see each other, when the map says where its rooms are. */
   sight: Sight | null;
-}
-
-/** A small display stand, shown behind the menus before any map is chosen. */
-function idleMap(): MapDef {
-  const ring = ['armchair', 'floor_lamp', 'crate', 'potted_plant', 'radio', 'chair', 'globe', 'barrel', 'bust', 'mailbox'];
-  return {
-    id: '_idle', name: 'Showroom', tagline: '', description: '',
-    look: {
-      skyTop: INK.teal, skyHorizon: INK.cream, fog: INK.cream, fogNear: 25, fogFar: 90,
-      sunColor: '#fff0cf', sunIntensity: 2.2, sunDir: [0.5, 0.9, 0.4],
-      ambientSky: INK.sky, ambientGround: INK.brown, ambientIntensity: 0.9,
-    },
-    bounds: { min: [-9, -1, -9], max: [9, 5, 9] },
-    killY: -5,
-    pieces: [
-      { shape: 'cylinder', size: [60, 1, 60], pos: [0, -0.5, 0], color: INK.tan, seg: 24 },
-      { shape: 'cylinder', size: [15, 0.3, 15], pos: [0, 0.15, 0], color: INK.red, seg: 24 },
-      { shape: 'cylinder', size: [14, 0.3, 14], pos: [0, 0.2, 0], color: INK.cream, seg: 24 },
-      { shape: 'cylinder', size: [3.2, 0.7, 3.2], pos: [0, 0.65, 0], color: INK.navy, seg: 12 },
-      { shape: 'cylinder', size: [3.5, 0.15, 3.5], pos: [0, 1.05, 0], color: INK.mustard, seg: 12 },
-      ...[0, 1, 2].map((i) => {
-        const a = (i / 3) * Math.PI * 2 + 0.5;
-        return { shape: 'box' as const, size: [2.4, 3.4, 0.2] as Vec3, pos: [Math.sin(a) * 8.2, 1.9, Math.cos(a) * 8.2] as Vec3, rot: [0, a, 0] as Vec3, color: INK.charcoal };
-      }),
-    ],
-    props: [
-      { prop: 'sofa', pos: [0, 1.125, 0], yaw: 0.4 },
-      ...ring.map((prop, i) => {
-        const a = (i / ring.length) * Math.PI * 2;
-        return { prop, pos: [Math.sin(a) * 4.6, 0.35, Math.cos(a) * 4.6] as Vec3, yaw: a };
-      }),
-    ],
-    posters: [0, 1, 2].map((i) => {
-      const a = (i / 3) * Math.PI * 2 + 0.5;
-      return { pos: [Math.sin(a) * 8.08, 2, Math.cos(a) * 8.08] as Vec3, yaw: a + Math.PI, width: 1.9, height: 2.8, art: i * 4 };
-    }),
-    lamps: [],
-    spawns: { props: [{ pos: [0, 0.35, 3], yaw: 0 }], hunters: [{ pos: [0, 0.35, -3], yaw: 0 }] },
-  };
+  /** Rain or snow, on a map that asks for it. */
+  weather: Falling | null;
 }
 
 function disposeGlb(glb: GlbVisual): void {
@@ -158,7 +126,12 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
   let stage: Stage | null = null;
   let loadId = 0;
   let showcasing = false;
-  let idleStarted = false;
+  /** Frames drawn before anything was loaded: the page itself is shown first. */
+  let waited = 0;
+  let menuTime = 0;
+  let menuSharp = true;
+  let menuBox: ScreenBox | null = null;
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let time = 0;
   let orbit = 0;
   let fps = 60;
@@ -177,6 +150,8 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     // A phone held sideways is only a few hundred points tall. Below this many
     // rows the picture falls apart, so a sharp screen lends some of its pixels.
     r = Math.max(r, Math.min(dpr, MIN_ROWS / h));
+    // The menu's scene is small and light, so it is drawn sharp where that proves no trouble.
+    if (menuSharp && quality !== 'low' && stage?.map.def.id === MENU_ID) r = Math.max(r, Math.min(dpr, 2, Math.sqrt(MENU_PIXELS / (w * h))));
     if (!force && w === width && h === height && r === ratio) return;
     width = w; height = h; ratio = r;
     gl.setPixelRatio(r);
@@ -300,6 +275,10 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     stage.env?.dispose();
     stage.probes?.dispose();
     stage.sight?.dispose();
+    if (stage.weather) {
+      scene.remove(stage.weather.mesh);
+      stage.weather.dispose();
+    }
     if (stage.glb) disposeGlb(stage.glb);
     stage = null;
   }
@@ -364,7 +343,12 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       skyScene.add(dome);
       env = pmrem.fromScene(skyScene, 0.02, 1, 100);
     }
-    stage = { map, style, mats, world, cast: actors, effects, glb, env, probes, sight };
+    const weather = map.def.weather ? new Falling(map.def.weather, map.triangles, map.def.bounds, map.def.look) : null;
+    if (weather) {
+      weather.setQuality(quality);
+      scene.add(weather.mesh);
+    }
+    stage = { map, style, mats, world, cast: actors, effects, glb, env, probes, sight, weather };
     scene.add(world.group, actors.group, effects.group);
     overlay.add(actors.tags);
     fit(true);
@@ -398,11 +382,18 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       stage.cast.update(frame?.players ?? [], frame?.decoys ?? [], dt, camera, frame?.cameras);
       stage.effects.update(dt);
     }
+    const falling = stage?.weather;
+    if (falling) {
+      falling.update(dt, time, camera, height * ratio, stage!.world.lampLights());
+      // Only in the player's own view: the pictures that light the rooms are taken without it.
+      falling.mesh.visible = true;
+    }
     gl.info.reset();
     gl.setRenderTarget(post.target);
     gl.setClearColor(fog.color, 1);
     gl.clear();
     gl.render(scene, camera);
+    if (falling) falling.mesh.visible = false;
     if (frame?.viewModel) {
       const self = frame.players.find((p) => p.isSelf);
       view.update(dt, camera.aspect, frame.camera.yaw, frame.camera.pitch, !!self?.moving && self.grounded, camera, stage?.world.lampLights() ?? []);
@@ -418,6 +409,34 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     triangles = gl.info.render.triangles;
   }
 
+  /**
+   * The menu's own scene, fitted into the part of the screen the menu leaves
+   * free. The picture is shifted, not the camera turned, so uprights stay upright.
+   */
+  function drawMenu(dt: number, view: ScreenBox | null): void {
+    fit();
+    const want = view ?? { x: 0, y: 0, width, height };
+    // Glides when the menu changes shape, so moving between screens feels like one place.
+    const k = !menuBox || calm?.matches ? 1 : 1 - Math.exp(-dt * 6);
+    const from = menuBox ?? want;
+    const mix = (a: number, b: number) => a + (b - a) * k;
+    menuBox = { x: mix(from.x, want.x), y: mix(from.y, want.y), width: mix(from.width, want.width), height: mix(from.height, want.height) };
+    menuTime += dt;
+    if (menuTime > 4 && fps < 45) menuSharp = false;
+    const t = calm?.matches ? MENU_STILL : menuTime;
+
+    const perMetre = Math.max(20, Math.min(menuBox.width / MENU_FRAME.width, menuBox.height / MENU_FRAME.height));
+    const fov = 26, tilt = 0.13;
+    const away = height / (2 * Math.tan((fov * Math.PI) / 360) * perMetre);
+    const sway = calm?.matches ? 0 : Math.sin(t * 0.22) * 0.05;
+    const [cx, cy, cz] = MENU_FRAME.centre;
+    camera.position.set(cx + Math.sin(sway) * away, cy + Math.sin(tilt) * away, cz + Math.cos(sway) * Math.cos(tilt) * away);
+    camera.lookAt(cx, cy, cz);
+    camera.fov = fov;
+    camera.setViewOffset(width, height, width / 2 - menuBox.x - menuBox.width / 2, height / 2 - menuBox.y - menuBox.height * 0.53, width, height);
+    draw(dt, { dt, camera: { pos: [0, 0, 0], yaw: 0, pitch: 0, fov }, players: menuCast(t), decoys: [], highlightProp: -1, viewModel: false });
+  }
+
   function propIcon(map: LoadedMap | null, propId: string): string {
     const key = `${map?.def.id ?? ''}:${choicesKey(map?.def.propChoices)}:${propId}`;
     const had = icons.get(key);
@@ -427,7 +446,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     // A prop from an imported file can only be drawn while that map is loaded.
     const live = stage && map && stage.map === map ? stage : null;
     if (def.glbNode && !live) return '';
-    const temp = live ? null : new World({ def: { ...idleMap(), pieces: [], props: [], posters: [] } }, [], null, iconMats);
+    const temp = live ? null : new World({ def: { ...menuStage(), pieces: [] } }, [], null, iconMats);
     const object = (live?.world ?? temp!).propObject(propId);
     if (!object) return '';
     const url = icons.draw(gl, key, object, def.size, live?.env?.texture ?? null);
@@ -445,12 +464,17 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     }),
 
     async showcase(map) {
+      if (!map) {
+        const def = menuStage();
+        return loadMap({ def }, []);
+      }
       await loadMap(map, activeProps(map.def, 7));
       showcasing = true;
     },
 
     render(frame) {
       showcasing = false;
+      camera.clearViewOffset();
       const c = frame.camera;
       camera.position.set(...c.pos);
       camera.rotation.set(c.pitch, c.yaw, 0);
@@ -461,13 +485,18 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       draw(frame.dt, frame);
     },
 
-    renderIdle(dt) {
-      if (!stage && !idleStarted) {
-        idleStarted = true;
-        const def = idleMap();
-        void loadMap({ def }, activeProps(def, 1)).then(() => { showcasing = true; });
+    renderIdle(dt, view) {
+      if (stage?.map.def.id === MENU_ID) {
+        drawMenu(dt, view ?? null);
+        return;
       }
-      if (stage) {
+      // Building the first scene holds the page up, so its words get on the screen before that.
+      if (!stage) {
+        if (++waited === 3) void loadMap({ def: menuStage() }, []);
+        return;
+      }
+      camera.clearViewOffset();
+      {
         const { min, max } = stage.map.def.bounds;
         const span = Math.max(max[0] - min[0], max[2] - min[2]);
         orbit += dt * (showcasing ? 0.07 : 0.03);
@@ -494,6 +523,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       if (q === quality) return;
       quality = q;
       fit(true);
+      stage?.weather?.setQuality(q);
       if (stage?.probes && stage.probes.side !== REAL[q].probeSide) {
         // Sharper or coarser pictures need a new atlas; every material is pointed at it.
         const s = stage, old = s.probes!;

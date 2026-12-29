@@ -7,6 +7,7 @@ import { Button } from '../../shared/types.ts';
 import { TAUNT_NAMES, type Hud } from '../contracts.ts';
 import { fullscreen, startsWithTouch } from '../ui/device.ts';
 import { flag, h, show, text } from '../ui/dom.ts';
+import { watchTauntNames } from '../ui/taunts.ts';
 import type { Action } from './input.ts';
 
 /** How far the stick travels from its middle, in CSS pixels. */
@@ -124,9 +125,11 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
     h('div', { class: 'tp-row' }, hold.el, taunt.el, decoy.el, leaflet.el, megaphone.el),
     h('div', { class: 'tp-row' }, crouch.el, down.el, up.el, jump.el, become.el, stamp.el));
 
+  const tauntNames = TAUNT_NAMES.map(() => h('span'));
+  watchTauntNames((names) => tauntNames.forEach((el, i) => text(el, names[i]!)));
   const tauntTray = h('div', { class: 'tp-taunts', role: 'group', 'aria-label': 'Taunts' },
     h('div', { class: 'tp-btn', role: 'button', 'data-taunt': 'any' }, h('span', {}, 'Any')),
-    ...TAUNT_NAMES.map((n, i) => h('div', { class: 'tp-btn', role: 'button', 'data-taunt': i }, h('span', {}, n))));
+    ...tauntNames.map((el, i) => h('div', { class: 'tp-btn', role: 'button', 'data-taunt': i }, el)));
   show(tauntTray, false);
 
   // These are real buttons, acting on the click: only that may ask for full screen or bring up the keyboard.

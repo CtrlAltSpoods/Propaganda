@@ -12,7 +12,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { BrowserContextOptions, Page } from 'playwright-core';
 import { createSigner } from '../server/auth/session.ts';
-import { launchChrome } from './chrome.ts';
+import { enterAsGuest, launchChrome } from './chrome.ts';
 
 const base = process.env.URL ?? 'http://localhost:3000';
 const secret = process.env.SESSION_SECRET;
@@ -51,7 +51,7 @@ async function person(name: string, discord: boolean, path = '/', more: BrowserC
   await page.goto(base + path);
   if (!discord) {
     await page.getByLabel('Your name').fill(name);
-    await page.getByRole('button', { name: 'Play as guest' }).click();
+    await enterAsGuest(page);
   }
   return { name, page, sent, got };
 }
@@ -74,7 +74,7 @@ try {
   await host.page.getByRole('button', { name: 'Create a room' }).click();
   await host.page.locator('.lobby').waitFor();
   const code = await host.page.locator('strong.code').innerText();
-  const box = host.page.getByLabel('Allow spectators');
+  const box = host.page.locator('.lobby').getByLabel('Allow spectators');
   check('spectators are off in a new room', !(await box.isChecked()));
   await wanda.page.getByRole('button', { name: 'Refresh' }).click();
   const row = (p: Person) => p.page.locator('.rooms li').filter({ hasText: hostName });

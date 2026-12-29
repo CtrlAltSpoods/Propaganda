@@ -1,10 +1,11 @@
 /** Interfaces between client modules. CONTRACT FILE. */
 import type {
-  ActiveProp, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState,
+  ActiveProp, Ban, BanRecord, Decoy, Identity, LoadedMap, MapAsset, MapSummary, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState,
   RoomSummary, Vec3,
 } from '../shared/types.ts';
 import type { CollisionWorld } from '../shared/physics/contract.ts';
 import type { GameEvent } from '../shared/protocol.ts';
+import type { CustomSounds, SoundId } from '../shared/sounds.ts';
 
 // ------------------------------------------------------------------ render
 // client/render/index.ts: export function createRenderer(canvas: HTMLCanvasElement): GameRenderer
@@ -50,16 +51,19 @@ export interface Frame {
   viewModel: boolean;
 }
 
+/** A part of the page, in CSS pixels from its top left corner. */
+export interface ScreenBox { x: number; y: number; width: number; height: number }
+
 export type Quality = 'low' | 'medium' | 'high';
 
 export interface GameRenderer {
   /** Replaces the current map; resolves when it is ready to be seen. */
   loadMap(map: LoadedMap, active: ActiveProp[]): Promise<void>;
-  /** Slow flight around a map, behind the menus. */
-  showcase(map: LoadedMap): Promise<void>;
+  /** Slow flight around a map, behind the lobby. null shows the main menu's own scene. */
+  showcase(map: LoadedMap | null): Promise<void>;
   render(frame: Frame): void;
-  /** Draws the showcase or an idle scene when no game is running. */
-  renderIdle(dt: number): void;
+  /** Draws the showcase or the menu scene when no game is running. The menu scene is fitted into `view`, else the whole screen. */
+  renderIdle(dt: number, view?: ScreenBox | null): void;
   event(event: GameEvent, selfId: string): void;
   setQuality(q: Quality): void;
   resize(): void;
@@ -107,6 +111,16 @@ export interface AudioEngine {
   /** One of TAUNT_COUNT comic taunts, 0-based. */
   taunt(id: number, pos: Vec3): void;
   music(track: 'menu' | 'hiding' | 'hunting' | 'none'): void;
+  /** The admin's own sounds. Each plays once it has loaded; until then, or if it cannot, the default does. */
+  setCustomSounds(sounds: CustomSounds): void;
+  /** Rejects, with a message fit to show, a file that this browser cannot play or that does not suit the sound. */
+  checkSound(id: SoundId, file: Blob): Promise<void>;
+  /**
+   * Plays one sound on its own, as loud as in the game, in place of the music.
+   * Resolves when it ends or is stopped; rejects when it cannot be played.
+   */
+  audition(id: SoundId, custom: boolean): Promise<void>;
+  stopAudition(): void;
 }
 
 export const TAUNT_NAMES = [
@@ -192,9 +206,13 @@ export interface UiState {
   connection: 'online' | 'connecting' | 'offline';
   me: Identity | null;
   discordEnabled: boolean;
+  /** This player may open the admin menu. The server checks again on every admin request. */
+  admin?: boolean;
   rooms: RoomSummary[];
   maps: MapSummary[];
   room: RoomState | null;
+  /** Who is banned from the room. Only its host is told. */
+  bans: Ban[];
   /** The chosen map's download, in bytes; null or absent when there is none. */
   download?: { done: number; total: number } | null;
   hud: Hud | null;
@@ -206,7 +224,26 @@ export interface UiState {
   result: { winner: 'props' | 'hunters'; survivors: string[]; reason: string; youWon: boolean } | null;
 }
 
+/** What the admin menu can do. Each rejects with an Error whose message can be shown as is. */
+export interface AdminActions {
+  /** Current and past, newest first. The changes below resolve to the new list. */
+  bans(): Promise<BanRecord[]>;
+  liftBan(id: string): Promise<BanRecord[]>;
+  /** Makes a current or past ban cover the whole server. */
+  extendBan(id: string): Promise<BanRecord[]>;
+  /** Deletes a past ban. */
+  forgetBan(id: string): Promise<BanRecord[]>;
+  /** The sounds replaced by the admin's own. The changes below resolve to the new list. */
+  sounds(): Promise<CustomSounds>;
+  saveSound(id: SoundId, file: File, onProgress: (fraction: number) => void): Promise<CustomSounds>;
+  /** Names a replaced taunt for every player; an empty name brings the usual one back. */
+  nameTaunt(id: SoundId, name: string): Promise<CustomSounds>;
+  /** Back to the default, with its usual name. */
+  resetSound(id: SoundId): Promise<CustomSounds>;
+}
+
 export interface UiActions {
+  admin: AdminActions;
   playAsGuest(name: string): Promise<void>;
   loginDiscord(): void;
   logout(): Promise<void>;
@@ -222,7 +259,14 @@ export interface UiActions {
   /** Asks for a side when roles are drawn. */
   prefer(role: RolePreference): void;
   startMatch(): void;
+  // Host only. The server refuses them from anyone else.
   kick(id: string): void;
+  ban(id: string): void;
+  unban(id: string): void;
+  mute(id: string, muted: boolean): void;
+  makeHost(id: string): void;
+  /** `round` is the one the host was looking at when asked. */
+  matchControl(what: 'end' | 'restart' | 'lobby', round: number): void;
   chat(text: string): void;
   /** Rejects with an Error whose message can be shown as is. */
   importMap(file: File, name: string, onProgress: (fraction: number) => void): Promise<{ summary: MapSummary; warnings: string[] }>;
@@ -245,6 +289,8 @@ export interface Ui {
   /** `aside`: only spectators can read it. */
   chat(from: string | null, name: string, text: string, aside?: boolean): void;
   toast(text: string, kind?: 'info' | 'good' | 'bad'): void;
+  /** Does nothing for anyone but the host. */
+  openHostMenu(): void;
   /** Kill feed line. */
   feed(text: string): void;
   hitMarker(kind: 'hit' | 'wrong'): void;
