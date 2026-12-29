@@ -292,6 +292,8 @@ export interface RoomSettings {
   /** True: caught props join the hunters. False: they spectate. */
   caughtBecomeHunters: boolean;
   bots: number;
+  /** Nobody new may come in. Players who lost their connection still can. */
+  locked: boolean;
   /** Lets people signed in with Discord watch without playing. The host must turn it on. */
   allowSpectators: boolean;
 }
@@ -306,6 +308,8 @@ export interface RoomPlayer {
   connected: boolean;
   ready: boolean;
   prefers: RolePreference;
+  /** The host silenced their voice. */
+  muted: boolean;
   score: number;
   catches: number;
   ping: number;
@@ -317,12 +321,17 @@ export interface RoomWatcher {
   name: string;
   avatarUrl: string | null;
   connected: boolean;
+  /** The host has muted their voice for everyone. */
+  muted: boolean;
 }
 
 export interface RoomState {
   code: string;
   hostId: string;
+  /** What the host chose. During a match this is for the next round; the one being played keeps its own rules. */
   settings: RoomSettings;
+  /** The map being played; in the lobby, the one chosen. */
+  mapId: string;
   mapName: string;
   phase: Phase;
   /** Server time (ms) when the current phase ends; 0 = open-ended. */

@@ -1,5 +1,5 @@
 import type { VoiceView } from '../contracts.ts';
-import type { Ctx } from './context.ts';
+import { self, type Ctx } from './context.ts';
 import { attr, button, flag, h, show, text } from './dom.ts';
 import { KEYS } from './keys.ts';
 
@@ -19,7 +19,8 @@ export function voiceChip(ctx: Ctx, root: HTMLElement) {
   const why = h('p', { class: 'voice-why' });
   const el = h('div', { class: 'voice', 'data-no-lock': true }, mic, who, why);
 
-  function label(v: VoiceView, short: boolean): string {
+  function label(v: VoiceView, short: boolean, muted: boolean): string {
+    if (muted && v.mic === 'on') return short ? 'Muted by host' : 'The host has muted you';
     if (short) return v.mic === 'on' ? (v.talking ? 'Talking' : 'Mic on') : v.mic === 'blocked' ? 'Mic blocked' : v.mic === 'missing' ? 'No mic' : 'Mic off';
     switch (v.mic) {
       case 'off': return 'Turn on microphone';
@@ -52,9 +53,10 @@ export function voiceChip(ctx: Ctx, root: HTMLElement) {
       show(why, !works && s.screen === 'lobby');
       if (v.support !== 'yes') text(why, WHY[v.support]);
       else {
-        text(mic, label(v, bar !== null));
-        flag(mic, 'on', v.mic === 'on');
-        flag(mic, 'live', v.talking);
+        const muted = (self(s) ?? s.room?.watchers.find((w) => w.id === s.me?.id))?.muted ?? false;
+        text(mic, label(v, bar !== null, muted));
+        flag(mic, 'on', v.mic === 'on' && !muted);
+        flag(mic, 'live', v.talking && !muted);
         attr(mic, 'aria-pressed', v.mic === 'on' ? 'true' : 'false');
         attr(mic, 'title', v.mic === 'on' ? 'Turn your microphone off' : 'Others nearby will hear you');
       }

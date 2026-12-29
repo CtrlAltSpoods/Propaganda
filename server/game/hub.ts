@@ -43,8 +43,7 @@ const BANNED = {
   cheating: 'You were caught cheating in that room, so you cannot come back to it. You can still join or create another.',
   host: 'The host banned you from that room. You can still join or create another.',
 };
-const NO_WATCHING: Record<Exclude<ReturnType<Room['refusesWatcher']>, 'banned' | null>, string> = {
-  kicked: 'The host removed you from that room.',
+const NO_WATCHING: Record<Exclude<ReturnType<Room['refusesWatcher']>, 'banned' | 'kicked' | 'locked' | null>, string> = {
   discord_only: 'Only players signed in with Discord can watch. Sign out, then sign in with Discord.',
   no_spectators: 'The host of that room does not allow spectators.',
   room_full: 'That room has all the spectators it can take.',
@@ -158,31 +157,44 @@ export function createHub(opts: HubOptions): GameHub {
     memberRoom.get(conn.identity.id)?.remove(conn.identity.id, 'left');
   }
 
-  function tellBanned(conn: Conn, room: Room): boolean {
-    const ban = room.banOn(conn.identity.id, conn.device);
-    if (ban) conn.error('banned', BANNED[ban.reason]);
-    return ban !== null;
+  /** Says why this person may not come in. False when they may. A lock does not stop those who are in the room already. */
+  function turnAway(conn: Conn, room: Room, belongs = false): boolean {
+    const { id } = conn.identity;
+    switch (room.shuns(id, conn.device, belongs)) {
+      case 'banned':
+        conn.error('banned', BANNED[room.banOn(id, conn.device)!.reason]);
+        return true;
+      case 'kicked':
+        conn.error('kicked', `The host removed you from that room. You can come back in ${Math.ceil(room.kickedFor(id) / 1000)} seconds.`);
+        return true;
+      case 'locked':
+        conn.error('locked', 'The host has locked that room, so nobody new can come in.');
+        return true;
+      default:
+        return false;
+    }
   }
 
-  function enter(conn: Conn, room: Room): void {
-    const refused = room.addHuman(conn.identity, conn, conn.device);
-    if (refused === 'kicked') conn.error('kicked', 'The host removed you from that room.');
-    else if (refused === 'banned') tellBanned(conn, room);
-    else if (refused) conn.error('room_full', 'That room is full.');
+  function enter(conn: Conn, room: Room, belongs = false): void {
+    const refused = room.addHuman(conn.identity, conn, conn.device, belongs);
+    if (refused === 'room_full') conn.error('room_full', 'That room is full.');
+    else if (refused) turnAway(conn, room, belongs);
     else memberRoom.set(conn.identity.id, room);
   }
 
   /** Lets someone in to watch. Everything is checked before they give up the room they are in. */
   function watch(conn: Conn, room: Room): void {
     const { id } = conn.identity;
+    const belongs = memberRoom.get(id) === room;
     const refuse = (): boolean => {
-      const why = room.refusesWatcher(conn.identity, conn.device);
-      if (why === 'banned') tellBanned(conn, room);
-      else if (why) conn.error(why, NO_WATCHING[why]);
+      if (turnAway(conn, room, belongs)) return true;
+      const why = room.refusesWatcher(conn.identity, conn.device, belongs);
+      if (why === 'banned' || why === 'kicked' || why === 'locked') return true; // told above
+      if (why) conn.error(why, NO_WATCHING[why]);
       return why !== null;
     };
     if (refuse()) return;
-    if (memberRoom.get(id) === room && room.humans === 1) return conn.error('bad_request', 'You are the only player here, so there would be nobody to watch.');
+    if (belongs && room.humans === 1) return conn.error('bad_request', 'You are the only player here, so there would be nobody to watch.');
     leaveCurrent(conn);
     if (refuse()) return;
     room.addWatcher(conn.identity, conn, conn.device);
@@ -232,13 +244,14 @@ export function createHub(opts: HubOptions): GameHub {
         const room = code ? rooms.get(code) : undefined;
         if (!room) return conn.error('no_room', 'No room has that code.');
         // Clients rejoin by code after a drop, but hello has already put them back.
+        const belongs = memberRoom.get(id) === room;
         // A spectator who asks to join gives up watching to play.
-        if (memberRoom.get(id) === room && !room.isWatching(id)) return room.resend(id);
-        if (tellBanned(conn, room)) return;
+        if (belongs && !room.isWatching(id)) return room.resend(id);
+        if (turnAway(conn, room, belongs)) return;
         if (!room.hasSpace) return conn.error('room_full', 'That room is full.');
         leaveCurrent(conn);
         if (room.closed) return conn.error('no_room', 'No room has that code.');
-        return enter(conn, room);
+        return enter(conn, room, belongs);
       }
       case 'watch': {
         if (!conn.joins.take(now())) return conn.error('rate_limited', 'One moment, then try again.');
@@ -399,7 +412,7 @@ export function createHub(opts: HubOptions): GameHub {
     tick,
     publicRooms(): RoomSummary[] {
       const out: RoomSummary[] = [];
-      for (const room of rooms.values()) if (room.settings.isPublic) out.push(room.summary());
+      for (const room of rooms.values()) if (room.settings.isPublic && !room.settings.locked) out.push(room.summary());
       return out;
     },
     stats: () => ({ rooms: rooms.size, players: conns.size }),

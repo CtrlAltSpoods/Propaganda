@@ -5,10 +5,10 @@
  * the Discord callback. The server owns all state: clients send intent only.
  */
 import type {
-  Decoy, InputCmd, MoveState, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState, Vec3,
+  Ban, Decoy, InputCmd, MoveState, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState, Vec3,
 } from './types.ts';
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** What must block a hunter's view: the blindfold while props hide, and a prop's leaflets. */
 export type Cover = 'blindfold' | 'leaflets';
@@ -27,11 +27,26 @@ export type ClientMsg =
   /** Join any open public room, or create one. */
   | { t: 'quick' }
   | { t: 'leave' }
-  | { t: 'settings'; settings: Partial<RoomSettings> } // host, lobby only; allowSpectators at any time
+  /** From the host. During a match the rules change from the next round on; `locked`, `maxPlayers` and `allowSpectators` count at once. */
+  | { t: 'settings'; settings: Partial<RoomSettings> }
   | { t: 'ready'; ready: boolean } // lobby
   | { t: 'prefer'; role: RolePreference } // lobby
   | { t: 'start' } // host, lobby only
-  | { t: 'kick'; id: string } // host
+  // Host only, at any time. The server checks each one against the host of that moment.
+  /** Sends a player away; they may come back after KICK_MS. */
+  | { t: 'kick'; id: string }
+  /** Sends a player away for as long as the room exists. */
+  | { t: 'ban'; id: string }
+  /** Lifts a ban the host made. One for cheating stays. */
+  | { t: 'unban'; id: string }
+  /** Stops everyone from hearing a player's voice. */
+  | { t: 'mute'; id: string; muted: boolean }
+  | { t: 'makeHost'; id: string }
+  /**
+   * end: on to the next round, with no winner. restart: the same round again, its points taken back.
+   * lobby: stop the match. `round` is the round the host was looking at, so a late press cannot hit the next one.
+   */
+  | { t: 'matchControl'; what: 'end' | 'restart' | 'lobby'; round: number }
   | { t: 'chat'; text: string }
   /** Map for round `round` is loaded and visible. */
   | { t: 'loaded'; round: number }
@@ -110,7 +125,7 @@ export type GameEvent =
   | { e: 'megaphone'; by: string; pos: Vec3 };
 
 export type ErrorCode =
-  | 'bad_request' | 'not_signed_in' | 'no_room' | 'room_full' | 'not_host'
+  | 'bad_request' | 'not_signed_in' | 'no_room' | 'room_full' | 'locked' | 'not_host'
   | 'wrong_phase' | 'need_players' | 'bad_map' | 'rate_limited' | 'kicked' | 'banned' | 'replaced' | 'version'
   | 'discord_only' | 'no_spectators';
 
@@ -119,6 +134,8 @@ export type ServerMsg =
   | { t: 'pong'; at: number; now: number }
   /** Full room state: on join and whenever anything in it changes. */
   | { t: 'room'; room: RoomState }
+  /** The room's ban list. Sent to the host only: when they become host and when it changes. */
+  | { t: 'bans'; bans: Ban[] }
   /** server: the admin banned them from every room. */
   | { t: 'left'; reason: 'left' | 'kicked' | 'banned' | 'cheating' | 'server' | 'closed' | 'spectators_off' }
   /** Someone was caught cheating and is about to be removed. Sent to everyone in the room, them included. */
