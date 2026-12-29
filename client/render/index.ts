@@ -194,6 +194,8 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     // Indoors the sun must stop at the walls, so a realistic map keeps a small shadow map even on Low.
     const shadow = q.shadow || (isRealistic(def) ? 1024 : 0);
     sun.castShadow = shadow > 0;
+    // Under a low sun, ground is striped by its own shadow unless it is held off by more than a pixel of the map.
+    sun.shadow.normalBias = isRealistic(def) && shadow ? Math.max(0.035, (3 * radius) / shadow) : 0.035;
     // A realistic map's sun shadows are redrawn every few frames only; see draw().
     sun.shadow.autoUpdate = !real;
     if (shadow && sun.shadow.mapSize.x !== shadow) {

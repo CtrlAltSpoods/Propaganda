@@ -4,14 +4,16 @@
  * scenery, lamps, markers, and the texture and geometry compression that turns
  * one scene into a desktop file and a lighter one that plays the same.
  */
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { Document, Logger, type Material, type Node, NodeIO, PropertyType, type Scene, type Texture } from '@gltf-transform/core';
-import { EXTMeshoptCompression, KHRLightsPunctual, KHRMaterialsEmissiveStrength, KHRMaterialsSpecular, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
+import { EXTMeshoptCompression, KHRLightsPunctual, KHRMaterialsEmissiveStrength, KHRMaterialsSpecular, KHRMaterialsUnlit, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
 import { cloneDocument, dedup, listTextureSlots, mergeDocuments, meshopt, prune, reorder, unpartition } from '@gltf-transform/functions';
 import { encodeToKTX2 } from 'ktx2-encoder';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
-import type { TextureSet } from './fetch.ts';
+import { CACHE, type TextureSet } from './fetch.ts';
 import { type Budget, lighten } from './lighten.ts';
 
 export type V3 = [number, number, number];
@@ -20,7 +22,7 @@ export async function createIo(): Promise<NodeIO> {
   await MeshoptDecoder.ready;
   await MeshoptEncoder.ready;
   return new NodeIO()
-    .registerExtensions([EXTMeshoptCompression, KHRLightsPunctual, KHRMaterialsEmissiveStrength, KHRMaterialsSpecular, KHRMeshQuantization, KHRTextureBasisu])
+    .registerExtensions([EXTMeshoptCompression, KHRLightsPunctual, KHRMaterialsEmissiveStrength, KHRMaterialsSpecular, KHRMaterialsUnlit, KHRMeshQuantization, KHRTextureBasisu])
     .registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 }
 
@@ -434,6 +436,8 @@ function hexInto(g: Geometry, bottom: readonly V3[], top: readonly V3[], tile: n
 export interface Variant {
   /** Longest side of any texture, in pixels. */
   textureSize: number;
+  /** Longest side of the pictures that only say how rough a surface is, where nobody misses the detail. As the others by default. */
+  roughSize?: number;
   /** ETC1S quality, 1 - 255. */
   quality: number;
   /** Keep normal maps in the sharper, larger UASTC form. */
@@ -450,8 +454,6 @@ export interface Variant {
  */
 export async function writeVariant(io: NodeIO, source: Document, path: string, v: Variant): Promise<{ bytes: number; textures: number }> {
   const { glb, textures } = await compress(io, source, v);
-  const { writeFileSync, mkdirSync } = await import('node:fs');
-  const { dirname } = await import('node:path');
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, glb);
   return { bytes: glb.byteLength, textures };
@@ -471,16 +473,25 @@ export async function compress(io: NodeIO, source: Document, v: Variant | null, 
     if (!v) break;
     const image = texture.getImage();
     if (!image) continue;
+    // A sky shows the bands of a compressed texture, so one marked `photo` stays a JPEG, twice as wide as the rest.
+    if (texture.getExtras().photo) {
+      const jpeg = await sharp(image).resize({ width: v.textureSize * 2, withoutEnlargement: true }).jpeg({ quality: 88, chromaSubsampling: '4:4:4' }).toBuffer();
+      texture.setImage(new Uint8Array(jpeg)).setMimeType('image/jpeg');
+      textures += jpeg.byteLength;
+      continue;
+    }
     const slots = listTextureSlots(texture);
     const colour = slots.some((s) => s === 'baseColorTexture' || s === 'emissiveTexture');
     const normal = slots.includes('normalTexture');
     const meta = await sharp(image).metadata();
-    const side = Math.min(v.textureSize, Math.max(meta.width ?? 4, meta.height ?? 4));
+    const side = Math.min(colour || normal ? v.textureSize : v.roughSize ?? v.textureSize, Math.max(meta.width ?? 4, meta.height ?? 4));
     // Block compression needs sides that are multiples of four; scans are powers of two already.
     const fit = (n: number) => Math.max(4, Math.round((n * side) / Math.max(meta.width!, meta.height!) / 4) * 4);
     const png = await sharp(image).resize(fit(meta.width!), fit(meta.height!), { kernel: 'lanczos3' }).png().toBuffer();
     const uastc = normal && v.sharpNormals;
-    const out = await encodeToKTX2(new Uint8Array(png), {
+    // Encoding is the slow part of a bake, so a picture that was encoded before is taken from the cache.
+    const kept = join(CACHE, 'ktx2', `${createHash('sha256').update(png).update(JSON.stringify([uastc, v.quality, normal, colour])).digest('hex').slice(0, 24)}.ktx2`);
+    const out = existsSync(kept) ? new Uint8Array(readFileSync(kept)) : await encodeToKTX2(new Uint8Array(png), {
       isUASTC: uastc,
       enableDebug: false,
       qualityLevel: v.quality,
@@ -499,6 +510,10 @@ export async function compress(io: NodeIO, source: Document, v: Variant | null, 
         return { data: new Uint8Array(data), width: info.width, height: info.height };
       },
     });
+    if (!existsSync(kept)) {
+      mkdirSync(join(CACHE, 'ktx2'), { recursive: true });
+      writeFileSync(kept, out);
+    }
     texture.setImage(out).setMimeType('image/ktx2');
     textures += out.byteLength;
   }

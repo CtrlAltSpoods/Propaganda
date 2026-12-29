@@ -123,6 +123,14 @@ const SCENES: Record<string, string> = {
     <path fill="${INK.darkRed}" d="M10 142h104v28H10z"/><path fill="${INK.green}" d="M206 142h104v28H206z"/><path fill="${INK.tan}" d="M6 136h112v7H6zM202 136h112v7H202z"/><path fill="${INK.steel}" d="M10 116h3v22h-3zM111 116h3v22h-3zM206 116h3v22h-3zM307 116h3v22h-3z"/>
     <circle cx="34" cy="131" r="6" fill="${INK.mustard}"/><circle cx="46" cy="131" r="6" fill="${INK.mustard}"/><circle cx="40" cy="123" r="6" fill="${INK.mustard}"/><path fill="${INK.orange}" d="M76 122h26v14H76zM230 124h22v12h-22zM268 118h20v18h-20z"/>
     <path fill="${INK.orange}" d="M144 152c8-5 26-5 32 0s-26 6-32 0z"/><path fill="none" stroke="${INK.cream}" stroke-width="1" opacity=".6" d="M130 70l-4 16M176 66l-4 16M150 96l-4 16M196 84l-4 16M96 66l-4 16M224 72l-4 16M164 122l-4 16"/>`,
+  roadhouse: `<path fill="${INK.orange}" d="M0 0h320v180H0z"/><path fill="${INK.mustard}" d="M0 50h320v60H0z"/><circle cx="66" cy="88" r="34" fill="${INK.cream}"/>
+    <path fill="${INK.darkRed}" d="M0 88h30l10-10h52l14 22h22l12-14h70l16 14h94v24H0z"/><path fill="${INK.red}" d="M0 104h320v76H0z"/>
+    <path fill="${INK.navy}" d="M0 152h320v28H0z"/><path fill="${INK.cream}" d="M14 164h36v4H14zM86 164h36v4H86zM158 164h36v4h-36zM230 164h36v4h-36z"/>
+    <path fill="${INK.brown}" d="m280 40 4 0 12 88h-6l-10-74-10 74h-6z"/><path fill="none" stroke="${INK.darkBrown}" stroke-width="3" d="M269 96h26M272 74h18"/><circle cx="281" cy="38" r="21" fill="none" stroke="${INK.darkBrown}" stroke-width="7" stroke-dasharray="8 4"/><circle cx="281" cy="38" r="4" fill="${INK.darkBrown}"/>
+    <path fill="${INK.tan}" d="M106 92h138v44H106z"/><path fill="${INK.brown}" d="M98 92l14-16h126l14 16z"/><path fill="${INK.darkBrown}" d="M166 104h20v32h-20zM120 104h28v16h-28zM204 104h28v16h-28z"/>
+    <path fill="${INK.cream}" d="M78 72h140v6H78z"/><path fill="${INK.darkRed}" d="M78 56h140v16H78z"/><path fill="${INK.cream}" d="M92 78h8v66h-8zM196 78h8v66h-8z"/>
+    <path fill="${INK.cream}" d="M116 108h20v38h-20z"/><path fill="${INK.navy}" d="M119 112h14v9h-14z"/><path fill="${INK.red}" d="M116 125h20v7h-20z"/><path fill="${INK.teal}" d="M160 108h20v38h-20z"/><path fill="${INK.navy}" d="M163 112h14v9h-14z"/><path fill="${INK.mustard}" d="M160 125h20v7h-20z"/>
+    <path fill="${INK.brown}" d="M8 138l10-4 12-14h28l14 14 14 3v11H8z"/><path fill="${INK.navy}" d="M24 133l9-9h9v9zM46 124h9l9 9H46z"/><circle cx="24" cy="148" r="7" fill="${INK.darkBrown}"/><circle cx="70" cy="148" r="7" fill="${INK.darkBrown}"/>`,
 };
 
 /**
