@@ -1,9 +1,12 @@
 # Bakes the realistic maps and people, and publishes them as a GitHub release
-# for the Dockerfile and `npm run packs` to download. Started by hand only.
-# The tag must not begin with "v", because that would publish a game image.
+# for the Dockerfile and `npm run packs` to download. Started by hand, or by
+# pushing the tag of the new release, such as packs-2. The tag must not begin
+# with "v", because that would publish a game image.
 name: Packs
 
 on:
+  push:
+    tags: ['packs-[0-9]+']
   workflow_dispatch:
     inputs:
       number:
@@ -19,12 +22,12 @@ concurrency: packs
 jobs:
   bake:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 240
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: packs-${{ inputs.number }}
+      TAG: ${{ github.event_name == 'push' && github.ref_name || format('packs-{0}', inputs.number) }}
     steps:
       - uses: actions/checkout@v7
       - name: Check that the tag is new
