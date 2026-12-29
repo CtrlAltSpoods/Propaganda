@@ -68,7 +68,8 @@ only while that sender has a cover. A changed client can stay silent, so this
 catches people who hide elements, not people who rewrite the game.
 
 `Room` keeps one list of bans: `ban(id, 'cheating' | 'host')`, `unban(id)` and
-`bans`. Only cheating raises the alarm (`cheater`). A ban lasts as long as the
+`bans`. Only cheating raises the alarm (`cheater`), which fills the middle of every
+screen but lets clicks and touches through. A ban lasts as long as the
 room and covers the player's id and their browser, which `/api/me` marks with a
 cookie that outlives signing out. A guest who clears their cookies or opens a
 private window is a stranger again.

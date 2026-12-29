@@ -306,6 +306,6 @@ export interface Ui {
   feed(text: string): void;
   hitMarker(kind: 'hit' | 'wrong'): void;
   damageFlash(): void;
-  /** The loud notice, on every screen, that this player was caught cheating. */
-  cheater(name: string): void;
+  /** The loud notice, on every screen, that this player was caught cheating. `you` when it is this very player. */
+  cheater(name: string, you: boolean): void;
 }
