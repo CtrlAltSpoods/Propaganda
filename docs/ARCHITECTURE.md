@@ -137,6 +137,10 @@ no check of their own. The menu's pages are the `pages` list in `client/ui/admin
 | `GET /api/maps/:id/props` | The uploader's `PropChoices` for an imported map |
 | `PUT /api/maps/:id/props` `PropChoices` | Uploader only, returns `{ summary, warnings }` |
 | `DELETE /api/maps/:id` | Uploader only |
+| `GET /api/sounds` | `CustomSounds`: the admin's own sounds, by sound |
+| `GET /api/sounds/<file>` | One of them; the address changes with its content, so it is cached for good |
+| `PUT /api/admin/sounds/:id?name=...` | Admin only. Raw MP3, M4A or WAV body, returns the new `CustomSounds` |
+| `DELETE /api/admin/sounds/:id` | Admin only: back to the default, returns the new `CustomSounds` |
 | `GET /api/admin/bans` | Admin only: `BanRecord[]`, current and past, newest first |
 | `POST /api/admin/bans/:id/lift`, `.../extend` | Admin only: lift it, or extend it to the whole server; returns the new list |
 | `DELETE /api/admin/bans/:id` | Admin only: delete a past ban; returns the new list |
@@ -158,6 +162,22 @@ It ships as one Docker container for Unraid ([UNRAID.md](UNRAID.md)). The server
 
 On `SIGTERM` the server closes rooms and exits within five seconds. Runtime code may
 import only `dependencies`, not `devDependencies`.
+
+## Custom sounds
+
+The admin may replace any default sound, for the whole server. `shared/sounds.ts`
+lists them with the longest and largest file each takes; a new `Sfx` must be added
+there, or the type check fails. Files live in `DATA_DIR/sounds`, and `index.json`
+there says which is which. The server tells the kind and length from the bytes
+(`server/sounds/probe.ts`) and takes only what every browser plays.
+
+Pages fetch the list when they open, on connecting and at the start of each round.
+`client/audio/custom.ts` brings each file to the loudness of the sound it replaces
+and cuts it at its limit. It then goes through the same path as the default, so
+volume settings, distance, direction and walls apply alike. Until a file has
+loaded, or if it cannot be played, the default is heard. Only one piece of custom
+music is kept decoded at a time, because five minutes take about 75 MB, or 50 MB
+on phones. `tools/playtest-sounds.ts` tries all this in Chrome.
 
 ## Touch screens
 

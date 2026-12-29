@@ -4,6 +4,7 @@
  */
 import { DEFAULT_SETTINGS } from '../../shared/constants.ts';
 import { BUILTIN_MAPS, summarise } from '../../shared/maps/index.ts';
+import type { CustomSounds } from '../../shared/sounds.ts';
 import type { BanRecord, MapSummary, RoomPlayer, RoomState } from '../../shared/types.ts';
 import type { Hud, UiActions, UiState } from '../contracts.ts';
 import { createAudio } from '../audio/index.ts';
@@ -84,6 +85,8 @@ const scenes: Record<string, Partial<UiState>> = {
   unfocused: game({ pointerLocked: false }),
 };
 
+const audio = createAudio();
+let sounds: CustomSounds = {};
 const ago = (hours: number) => Date.now() - hours * 3600_000;
 let bans: BanRecord[] = [
   { id: 'a', playerId: 'g_x1', name: 'Peeking Pete', reason: 'cheating', room: 'K7PQA', at: ago(0.2), server: false, ended: null },
@@ -101,6 +104,22 @@ const actions: UiActions = {
     liftBan: (id) => banned(id, { ended: { at: Date.now(), how: 'admin' } })(),
     extendBan: (id) => banned(id, { ended: null, server: true })(),
     forgetBan: async (id) => (bans = bans.filter((b) => b.id !== id)),
+    sounds: async () => { await pause(150); return sounds; },
+    saveSound: async (id, file, progress) => {
+      log('saveSound')(id, file.name);
+      await audio.checkSound(id, file);
+      for (let i = 0; i <= 10; i++) { progress(i / 10); await pause(60); }
+      sounds = { ...sounds, [id]: { url: URL.createObjectURL(file), name: file.name, seconds: 2.3, bytes: file.size } };
+      audio.setCustomSounds(sounds);
+      return sounds;
+    },
+    resetSound: async (id) => {
+      log('resetSound')(id);
+      const { [id]: _, ...rest } = sounds;
+      sounds = rest;
+      audio.setCustomSounds(sounds);
+      return sounds;
+    },
   },
   playAsGuest: async (name) => { log('playAsGuest')(name); await pause(200); if (name === 'taken') throw new Error('Somebody is already using that name.'); ui.set({ screen: 'home' }); },
   loginDiscord: log('loginDiscord'), logout: async () => ui.set({ screen: 'title' }), refreshRooms: async () => { await pause(300); },
@@ -144,7 +163,7 @@ const actions: UiActions = {
   setChatOpen: (open) => { log('setChatOpen')(open); ui.set({ chatOpen: open }); },
 };
 
-const ui = createUi(document.querySelector('#ui')!, actions, createAudio());
+const ui = createUi(document.querySelector('#ui')!, actions, audio);
 usePropIcons(() => `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1 3h8v1H1zM4 4h2v5H4z" fill="#7a4a2b"/></svg>')}`);
 useHunterIcons((id) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M4 1h2v2H4zM3 3h4v4H3zM3 7h1v2H3zM6 7h1v2H6z" fill="hsl(${id.length * 40} 50% 40%)"/></svg>`)}`);
 // ?xp=260 sets the experience, and the round before gave 85 of it.

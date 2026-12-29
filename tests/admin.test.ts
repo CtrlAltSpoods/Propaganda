@@ -238,4 +238,23 @@ describe('bans through the server', () => {
     expect(ada.enter({ t: 'join', code })).toBe('in');
     expect((await ask(`/${id}`, 'DELETE')).body).toEqual([]);
   });
+
+  it('removes a spectator as well, and keeps them from watching', async () => {
+    const s = await start({ ...DISCORD, ADMIN_DISCORD_ID: BOSS });
+    const host = s.play(guest('g_host', 'Host')), eve = s.play(discord(OTHER, 'Eve'), 'pc');
+    expect(host.enter({ t: 'create', settings: { mapId: 'field', allowSpectators: true } })).toBe('in');
+    const { code } = host.last('room')!.room;
+    expect(eve.enter({ t: 'watch', code })).toBe('in');
+
+    s.bans.add('OTHER', { id: `d_${OTHER}`, name: 'Eve', reason: 'cheating' }, 'pc');
+    const { id } = s.bans.list()[0]!;
+    expect(s.bans.extend(id)).toBe('ok');
+    expect(eve.last('left')!.reason).toBe('server');
+    expect(host.last('chat')!.text).toContain('banned from this server');
+    const renamed = s.play(discord('80351110224678914', 'Innocent'), 'pc');
+    for (const p of [eve, renamed]) expect(p.enter({ t: 'watch', code })).toBe('banned');
+
+    expect(s.bans.lift(id)).toBe('ok');
+    expect(eve.enter({ t: 'watch', code })).toBe('in');
+  });
 });

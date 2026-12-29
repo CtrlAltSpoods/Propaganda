@@ -6,6 +6,7 @@ import type {
 import type { CollisionWorld } from '../shared/physics/contract.ts';
 import type { Progress } from '../shared/levels.ts';
 import type { GameEvent } from '../shared/protocol.ts';
+import type { CustomSounds, SoundId } from '../shared/sounds.ts';
 
 // ------------------------------------------------------------------ render
 // client/render/index.ts: export function createRenderer(canvas: HTMLCanvasElement): GameRenderer
@@ -112,6 +113,16 @@ export interface AudioEngine {
   /** One of TAUNT_COUNT comic taunts, 0-based. */
   taunt(id: number, pos: Vec3): void;
   music(track: 'menu' | 'hiding' | 'hunting' | 'none'): void;
+  /** The admin's own sounds. Each plays once it has loaded; until then, or if it cannot, the default does. */
+  setCustomSounds(sounds: CustomSounds): void;
+  /** Rejects, with a message fit to show, a file that this browser cannot play or that does not suit the sound. */
+  checkSound(id: SoundId, file: Blob): Promise<void>;
+  /**
+   * Plays one sound on its own, as loud as in the game, in place of the music.
+   * Resolves when it ends or is stopped; rejects when it cannot be played.
+   */
+  audition(id: SoundId, custom: boolean): Promise<void>;
+  stopAudition(): void;
 }
 
 export const TAUNT_NAMES = [
@@ -226,6 +237,11 @@ export interface AdminActions {
   extendBan(id: string): Promise<BanRecord[]>;
   /** Deletes a past ban. */
   forgetBan(id: string): Promise<BanRecord[]>;
+  /** The sounds replaced by the admin's own. The changes below resolve to the new list. */
+  sounds(): Promise<CustomSounds>;
+  saveSound(id: SoundId, file: File, onProgress: (fraction: number) => void): Promise<CustomSounds>;
+  /** Back to the default. */
+  resetSound(id: SoundId): Promise<CustomSounds>;
 }
 
 export interface UiActions {

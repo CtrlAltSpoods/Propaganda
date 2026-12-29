@@ -343,6 +343,13 @@ export class Room {
     return this.muted.has(m.id) || (m.device !== null && this.muted.has(m.device));
   }
 
+  /** Removes every person, player or spectator, whom a ban from the whole server covers. */
+  expel(covers: (id: string, device: string | null) => boolean): void {
+    for (const m of [...this.watchers.values(), ...this.members.values()]) {
+      if (!('brain' in m && m.brain) && covers(m.id, m.device)) this.remove(m.id, 'server');
+    }
+  }
+
   /** Adds a person. Returns an error code when they may not come in. */
   addHuman(identity: Identity, link: Link, device: string | null = null, belongs = false): ErrorCode | null {
     const shunned = this.shuns(identity.id, device, belongs);

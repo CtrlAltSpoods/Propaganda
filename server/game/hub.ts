@@ -146,10 +146,7 @@ export function createHub(opts: HubOptions): GameHub {
   bans?.watch({
     lifted: (code, id) => void rooms.get(code)?.pardon(id),
     extended() {
-      for (const room of [...rooms.values()]) {
-        for (const m of [...room.members.values()]) if (!m.brain && bans.onServer(m.id, m.device)) room.remove(m.id, 'server');
-        for (const w of [...room.watchers.values()]) if (bans.onServer(w.id, w.device)) room.remove(w.id, 'server');
-      }
+      for (const room of [...rooms.values()]) room.expel(bans.onServer);
     },
   });
 

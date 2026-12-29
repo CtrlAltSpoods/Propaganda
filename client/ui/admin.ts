@@ -1,4 +1,5 @@
 import { bansPage } from './admin-bans.ts';
+import { soundsPage } from './admin-sounds.ts';
 import type { Ctx } from './context.ts';
 import { attr, button, h, show } from './dom.ts';
 
@@ -17,7 +18,7 @@ export interface AdminPage {
  * only: the server checks the admin on every request under /api/admin/.
  */
 export function adminDialog(ctx: Ctx) {
-  const pages: AdminPage[] = [bansPage(ctx)];
+  const pages: AdminPage[] = [bansPage(ctx), soundsPage(ctx)];
 
   const tabs = pages.map((p) => h('button', { type: 'button', role: 'tab', id: `tab-admin-${p.id}`, 'aria-controls': `page-admin-${p.id}`, onclick: () => turnTo(p) }, p.label));
   const tabBar = h('div', {

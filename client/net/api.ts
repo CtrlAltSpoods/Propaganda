@@ -1,4 +1,5 @@
 /** The HTTP API. Every failure is an Error whose message can be shown to the player. */
+import type { CustomSounds, SoundId } from '../../shared/sounds.ts';
 import type { BanRecord, Identity, MapSummary, PropChoices, RoomSummary } from '../../shared/types.ts';
 
 const OFFLINE = 'The Ministry is not answering. Check your connection and try again.';
@@ -23,6 +24,28 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) throw new Error(message(body, `The Ministry refused (${res.status}).`));
   return body as T;
+}
+
+/** Sends a file as the raw request body, reporting progress as 0 - 1. */
+function upload<T>(method: string, path: string, file: File, type: string, onProgress: (fraction: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, path);
+    xhr.setRequestHeader('content-type', type);
+    xhr.responseType = 'json';
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable) onProgress(ev.loaded / ev.total);
+    };
+    xhr.onerror = () => reject(new Error(OFFLINE));
+    xhr.onabort = () => reject(new Error('The upload was cancelled.'));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300 && xhr.response) {
+        onProgress(1);
+        resolve(xhr.response as T);
+      } else reject(new Error(message(xhr.response, `The file was refused (${xhr.status}).`)));
+    };
+    xhr.send(file);
+  });
 }
 
 const json = (method: string, data?: unknown): RequestInit => ({
@@ -60,29 +83,13 @@ export const api = {
     return new Uint8Array(await res.arrayBuffer());
   },
 
-  /** Uploads a GLB as the raw request body, reporting progress as 0 - 1. */
-  importMap(file: File, name: string, onProgress: (fraction: number) => void) {
-    return new Promise<{ summary: MapSummary; warnings: string[] }>((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', `/api/maps?name=${encodeURIComponent(name)}`);
-      xhr.setRequestHeader('content-type', 'model/gltf-binary');
-      xhr.responseType = 'json';
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable) onProgress(ev.loaded / ev.total);
-      };
-      xhr.onerror = () => reject(new Error(OFFLINE));
-      xhr.onabort = () => reject(new Error('The upload was cancelled.'));
-      xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300 && xhr.response) {
-          onProgress(1);
-          resolve(xhr.response as { summary: MapSummary; warnings: string[] });
-        } else {
-          reject(new Error(message(xhr.response, `The map was refused (${xhr.status}).`)));
-        }
-      };
-      xhr.send(file);
-    });
-  },
+  importMap: (file: File, name: string, onProgress: (fraction: number) => void) =>
+    upload<{ summary: MapSummary; warnings: string[] }>('POST', `/api/maps?name=${encodeURIComponent(name)}`, file, 'model/gltf-binary', onProgress),
+
+  sounds: () => call<CustomSounds>('/api/sounds'),
+  saveSound: (id: SoundId, file: File, onProgress: (fraction: number) => void) =>
+    upload<CustomSounds>('PUT', `/api/admin/sounds/${id}?name=${encodeURIComponent(file.name)}`, file, 'application/octet-stream', onProgress),
+  resetSound: (id: SoundId) => call<CustomSounds>(`/api/admin/sounds/${id}`, { method: 'DELETE' }),
 };
 
 export function mapFileUrl(id: string): string {
