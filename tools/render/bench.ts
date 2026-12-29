@@ -16,7 +16,7 @@ import { createServer } from 'vite';
 
 const [seconds = '30', slowdown = '4', ...asked] = process.argv.slice(2);
 const queries = asked.length ? asked : ['hotel']
-  .filter((id) => existsSync(`client/public/packs/${id}/map.glb`))
+  .filter((id) => existsSync(`packs/${id}/map.glb`))
   .flatMap((id) => ['low', 'medium', 'high'].map((q) => `glb=/packs/${id}/map${q === 'low' ? '.lite' : ''}.glb&q=${q}&tour=1&fp=1&panel=0`));
 
 const server = await createServer({ server: { port: 5240, strictPort: false }, logLevel: 'error' });
