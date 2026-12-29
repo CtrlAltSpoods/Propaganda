@@ -2,6 +2,7 @@
 import { BUILTIN_MAPS, builtinMap } from '../shared/maps/index.ts';
 import { isImportId } from '../shared/packs.ts';
 import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
+import { sizeProblem, type CustomSounds } from '../shared/sounds.ts';
 import type { Identity, MapSummary, RoomState, RoomSummary } from '../shared/types.ts';
 import { watchCovers } from './anticheat/covers.ts';
 import { createAudio } from './audio/index.ts';
@@ -110,8 +111,20 @@ function request(msg: ClientMsg): void {
 }
 
 const actions: UiActions = {
+  admin: {
+    bans: api.bans, liftBan: api.liftBan, extendBan: api.extendBan, forgetBan: api.forgetBan,
+    sounds: refreshSounds,
+    async saveSound(id, file, onProgress) {
+      const problem = sizeProblem(id, file.size);
+      if (problem) throw new Error(problem);
+      await audio.checkSound(id, file);
+      return useSounds(await api.saveSound(id, file, onProgress));
+    },
+    resetSound: async (id) => useSounds(await api.resetSound(id)),
+  },
   async playAsGuest(name) {
     me = (await api.guest(name)).identity;
+    ui.set({ admin: false });
     enterHome();
   },
   loginDiscord() {
@@ -129,7 +142,7 @@ const actions: UiActions = {
     } finally {
       me = null;
       selfId = '';
-      ui.set({ me: null });
+      ui.set({ me: null, admin: false });
       updateScreen();
     }
   },
@@ -359,6 +372,7 @@ function setRoom(next: RoomState | null): void {
 function onMessage(msg: ServerMsg): void {
   switch (msg.t) {
     case 'welcome':
+      keepSoundsFresh();
       selfId = msg.id;
       if (wantRoom) send({ t: wantWatch ? 'watch' : 'join', code: wantRoom });
       wantRoom = null;
@@ -376,10 +390,12 @@ function onMessage(msg: ServerMsg): void {
       else if (msg.reason === 'banned') ui.toast('The host banned you from the room.', 'bad');
       else if (msg.reason === 'cheating') ui.toast('You hid part of the game that keeps play fair, so you are banned from that room.', 'bad');
       else if (msg.reason === 'spectators_off') ui.toast('The host turned spectators off, so you have left the room. You can still join it to play.', 'info');
+      else if (msg.reason === 'server') ui.toast('The admin banned you from this server.', 'bad');
       else if (msg.reason === 'closed') ui.toast('The room was closed.', 'info');
       void refreshRooms();
       break;
     case 'round':
+      keepSoundsFresh();
       result = null;
       ui.set({ result });
       // The round's map takes the place of the menu backdrop in the renderer.
@@ -421,7 +437,7 @@ function onMessage(msg: ServerMsg): void {
       if (msg.code === 'not_signed_in') {
         connection.stop();
         me = null;
-        ui.set({ me: null });
+        ui.set({ me: null, admin: false });
         setRoom(null);
       } else if (msg.code === 'replaced' || msg.code === 'version') {
         // Open in another tab, or this page is out of date: do not fight over the seat.
@@ -454,6 +470,18 @@ async function refreshMaps(): Promise<void> {
   }
 }
 
+function useSounds(sounds: CustomSounds): CustomSounds {
+  audio.setCustomSounds(sounds);
+  return sounds;
+}
+
+async function refreshSounds(): Promise<CustomSounds> {
+  return useSounds(await api.sounds());
+}
+
+/** Picks up what the admin changed meanwhile. Without an answer, the sounds stay as they were. */
+const keepSoundsFresh = () => void refreshSounds().catch(() => {});
+
 function enterHome(): void {
   ui.set({ me });
   updateScreen();
@@ -475,7 +503,7 @@ async function boot(): Promise<void> {
   for (let wait = 1000; ; wait = Math.min(wait * 2, 8000)) {
     try {
       const res = await api.me();
-      ui.set({ discordEnabled: res.discordEnabled });
+      ui.set({ discordEnabled: res.discordEnabled, admin: res.admin === true });
       me = res.identity;
       break;
     } catch {
@@ -541,4 +569,5 @@ function tick(time: number): void {
 }
 requestAnimationFrame(tick);
 
+keepSoundsFresh();
 void boot();

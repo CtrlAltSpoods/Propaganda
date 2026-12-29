@@ -6,7 +6,7 @@ import { createCollisionWorld } from '../../shared/physics/index.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ErrorCode, type ServerMsg } from '../../shared/protocol.ts';
 import type { Identity, RoomSummary } from '../../shared/types.ts';
 import { isVoiceUp, VOICE_MAX_UP } from '../../shared/voice.ts';
-import type { Hub, Logger, MapStore } from '../contracts.ts';
+import type { BanBook, Hub, Logger, MapStore } from '../contracts.ts';
 import { buildNavSliced, createBot } from './bots.ts';
 import { Room, type Link, type RoomDeps } from './room.ts';
 import { Bucket, CODE_ALPHABET, CODE_LENGTH, cleanCode, MAX_FRAME, mergeSettings, parseClientMsg } from './validate.ts';
@@ -14,6 +14,8 @@ import { Bucket, CODE_ALPHABET, CODE_LENGTH, cleanCode, MAX_FRAME, mergeSettings
 export interface HubOptions {
   maps: MapStore;
   log: Logger;
+  /** Remembers every ban, and holds those that cover the whole server. */
+  bans?: BanBook;
   /** Server clock in ms. Tests pass their own. */
   now?: () => number;
   /** Random numbers in [0, 1). */
@@ -112,7 +114,7 @@ class Conn implements Link {
 }
 
 export function createHub(opts: HubOptions): GameHub {
-  const { maps, log } = opts;
+  const { maps, log, bans } = opts;
   const now = opts.now ?? Date.now;
   const rng = opts.rng ?? Math.random;
   const conns = new Map<string, Conn>();
@@ -130,9 +132,19 @@ export function createHub(opts: HubOptions): GameHub {
     onMemberGone: (id) => memberRoom.delete(id),
     onClosed: (room) => {
       rooms.delete(room.code);
+      bans?.roomClosed(room.code);
       log.info('Room closed', { room: room.code });
     },
+    onBan: (room, ban, device) => bans?.add(room.code, ban, device),
+    onHostUnban: (room, id) => bans?.hostLifted(room.code, id),
   };
+
+  bans?.watch({
+    lifted: (code, id) => void rooms.get(code)?.pardon(id),
+    extended() {
+      for (const room of [...rooms.values()]) room.expel(bans.onServer);
+    },
+  });
 
   function newCode(): string {
     for (;;) {
@@ -202,6 +214,9 @@ export function createHub(opts: HubOptions): GameHub {
       conn.send({ t: 'welcome', id, now: now() });
       memberRoom.get(id)?.reattach(id, conn);
       return;
+    }
+    if ((msg.t === 'create' || msg.t === 'join' || msg.t === 'watch' || msg.t === 'quick') && bans?.onServer(id, conn.device)) {
+      return conn.error('banned', 'The admin banned you from this server.');
     }
     switch (msg.t) {
       case 'hello':

@@ -113,6 +113,11 @@ Properties, and tick Include > Custom Properties when exporting.
 - `suggestedPlayers`: for example `[4, 12]`.
 - `suggestedHunt`: seconds to hunt, from 60 to 600, for a map where the usual
   210 is too short or too long. The host can still change it.
+- `weather`: rain or snow, for example `{ "kind": "snow", "amount": 0.8, "wind": [12, 3] }`.
+  `kind` is `rain` or `snow`; `amount` runs from 0 to 1, a downpour or a
+  blizzard; `wind` is optional, metres per second along x and z, at most 30.
+  It falls only where no solid shape is overhead, so give every roof and
+  awning a `COL_` shape or leave it solid. Rain can be heard, and wind too.
 - `look`: an object, or the same thing as JSON text. Every field is optional:
 
 ```json
