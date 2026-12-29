@@ -30,76 +30,139 @@ the bake tools fetch them from their source.
 | [antique_ceramic_vase_01](https://polyhaven.com/a/antique_ceramic_vase_01) | model | Poly Haven | James Ray Cock | CC0-1.0 | 0.5 MB |
 | [ArmChair_01](https://polyhaven.com/a/ArmChair_01) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 0.7 MB |
 | [bar_chair_round_01](https://polyhaven.com/a/bar_chair_round_01) | model | Poly Haven | Dairon Sanchez | CC0-1.0 | 2.7 MB |
+| [Barrel_01](https://polyhaven.com/a/Barrel_01) | model | Poly Haven | Jorge Camacho | CC0-1.0 | 0.7 MB |
+| [barrel_03](https://polyhaven.com/a/barrel_03) | model | Poly Haven | Serhii Khromov | CC0-1.0 | 0.5 MB |
 | [book_encyclopedia_set_01](https://polyhaven.com/a/book_encyclopedia_set_01) | model | Poly Haven | John Malcolm | CC0-1.0 | 3.1 MB |
+| [boombox](https://polyhaven.com/a/boombox) | model | Poly Haven | Thomas Paul Mouilleron | CC0-1.0 | 2.9 MB |
 | [brass_candleholders](https://polyhaven.com/a/brass_candleholders) | model | Poly Haven | Tina | CC0-1.0 | 9.1 MB |
 | [brass_goblets](https://polyhaven.com/a/brass_goblets) | model | Poly Haven | Tina | CC0-1.0 | 4.6 MB |
 | [brass_pot_01](https://polyhaven.com/a/brass_pot_01) | model | Poly Haven | Rico Cilliers | CC0-1.0 | 1.5 MB |
 | [brass_vase_01](https://polyhaven.com/a/brass_vase_01) | model | Poly Haven | Rico Cilliers | CC0-1.0 | 0.8 MB |
 | [brass_vase_02](https://polyhaven.com/a/brass_vase_02) | model | Poly Haven | Rico Cilliers | CC0-1.0 | 1.7 MB |
+| [cardboard_box_01](https://polyhaven.com/a/cardboard_box_01) | model | Poly Haven | Rahul Chaudhary | CC0-1.0 | 2.1 MB |
 | [carrot_cake](https://polyhaven.com/a/carrot_cake) | model | Poly Haven | Greg Zaal, James Ray Cock | CC0-1.0 | 3.2 MB |
 | [CashRegister_01](https://polyhaven.com/a/CashRegister_01) | model | Poly Haven | Joe Seabuhr | CC0-1.0 | 1.0 MB |
 | [Chandelier_01](https://polyhaven.com/a/Chandelier_01) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 1.2 MB |
 | [Chandelier_03](https://polyhaven.com/a/Chandelier_03) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 1.3 MB |
+| [chess_set](https://polyhaven.com/a/chess_set) | model | Poly Haven | Riley Queen | CC0-1.0 | 6.7 MB |
 | [chinese_screen_panels](https://polyhaven.com/a/chinese_screen_panels) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 1.6 MB |
+| [classic_laptop](https://polyhaven.com/a/classic_laptop) | model | Poly Haven | Arrangemonk | CC0-1.0 | 2.1 MB |
 | [ClassicConsole_01](https://polyhaven.com/a/ClassicConsole_01) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 0.7 MB |
 | [ClassicNightstand_01](https://polyhaven.com/a/ClassicNightstand_01) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 0.4 MB |
+| [CoffeeCart_01](https://polyhaven.com/a/CoffeeCart_01) | model | Poly Haven | Joe Seabuhr | CC0-1.0 | 1.8 MB |
 | [CoffeeTable_01](https://polyhaven.com/a/CoffeeTable_01) | model | Poly Haven | Fernando Quinn | CC0-1.0 | 0.9 MB |
+| [covered_car](https://polyhaven.com/a/covered_car) | model | Poly Haven | MP | CC0-1.0 | 2.2 MB |
 | [dartboard](https://polyhaven.com/a/dartboard) | model | Poly Haven | Satyaki Mandal | CC0-1.0 | 2.9 MB |
 | [dining_chair_02](https://polyhaven.com/a/dining_chair_02) | model | Poly Haven | James Ray Cock | CC0-1.0 | 0.9 MB |
+| [drawer_cabinet](https://polyhaven.com/a/drawer_cabinet) | model | Poly Haven | Ulan Cabanilla | CC0-1.0 | 1.1 MB |
+| [drill_press_01](https://polyhaven.com/a/drill_press_01) | model | Poly Haven | Viktor | CC0-1.0 | 3.8 MB |
 | [electric_stove](https://polyhaven.com/a/electric_stove) | model | Poly Haven | Kuutti Siitonen | CC0-1.0 | 2.0 MB |
 | [fancy_picture_frame_01](https://polyhaven.com/a/fancy_picture_frame_01) | model | Poly Haven | Rob Tuytel, Rico Cilliers | CC0-1.0 | 0.7 MB |
 | [fancy_picture_frame_02](https://polyhaven.com/a/fancy_picture_frame_02) | model | Poly Haven | Rob Tuytel, Rico Cilliers | CC0-1.0 | 1.6 MB |
+| [fire_alarm](https://polyhaven.com/a/fire_alarm) | model | Poly Haven | Slinc | CC0-1.0 | 1.9 MB |
+| [football](https://polyhaven.com/a/football) | model | Poly Haven | Amal Kumar | CC0-1.0 | 2.6 MB |
 | [gallinera_chair](https://polyhaven.com/a/gallinera_chair) | model | Poly Haven | Ulan Cabanilla | CC0-1.0 | 2.2 MB |
 | [gallinera_table](https://polyhaven.com/a/gallinera_table) | model | Poly Haven | Ulan Cabanilla | CC0-1.0 | 1.8 MB |
 | [GothicBed_01](https://polyhaven.com/a/GothicBed_01) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 1.1 MB |
 | [GothicCabinet_01](https://polyhaven.com/a/GothicCabinet_01) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 1.0 MB |
 | [GothicCommode_01](https://polyhaven.com/a/GothicCommode_01) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 0.6 MB |
 | [GreenChair_01](https://polyhaven.com/a/GreenChair_01) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 0.6 MB |
+| [hand_truck](https://polyhaven.com/a/hand_truck) | model | Poly Haven | Mutanzom3D | CC0-1.0 | 3.0 MB |
+| [industrial_microscope](https://polyhaven.com/a/industrial_microscope) | model | Poly Haven | Lukas Walzer | CC0-1.0 | 2.3 MB |
+| [industrial_pastic_container](https://polyhaven.com/a/industrial_pastic_container) | model | Poly Haven | Galo Benivegna | CC0-1.0 | 1.5 MB |
 | [jug_01](https://polyhaven.com/a/jug_01) | model | Poly Haven | Kuutti Siitonen | CC0-1.0 | 1.2 MB |
+| [korean_fire_extinguisher_01](https://polyhaven.com/a/korean_fire_extinguisher_01) | model | Poly Haven | UM JOORIN | CC0-1.0 | 1.5 MB |
 | [lion_head](https://polyhaven.com/a/lion_head) | model | Poly Haven | Tina | CC0-1.0 | 3.1 MB |
 | [mantel_clock_01](https://polyhaven.com/a/mantel_clock_01) | model | Poly Haven | Yann Kervran, Rico Cilliers | CC0-1.0 | 2.3 MB |
 | [marble_bust_01](https://polyhaven.com/a/marble_bust_01) | model | Poly Haven | Rico Cilliers | CC0-1.0 | 0.9 MB |
+| [medical_box](https://polyhaven.com/a/medical_box) | model | Poly Haven | Ulan Cabanilla | CC0-1.0 | 1.9 MB |
+| [metal_jerrycan](https://polyhaven.com/a/metal_jerrycan) | model | Poly Haven | Sean Buckley | CC0-1.0 | 2.9 MB |
+| [metal_jerrycan_green](https://polyhaven.com/a/metal_jerrycan_green) | model | Poly Haven | Ulan Cabanilla | CC0-1.0 | 2.5 MB |
 | [metal_jug](https://polyhaven.com/a/metal_jug) | model | Poly Haven | Anzor Lezhava | CC0-1.0 | 1.7 MB |
+| [metal_office_desk](https://polyhaven.com/a/metal_office_desk) | model | Poly Haven | Ulan Cabanilla | CC0-1.0 | 1.5 MB |
+| [metal_stool_02](https://polyhaven.com/a/metal_stool_02) | model | Poly Haven | Ulan Cabanilla | CC0-1.0 | 2.4 MB |
+| [metal_tool_chest](https://polyhaven.com/a/metal_tool_chest) | model | Poly Haven | Yann Kervran, John Hutcheson | CC0-1.0 | 2.3 MB |
+| [metal_toolbox](https://polyhaven.com/a/metal_toolbox) | model | Poly Haven | Mateusz Sadek | CC0-1.0 | 2.6 MB |
 | [metal_trash_can](https://polyhaven.com/a/metal_trash_can) | model | Poly Haven | GurJas Studios | CC0-1.0 | 4.8 MB |
+| [mid_century_lounge_chair](https://polyhaven.com/a/mid_century_lounge_chair) | model | Poly Haven | Kuutti Siitonen | CC0-1.0 | 2.0 MB |
+| [modern_arm_chair_01](https://polyhaven.com/a/modern_arm_chair_01) | model | Poly Haven | Vibrant Nordic | CC0-1.0 | 2.6 MB |
+| [moon_rock_01](https://polyhaven.com/a/moon_rock_01) | model | Poly Haven | Greg Zaal, Rico Cilliers, Jenelle van Heerden, Dario Barresi | CC0-1.0 | 1.6 MB |
+| [old_military_compressor](https://polyhaven.com/a/old_military_compressor) | model | Poly Haven | Brian Speight | CC0-1.0 | 4.2 MB |
+| [old_tyre](https://polyhaven.com/a/old_tyre) | model | Poly Haven | MP | CC0-1.0 | 2.1 MB |
 | [ornate_mirror_01](https://polyhaven.com/a/ornate_mirror_01) | model | Poly Haven | James Ray Cock | CC0-1.0 | 0.6 MB |
 | [Ottoman_01](https://polyhaven.com/a/Ottoman_01) | model | Poly Haven | Caspian Fortune | CC0-1.0 | 0.6 MB |
+| [painted_wooden_bench](https://polyhaven.com/a/painted_wooden_bench) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 1.9 MB |
 | [painted_wooden_cabinet](https://polyhaven.com/a/painted_wooden_cabinet) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 1.8 MB |
 | [painted_wooden_chair_01](https://polyhaven.com/a/painted_wooden_chair_01) | model | Poly Haven | Kuutti Siitonen | CC0-1.0 | 0.5 MB |
+| [painted_wooden_table](https://polyhaven.com/a/painted_wooden_table) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 1.7 MB |
+| [plastic_container](https://polyhaven.com/a/plastic_container) | model | Poly Haven | PierreB3D | CC0-1.0 | 1.3 MB |
 | [plastic_crate_01](https://polyhaven.com/a/plastic_crate_01) | model | Poly Haven | PierreB3D | CC0-1.0 | 3.0 MB |
+| [plastic_monobloc_chair_01](https://polyhaven.com/a/plastic_monobloc_chair_01) | model | Poly Haven | Kuutti Siitonen | CC0-1.0 | 1.9 MB |
+| [portable_generator](https://polyhaven.com/a/portable_generator) | model | Poly Haven | James Ray Cock | CC0-1.0 | 3.3 MB |
+| [portable_welding_cart](https://polyhaven.com/a/portable_welding_cart) | model | Poly Haven | Georgii Gorbunov | CC0-1.0 | 2.7 MB |
+| [pot_enamel_01](https://polyhaven.com/a/pot_enamel_01) | model | Poly Haven | Kuutti Siitonen | CC0-1.0 | 1.7 MB |
 | [potted_plant_01](https://polyhaven.com/a/potted_plant_01) | model | Poly Haven | Rico Cilliers | CC0-1.0 | 6.0 MB |
 | [potted_plant_02](https://polyhaven.com/a/potted_plant_02) | model | Poly Haven | Rico Cilliers | CC0-1.0 | 2.5 MB |
 | [potted_plant_04](https://polyhaven.com/a/potted_plant_04) | model | Poly Haven | James Ray Cock | CC0-1.0 | 2.0 MB |
+| [power_box_01](https://polyhaven.com/a/power_box_01) | model | Poly Haven | Rico Cilliers, Yann Kervran | CC0-1.0 | 2.6 MB |
+| [propane_tank](https://polyhaven.com/a/propane_tank) | model | Poly Haven | Slinc | CC0-1.0 | 2.1 MB |
 | [Rockingchair_01](https://polyhaven.com/a/Rockingchair_01) | model | Poly Haven | Jorge Camacho | CC0-1.0 | 0.8 MB |
 | [round_wooden_table_01](https://polyhaven.com/a/round_wooden_table_01) | model | Poly Haven | Ulan Cabanilla | CC0-1.0 | 0.5 MB |
+| [rubber_boots](https://polyhaven.com/a/rubber_boots) | model | Poly Haven | L | CC0-1.0 | 1.9 MB |
+| [russian_food_cans_01](https://polyhaven.com/a/russian_food_cans_01) | model | Poly Haven | Kosan Aziz | CC0-1.0 | 1.4 MB |
+| [Shelf_01](https://polyhaven.com/a/Shelf_01) | model | Poly Haven | Gabriel Radić | CC0-1.0 | 0.6 MB |
 | [side_table_01](https://polyhaven.com/a/side_table_01) | model | Poly Haven | James Ray Cock | CC0-1.0 | 0.5 MB |
 | [side_table_tall_01](https://polyhaven.com/a/side_table_tall_01) | model | Poly Haven | James Ray Cock | CC0-1.0 | 1.5 MB |
 | [Sofa_01](https://polyhaven.com/a/Sofa_01) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 0.5 MB |
 | [sofa_02](https://polyhaven.com/a/sofa_02) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 0.4 MB |
+| [standing_chalkboard_01](https://polyhaven.com/a/standing_chalkboard_01) | model | Poly Haven | ParzivalCG | CC0-1.0 | 2.5 MB |
+| [steel_frame_shelves_03](https://polyhaven.com/a/steel_frame_shelves_03) | model | Poly Haven | Ulan Cabanilla | CC0-1.0 | 3.4 MB |
 | [tea_set_01](https://polyhaven.com/a/tea_set_01) | model | Poly Haven | James Ray Cock, Rico Cilliers, Jurita Burger | CC0-1.0 | 2.2 MB |
 | [Television_01](https://polyhaven.com/a/Television_01) | model | Poly Haven | Gabriel Radić | CC0-1.0 | 0.5 MB |
+| [television_02](https://polyhaven.com/a/television_02) | model | Poly Haven | Benny Weimer | CC0-1.0 | 1.2 MB |
+| [tool_cart](https://polyhaven.com/a/tool_cart) | model | Poly Haven | Savva Zakharov | CC0-1.0 | 3.0 MB |
+| [trashbag](https://polyhaven.com/a/trashbag) | model | Poly Haven | Benny Weimer | CC0-1.0 | 1.6 MB |
 | [treasure_chest](https://polyhaven.com/a/treasure_chest) | model | Poly Haven | Rico Cilliers | CC0-1.0 | 5.2 MB |
 | [Ukulele_01](https://polyhaven.com/a/Ukulele_01) | model | Poly Haven | Joseph Burgan | CC0-1.0 | 0.8 MB |
+| [utility_box_02](https://polyhaven.com/a/utility_box_02) | model | Poly Haven | James Ray Cock | CC0-1.0 | 1.9 MB |
 | [vintage_cabinet_01](https://polyhaven.com/a/vintage_cabinet_01) | model | Poly Haven | Rico Cilliers | CC0-1.0 | 2.7 MB |
 | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle) | model | Poly Haven | SV Garip | CC0-1.0 | 2.3 MB |
 | [vintage_grandfather_clock_01](https://polyhaven.com/a/vintage_grandfather_clock_01) | model | Poly Haven | Yann Kervran, James Ray Cock | CC0-1.0 | 2.3 MB |
+| [vintage_microwave](https://polyhaven.com/a/vintage_microwave) | model | Poly Haven | Adam Nekola | CC0-1.0 | 1.6 MB |
 | [vintage_oil_lamp](https://polyhaven.com/a/vintage_oil_lamp) | model | Poly Haven | Monsta3D | CC0-1.0 | 2.0 MB |
+| [vintage_radio_transceiver](https://polyhaven.com/a/vintage_radio_transceiver) | model | Poly Haven | Mateusz Sadek | CC0-1.0 | 6.0 MB |
+| [vintage_spacecraft_instrument](https://polyhaven.com/a/vintage_spacecraft_instrument) | model | Poly Haven | Michał Wiśniewski | CC0-1.0 | 3.5 MB |
 | [vintage_suitcase](https://polyhaven.com/a/vintage_suitcase) | model | Poly Haven | Maximilian Schuster | CC0-1.0 | 4.1 MB |
 | [wall_clock](https://polyhaven.com/a/wall_clock) | model | Poly Haven | PierreB3D | CC0-1.0 | 1.5 MB |
 | [WetFloorSign_01](https://polyhaven.com/a/WetFloorSign_01) | model | Poly Haven | Fran Calvente | CC0-1.0 | 0.3 MB |
+| [wheelchair_01](https://polyhaven.com/a/wheelchair_01) | model | Poly Haven | Garreth Dean | CC0-1.0 | 1.7 MB |
 | [wicker_basket_01](https://polyhaven.com/a/wicker_basket_01) | model | Poly Haven | Kuutti Siitonen | CC0-1.0 | 2.6 MB |
 | [wine_barrel_01](https://polyhaven.com/a/wine_barrel_01) | model | Poly Haven | James Ray Cock | CC0-1.0 | 0.9 MB |
 | [wine_bottles_01](https://polyhaven.com/a/wine_bottles_01) | model | Poly Haven | Rico Cilliers, Jurita Burger | CC0-1.0 | 3.7 MB |
 | [wooden_bucket_01](https://polyhaven.com/a/wooden_bucket_01) | model | Poly Haven | James Ray Cock | CC0-1.0 | 2.2 MB |
 | [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01) | model | Poly Haven | James Ray Cock | CC0-1.0 | 2.2 MB |
+| [wooden_military_crate](https://polyhaven.com/a/wooden_military_crate) | model | Poly Haven | Prabhjinder Singh | CC0-1.0 | 2.9 MB |
 | [wooden_stool_01](https://polyhaven.com/a/wooden_stool_01) | model | Poly Haven | Kuutti Siitonen | CC0-1.0 | 0.9 MB |
 | [wooden_table_02](https://polyhaven.com/a/wooden_table_02) | model | Poly Haven | Serhii Khromov | CC0-1.0 | 0.5 MB |
+| [worn_metal_rack](https://polyhaven.com/a/worn_metal_rack) | model | Poly Haven | Luca B | CC0-1.0 | 1.9 MB |
 | [beige_wall_001](https://polyhaven.com/a/beige_wall_001) | texture | Poly Haven | Dimitrios Savva, Rico Cilliers | CC0-1.0 | 1.4 MB |
+| [box_profile_metal_sheet](https://polyhaven.com/a/box_profile_metal_sheet) | texture | Poly Haven | Amal Kumar | CC0-1.0 | 6.5 MB |
+| [concrete_floor](https://polyhaven.com/a/concrete_floor) | texture | Poly Haven | eye-candy.xyz | CC0-1.0 | 10.5 MB |
+| [container_side](https://polyhaven.com/a/container_side) | texture | Poly Haven | Dimitrios Savva | CC0-1.0 | 6.0 MB |
+| [corrugated_iron](https://polyhaven.com/a/corrugated_iron) | texture | Poly Haven | Jenelle van Heerden, Dimitrios Savva | CC0-1.0 | 7.6 MB |
 | [dark_wood](https://polyhaven.com/a/dark_wood) | texture | Poly Haven | Dario Barresi, Dimitrios Savva, Rico Cilliers | CC0-1.0 | 6.8 MB |
 | [floral_jacquard](https://polyhaven.com/a/floral_jacquard) | texture | Poly Haven | colormass, Rico Cilliers | CC0-1.0 | 18.6 MB |
 | [herringbone_parquet](https://polyhaven.com/a/herringbone_parquet) | texture | Poly Haven | Jenelle van Heerden, Sergej Majboroda | CC0-1.0 | 7.5 MB |
 | [large_sandstone_blocks](https://polyhaven.com/a/large_sandstone_blocks) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 7.4 MB |
+| [linoleum_brown](https://polyhaven.com/a/linoleum_brown) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 7.8 MB |
 | [marble_tiles](https://polyhaven.com/a/marble_tiles) | texture | Poly Haven | Charlotte Baglioni | CC0-1.0 | 8.5 MB |
+| [metal_grate_rusty](https://polyhaven.com/a/metal_grate_rusty) | texture | Poly Haven | Rob Tuytel, Dimitrios Savva | CC0-1.0 | 10.7 MB |
 | [painted_plaster_wall](https://polyhaven.com/a/painted_plaster_wall) | texture | Poly Haven | Amal Kumar | CC0-1.0 | 8.9 MB |
+| [plywood](https://polyhaven.com/a/plywood) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 10.4 MB |
+| [polar_fleece](https://polyhaven.com/a/polar_fleece) | texture | Poly Haven | colormass, Rico Cilliers | CC0-1.0 | 8.9 MB |
+| [rubber_tiles](https://polyhaven.com/a/rubber_tiles) | texture | Poly Haven | Amal Kumar | CC0-1.0 | 6.7 MB |
+| [snow_02](https://polyhaven.com/a/snow_02) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 6.2 MB |
+| [white_planks_clean](https://polyhaven.com/a/white_planks_clean) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 6.3 MB |
 
 ## Microsoft Rocketbox notice
 
