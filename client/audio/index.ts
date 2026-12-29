@@ -1,11 +1,11 @@
 /** The game's sound. Everything is synthesised; there are no audio files. */
-import type { LoadedMap, MapStyle, Vec3 } from '../../shared/types.ts';
+import type { LoadedMap, MapStyle, Vec3, Weather } from '../../shared/types.ts';
 import type { AudioEngine, Sfx } from '../contracts.ts';
 import type { Samples } from './dsp.ts';
 import { MUSIC_RATE, renderTrack, type Track } from './music.ts';
 import { INTERFACE_SOUNDS, renderSfx, renderTaunt, SFX, TAUNT_RECIPES, TAUNT_SOUND } from './sfx.ts';
 import {
-  background, carryScale, describeSpace, impulse, mixFor, occlusion, PROBE_DIRS, PROBE_RANGE, UNKNOWN_SPACE,
+  background, carryScale, describeSpace, impulse, mixFor, occlusion, PROBE_DIRS, PROBE_RANGE, UNKNOWN_SPACE, weatherMix,
   type Probe, type Reverb,
 } from './space.ts';
 
@@ -50,6 +50,7 @@ interface Graph {
   treble: BiquadFilterNode;
   echoes: Record<Reverb, GainNode>;
   wind: GainNode;
+  rain: GainNode;
   hum: GainNode;
 }
 
@@ -103,7 +104,7 @@ function buildGraph(ctx: AudioContext): Graph {
     world.connect(send);
     return send;
   };
-  const bed = (kind: 'wind' | 'hum') => {
+  const bed = (kind: 'wind' | 'hum' | 'rain') => {
     const source = ctx.createBufferSource();
     source.buffer = toBuffer(ctx, [0, 1].map((c) => background(kind, c, MUSIC_RATE)), MUSIC_RATE);
     source.loop = true;
@@ -115,7 +116,7 @@ function buildGraph(ctx: AudioContext): Graph {
   return {
     ctx, master, sfx, music, ducker: gain(1, music), world, presence, treble,
     echoes: { room: echo('room'), hall: echo('hall'), street: echo('street') },
-    wind: bed('wind'), hum: bed('hum'),
+    wind: bed('wind'), hum: bed('hum'), rain: bed('rain'),
   };
 }
 
@@ -125,6 +126,7 @@ export function createAudio(): MapAudioEngine {
   let volumes = { master: 1, sfx: 1, music: 1 };
   let style: MapStyle = 'poster';
   let inMap = false;
+  let weather: Weather | undefined;
   let probe: Probe | null = null;
   let carry = 1;
   let ear: Vec3 = [0, 0, 0];
@@ -153,7 +155,9 @@ export function createAudio(): MapAudioEngine {
   function applySpace(seconds: number): void {
     if (!graph) return;
     const now = graph.ctx.currentTime;
-    const mix = mixFor(measured >= PROBE_DIRS.length ? describeSpace(distances) : UNKNOWN_SPACE);
+    const space = measured >= PROBE_DIRS.length ? describeSpace(distances) : UNKNOWN_SPACE;
+    const mix = mixFor(space);
+    const storm = weatherMix(inMap ? weather : undefined, space);
     const natural = style === 'natural';
     // Poster maps are a stage set: lighter echoes and hardly any weather.
     const wet = inMap ? (natural ? 1 : 0.6) : 0;
@@ -162,7 +166,8 @@ export function createAudio(): MapAudioEngine {
     to(graph.echoes.room.gain, mix.room * wet);
     to(graph.echoes.hall.gain, mix.hall * wet);
     to(graph.echoes.street.gain, mix.street * wet);
-    to(graph.wind.gain, mix.wind * air);
+    to(graph.wind.gain, mix.wind * air + storm.wind);
+    to(graph.rain.gain, storm.rain);
     to(graph.hum.gain, mix.hum * air * 0.6);
     // Poster maps sound like a wireless set; natural maps are left alone.
     to(graph.presence.gain, natural ? 0 : 3);
@@ -362,6 +367,7 @@ export function createAudio(): MapAudioEngine {
       const before = style;
       inMap = map !== null;
       style = map?.def.look.style ?? 'poster';
+      weather = map?.def.weather;
       // A realistic map sounds like a natural one.
       if (style === 'realistic') style = 'natural';
       probe = world ?? null;

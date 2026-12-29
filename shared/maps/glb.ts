@@ -1,7 +1,7 @@
 import { GLB_LIMITS, SETTING_LIMITS } from '../constants.ts';
 import { getProp, PROPS } from '../props/catalog.ts';
 import { createRng } from '../rng.ts';
-import type { LoadedMap, MapDef, MapLook, PropChoices, PropDef, PropPlacement, Spawn, Vec3 } from '../types.ts';
+import type { LoadedMap, MapDef, MapLook, PropChoices, PropDef, PropPlacement, Spawn, Vec3, Weather } from '../types.ts';
 import { applyPropChoices } from './glb-assets.ts';
 import { checkGltf, type Gltf, INSTANCING, type Json, MapImportError, readContainer } from './glb-file.ts';
 import { type FloorSpot, floorsUnder, openFloor } from './glb-floor.ts';
@@ -185,6 +185,7 @@ async function parse(
     ? [players[0], players[1]] : width < 25 ? [2, 6] : width < 60 ? [4, 12] : [6, 16];
   const hunt = extras.suggestedHunt;
   const [shortest, longest] = SETTING_LIMITS.huntSeconds;
+  const weather = readWeather(extras.weather);
   const def: MapDef = {
     id: opts.id,
     name: cleanText(opts.name, 40) || 'Imported map',
@@ -205,8 +206,22 @@ async function parse(
     ...(applied && { propChoices: applied }),
     suggestedPlayers: suggested,
     ...(Number.isInteger(hunt) && hunt >= shortest && hunt <= longest && { suggestedHunt: hunt as number }),
+    ...(weather && { weather }),
   };
   return { map: { def, triangles }, warnings };
+}
+
+/** The fastest wind a map may ask for, metres per second: a full gale. */
+export const MAX_WIND = 30;
+
+/** `weather` from a scene's extras, or nothing if it is not rain or snow that falls. */
+export function readWeather(v: unknown): Weather | undefined {
+  const w = objectOf(v);
+  if ((w.kind !== 'rain' && w.kind !== 'snow') || !Number.isFinite(w.amount) || w.amount <= 0) return undefined;
+  const wind: unknown = w.wind;
+  const blows = Array.isArray(wind) && wind.length === 2 && wind.every((n) => Number.isFinite(n)) && Math.hypot(wind[0], wind[1]) > 0;
+  const clamp = blows ? Math.min(1, MAX_WIND / Math.hypot(wind[0], wind[1])) : 1;
+  return { kind: w.kind, amount: Math.min(1, w.amount), ...(blows && { wind: [wind[0] * clamp, wind[1] * clamp] as [number, number] }) };
 }
 
 /** Control characters out, spaces tidied, length capped. */
