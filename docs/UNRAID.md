@@ -67,3 +67,7 @@ set *Config Type* to **Variable**, *Name* to `Admin's Discord user ID`, *Key* to
 Sign in to the game with Discord. **Admin** appears at the top of the home screen, and
 **Admin menu** in the settings window during a game. If it does not, look in the container's log:
 its line `Propergander is running` should include `"admins":1`.
+
+To let in only players who sign in with Discord, open **Sign-in** in the admin menu and turn off
+**Let people play as guests**. If Discord sign-in ever stops working and nobody can get in, empty
+**Discord client ID** and **Discord client secret** in the container's settings: guests can then play again.

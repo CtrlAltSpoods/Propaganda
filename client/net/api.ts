@@ -1,6 +1,6 @@
 /** The HTTP API. Every failure is an Error whose message can be shown to the player. */
 import type { CustomSounds, SoundId } from '../../shared/sounds.ts';
-import type { BanRecord, Identity, MapSummary, PropChoices, RoomSummary } from '../../shared/types.ts';
+import type { BanRecord, Identity, MapSummary, PropChoices, RoomSummary, ServerSettings } from '../../shared/types.ts';
 
 const OFFLINE = 'The Ministry is not answering. Check your connection and try again.';
 
@@ -55,7 +55,7 @@ const json = (method: string, data?: unknown): RequestInit => ({
 });
 
 export const api = {
-  me: () => call<{ identity: Identity | null; discordEnabled: boolean; admin?: boolean }>('/api/me'),
+  me: () => call<{ identity: Identity | null; discordEnabled: boolean; admin?: boolean; guestsOff?: boolean }>('/api/me'),
   guest: (name: string) => call<{ identity: Identity }>('/api/guest', json('POST', { name })),
   logout: () => call<unknown>('/api/logout', json('POST')),
   rooms: () => call<RoomSummary[]>('/api/rooms'),
@@ -67,6 +67,10 @@ export const api = {
   liftBan: (id: string) => call<BanRecord[]>(`/api/admin/bans/${encodeURIComponent(id)}/lift`, json('POST')),
   extendBan: (id: string) => call<BanRecord[]>(`/api/admin/bans/${encodeURIComponent(id)}/extend`, json('POST')),
   forgetBan: (id: string) => call<BanRecord[]>(`/api/admin/bans/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  /** Admin only, both. */
+  serverSettings: () => call<ServerSettings>('/api/admin/settings'),
+  changeServerSettings: (next: ServerSettings) => call<ServerSettings>('/api/admin/settings', json('PUT', next)),
 
   propChoices: (id: string) => call<PropChoices>(`/api/maps/${encodeURIComponent(id)}/props`),
   savePropChoices: (id: string, choices: PropChoices) =>

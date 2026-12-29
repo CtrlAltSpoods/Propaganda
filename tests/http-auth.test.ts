@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket, type RawData } from 'ws';
 import { cleanName } from '../server/auth/name.ts';
 import { createBanBook } from '../server/admin/bans.ts';
+import { openSettings } from '../server/admin/settings.ts';
 import { createSigner } from '../server/auth/session.ts';
 import type { Hub, Logger, MapStore } from '../server/contracts.ts';
 import { createApp } from '../server/http/app.ts';
@@ -45,7 +46,7 @@ async function start(opts: {
   const attached: { ws: WebSocket; identity: Identity; device?: string | null }[] = [];
   const hub: Hub = {
     attach: (ws, identity, device) => { attached.push({ ws, identity, device }); ws.send('attached'); },
-    publicRooms: () => [], stats: () => ({ rooms: 0, players: 0 }), close: () => {},
+    inRoom: () => false, publicRooms: () => [], stats: () => ({ rooms: 0, players: 0 }), close: () => {},
   };
   const maps: MapStore = {
     list: () => [], has: () => false, get: async () => null, glbPath: () => null, remove: async () => false,
@@ -58,8 +59,9 @@ async function start(opts: {
   const log = memoryLog();
   const config = readConfig({ DATA_DIR: path.join(dir, 'data'), PUBLIC_URL: 'http://game.test', ...opts.env }, log);
   const bans = await createBanBook({ file: path.join(dir, 'data', 'bans.json'), log, admins: config.admins });
+  const settings = await openSettings({ file: path.join(dir, 'data', 'settings.json'), log, discord: config.discord !== null });
   const app = await createApp({
-    config, sessionSecret: 's'.repeat(32), maps, hub, bans, log, clientDir, fetch: opts.fetch, maxUploadBytes: opts.maxUploadBytes,
+    config, sessionSecret: 's'.repeat(32), maps, hub, bans, settings, log, clientDir, fetch: opts.fetch, maxUploadBytes: opts.maxUploadBytes,
   });
   const port = await app.listen(0);
   cleanups.push(() => app.close());

@@ -19,7 +19,7 @@ export { usePropIcons } from './icons.ts';
 export { useHunterIcons } from './levels.ts';
 
 const initial = (): UiState => ({
-  screen: 'boot', connection: 'offline', me: null, discordEnabled: false, admin: false, rooms: [], maps: [], room: null, bans: [], download: null, hud: null,
+  screen: 'boot', connection: 'offline', me: null, discordEnabled: false, guestsOff: false, admin: false, rooms: [], maps: [], room: null, bans: [], download: null, hud: null,
   scoreboardOpen: false, menuOpen: false, chatOpen: false, result: null, progress: null,
   settings: { sensitivity: 1, invertY: false, fov: 75, quality: 'medium', master: 0.8, sfx: 0.8, music: 0.5, showFps: false, voice: 1, voiceMode: 'push', voiceMic: false },
 });

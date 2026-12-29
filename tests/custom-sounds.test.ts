@@ -11,6 +11,7 @@ import { TAUNT_NAMES } from '../client/contracts.ts';
 import { tauntNames } from '../client/ui/taunts.ts';
 import { createSigner } from '../server/auth/session.ts';
 import { createBanBook } from '../server/admin/bans.ts';
+import { openSettings } from '../server/admin/settings.ts';
 import type { Hub, Logger, MapStore } from '../server/contracts.ts';
 import { createApp } from '../server/http/app.ts';
 import { readConfig } from '../server/http/config.ts';
@@ -117,11 +118,12 @@ async function start(dir?: string) {
     await mkdir(path.join(dir, 'dist'));
   }
   const quiet: Logger = { info() {}, warn() {}, error() {} };
-  const hub: Hub = { attach() {}, publicRooms: () => [], stats: () => ({ rooms: 0, players: 0 }), close() {} };
+  const hub: Hub = { attach() {}, inRoom: () => false, publicRooms: () => [], stats: () => ({ rooms: 0, players: 0 }), close() {} };
   const maps = { list: () => [], has: () => false } as unknown as MapStore;
   const config = readConfig({ DATA_DIR: path.join(dir, 'data'), DISCORD_CLIENT_ID: '1', DISCORD_CLIENT_SECRET: '2', ADMIN_DISCORD_ID: BOSS }, quiet);
   const bans = await createBanBook({ file: path.join(dir, 'data', 'bans.json'), log: quiet, admins: config.admins });
-  const app = await createApp({ bans, config, sessionSecret: SECRET, maps, hub, log: quiet, clientDir: path.join(dir, 'dist') });
+  const settings = await openSettings({ file: path.join(dir, 'settings.json'), log: quiet, discord: config.discord !== null });
+  const app = await createApp({ bans, settings, config, sessionSecret: SECRET, maps, hub, log: quiet, clientDir: path.join(dir, 'dist') });
   const port = await app.listen(0);
   cleanups.push(() => app.close());
   const call = (url: string, who = '', init: RequestInit = {}) => fetch(`http://127.0.0.1:${port}${url}`, { ...init, headers: { cookie: who } });

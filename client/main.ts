@@ -117,6 +117,12 @@ function request(msg: ClientMsg): void {
 const actions: UiActions = {
   admin: {
     bans: api.bans, liftBan: api.liftBan, extendBan: api.extendBan, forgetBan: api.forgetBan,
+    settings: api.serverSettings,
+    async changeSettings(next) {
+      const now = await api.changeServerSettings(next);
+      await refreshSignIn();
+      return now;
+    },
     sounds: refreshSounds,
     async saveSound(id, file, onProgress) {
       const problem = sizeProblem(id, file.size);
@@ -128,7 +134,13 @@ const actions: UiActions = {
     resetSound: async (id) => useSounds(await api.resetSound(id)),
   },
   async playAsGuest(name) {
-    me = (await api.guest(name)).identity;
+    try {
+      me = (await api.guest(name)).identity;
+    } catch (err) {
+      // Guests may have been turned off since this page was opened.
+      await refreshSignIn();
+      throw err;
+    }
     ui.set({ admin: false });
     enterHome();
   },
@@ -472,6 +484,8 @@ function onMessage(msg: ServerMsg): void {
         me = null;
         ui.set({ me: null, admin: false });
         setRoom(null);
+        // Perhaps the admin turned guests off; then the title screen must ask for Discord.
+        void refreshSignIn();
       } else if (msg.code === 'replaced' || msg.code === 'version') {
         // Open in another tab, or this page is out of date: do not fight over the seat.
         connection.stop();
@@ -482,6 +496,16 @@ function onMessage(msg: ServerMsg): void {
         history.replaceState(null, '', location.pathname);
       }
       break;
+  }
+}
+
+/** Learns again which ways of signing in the server offers. */
+async function refreshSignIn(): Promise<void> {
+  try {
+    const { discordEnabled, guestsOff } = await api.me();
+    ui.set({ discordEnabled, guestsOff: guestsOff === true });
+  } catch {
+    // Kept as it was.
   }
 }
 
@@ -530,14 +554,14 @@ async function boot(): Promise<void> {
   wantRoom ??= stored;
   if (sessionStorage.getItem(WATCH_KEY) && wantRoom === stored) wantWatch = true;
   sessionStorage.removeItem(WATCH_KEY);
-  if (new URLSearchParams(location.search).get('error') === 'discord') {
-    ui.toast('Discord sign-in did not work. You can still play as a guest.', 'bad');
-    history.replaceState(null, '', location.pathname);
-  }
   for (let wait = 1000; ; wait = Math.min(wait * 2, 8000)) {
     try {
       const res = await api.me();
-      ui.set({ discordEnabled: res.discordEnabled, admin: res.admin === true });
+      ui.set({ discordEnabled: res.discordEnabled, guestsOff: res.guestsOff === true, admin: res.admin === true });
+      if (new URLSearchParams(location.search).get('error') === 'discord') {
+        ui.toast(`Discord sign-in did not work. ${res.guestsOff ? 'Try again.' : 'You can still play as a guest.'}`, 'bad');
+        history.replaceState(null, '', location.pathname);
+      }
       me = res.identity;
       break;
     } catch {

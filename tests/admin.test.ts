@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WebSocket } from 'ws';
 import { createBanBook, MAX_PAST, PAST_MS } from '../server/admin/bans.ts';
+import { openSettings } from '../server/admin/settings.ts';
 import { createSigner } from '../server/auth/session.ts';
 import type { Logger, MapStore } from '../server/contracts.ts';
 import { createHub } from '../server/game/hub.ts';
@@ -44,8 +45,9 @@ async function start(env: Record<string, string>) {
   const config = readConfig({ DATA_DIR: path.join(dir, 'data'), ...env }, log);
   const file = path.join(dir, 'data', 'bans.json');
   const bans = await createBanBook({ file, log, admins: config.admins });
-  const hub = createHub({ maps, log, bans, manualTick: true });
-  const app = await createApp({ config, sessionSecret: SECRET, maps, hub, bans, log, clientDir: path.join(dir, 'dist') });
+  const settings = await openSettings({ file: path.join(dir, 'data', 'settings.json'), log, discord: config.discord !== null });
+  const hub = createHub({ maps, log, bans, guestsAllowed: settings.guestsAllowed, manualTick: true });
+  const app = await createApp({ config, sessionSecret: SECRET, maps, hub, bans, settings, log, clientDir: path.join(dir, 'dist') });
   const port = await app.listen(0);
   cleanups.push(() => app.close());
   const call = (url: string, who: string, init: RequestInit = {}) =>
@@ -65,7 +67,7 @@ async function start(env: Record<string, string>) {
       hub.tick();
       return last('error')?.code ?? (last('room') ? 'in' : 'nothing');
     };
-    return { say, last, enter };
+    return { say, last, enter, ws };
   };
   return { call, log, bans, file, play };
 }
@@ -256,5 +258,80 @@ describe('bans through the server', () => {
 
     expect(s.bans.lift(id)).toBe('ok');
     expect(eve.enter({ t: 'watch', code })).toBe('in');
+  });
+});
+
+describe('the guest switch', () => {
+  const change = (guests: unknown) => ({ method: 'PUT', body: JSON.stringify({ guests }) });
+
+  it('refuses guests everywhere but in the room they are in', async () => {
+    const s = await start({ ...DISCORD, ADMIN_DISCORD_ID: BOSS });
+    const boss = cookie(discord(BOSS)), ada = cookie(guest('g_ada')), bea = cookie(guest('g_bea', 'Bea'));
+    const me = async (who: string) => (await (await s.call('/api/me', who)).json()) as { identity: Identity | null; guestsOff?: boolean };
+    const signIn = () => s.call('/api/guest', '', { method: 'POST', body: '{"name":"New"}' });
+    expect(await me(bea)).not.toHaveProperty('guestsOff');
+    expect((await signIn()).status).toBe(200);
+
+    const host = s.play(guest('g_ada')), idle = s.play(guest('g_bea', 'Bea')), friend = s.play(discord(OTHER, 'Friend'));
+    expect(host.enter({ t: 'create', settings: { mapId: 'field' } })).toBe('in');
+    const { code } = host.last('room')!.room;
+
+    for (const who of [ada, cookie(discord(OTHER)), '']) expect((await s.call('/api/admin/settings', who, change(false))).status).toBeGreaterThan(400);
+    expect((await s.call('/api/admin/settings', boss, change('no'))).status).toBe(400);
+    const done = await s.call('/api/admin/settings', boss, change(false));
+    expect([done.status, await done.json()]).toEqual([200, { guests: false }]);
+
+    const refused = await signIn();
+    expect([refused.status, refused.headers.getSetCookie()]).toEqual([403, []]);
+    for (const msg of [{ t: 'join', code }, { t: 'quick' }, { t: 'create', settings: {} }] as ClientMsg[]) expect(idle.enter(msg)).toBe('not_signed_in');
+    expect(await me(bea)).toMatchObject({ identity: null, guestsOff: true });
+    expect((await s.call('/api/maps?name=x', bea, { method: 'POST', body: 'glTF' })).status).toBe(401);
+
+    // Whoever is in a room keeps it, through a lost connection too.
+    expect((await me(ada)).identity?.id).toBe('g_ada');
+    expect(friend.enter({ t: 'join', code })).toBe('in');
+    host.ws.emit('close');
+    const back = s.play(guest('g_ada'));
+    expect(back.last('room')!.room.players.find((p) => p.id === 'g_ada')!.connected).toBe(true);
+    expect(back.enter({ t: 'join', code })).toBe('in');
+    back.say({ t: 'leave' });
+    expect(back.enter({ t: 'join', code })).toBe('not_signed_in');
+    expect((await me(ada)).identity).toBeNull();
+
+    await s.call('/api/admin/settings', boss, change(true));
+    expect(await me(ada)).toMatchObject({ identity: { id: 'g_ada' } });
+    expect(idle.enter({ t: 'join', code })).toBe('in');
+  });
+
+  it('cannot be turned off where there is no Discord sign-in', async () => {
+    // An admin who signed in before Discord was taken away.
+    const s = await start({ ADMIN_DISCORD_ID: BOSS });
+    expect((await s.call('/api/admin/settings', cookie(discord(BOSS)), change(false))).status).toBe(409);
+  });
+
+  it('outlives a restart, but lets guests in while Discord is not set up', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'propergander-settings-'));
+    cleanups.push(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
+    const file = path.join(dir, 'deeper', 'settings.json'), log = memoryLog();
+    const open = (withDiscord: boolean) => openSettings({ file, log, discord: withDiscord });
+    const first = await open(true);
+    expect(first.guestsAllowed()).toBe(true);
+    expect(await first.change({ guests: false })).toBe(true);
+    expect((await open(true)).guestsAllowed()).toBe(false);
+    expect((await open(false)).guestsAllowed()).toBe(true);
+    expect(log.lines.at(-1)).toContain('guests may play');
+    expect((await open(true)).guestsAllowed()).toBe(false);
+    await writeFile(file, '{');
+    expect((await open(true)).guestsAllowed()).toBe(true);
+    expect(await readFile(`${file}.broken`, 'utf8')).toBe('{');
+  });
+
+  it('changes nothing when it cannot be saved', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'propergander-settings-'));
+    cleanups.push(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
+    const book = await openSettings({ file: path.join(dir, 'settings.json'), log: memoryLog(), discord: true });
+    await mkdir(path.join(dir, 'settings.json.tmp'));
+    expect(await book.change({ guests: false })).toBe(false);
+    expect(book.guestsAllowed()).toBe(true);
   });
 });

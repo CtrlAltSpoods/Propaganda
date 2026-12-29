@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBanBook } from '../server/admin/bans.ts';
+import { openSettings } from '../server/admin/settings.ts';
 import type { Hub, Logger } from '../server/contracts.ts';
 import { createApp } from '../server/http/app.ts';
 import { readConfig } from '../server/http/config.ts';
@@ -108,11 +109,12 @@ describe('the server', () => {
 
   it('serves files for good by their hash, and nothing outside the folder', async () => {
     const maps = await createMapStore({ dir: join(root, 'maps'), log });
-    const hub: Hub = { attach: () => {}, publicRooms: () => [], stats: () => ({ rooms: 0, players: 0 }), close: () => {} };
+    const hub: Hub = { attach: () => {}, inRoom: () => false, publicRooms: () => [], stats: () => ({ rooms: 0, players: 0 }), close: () => {} };
     await writeFile(join(root, 'private.txt'), 'private');
     const config = readConfig({ DATA_DIR: join(root, 'data') }, log);
     const bans = await createBanBook({ file: join(root, 'bans.json'), log, admins: config.admins });
-    const app = await createApp({ config, sessionSecret: 's'.repeat(32), maps, hub, bans, log, clientDir: join(root, 'dist'), packsDir: dir });
+    const settings = await openSettings({ file: join(root, 'settings.json'), log, discord: false });
+    const app = await createApp({ config, sessionSecret: 's'.repeat(32), maps, hub, bans, settings, log, clientDir: join(root, 'dist'), packsDir: dir });
     try {
       const base = `http://127.0.0.1:${await app.listen(0)}`;
       const file = await fetch(base + packUrl(index, 'inn/map.glb'));
