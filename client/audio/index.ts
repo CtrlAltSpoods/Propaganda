@@ -1,13 +1,13 @@
 /** The game's sound. The defaults are all synthesised; the admin may put files in their place. */
 import { isMusic, maxSeconds, SOUND_IDS, type CustomSounds, type SoundId } from '../../shared/sounds.ts';
-import type { LoadedMap, MapStyle, Vec3 } from '../../shared/types.ts';
+import type { LoadedMap, MapStyle, Vec3, Weather } from '../../shared/types.ts';
 import type { AudioEngine, Sfx } from '../contracts.ts';
 import { BadSound, BED_LEVEL, decode, MUSIC_LEVEL, prepareEffect, songGain } from './custom.ts';
 import type { Samples } from './dsp.ts';
 import { MUSIC_RATE, renderTrack, type Track } from './music.ts';
 import { INTERFACE_SOUNDS, renderSfx, renderTaunt, SFX, TAUNT_RECIPES, TAUNT_SOUND } from './sfx.ts';
 import {
-  background, carryScale, describeSpace, impulse, mixFor, occlusion, PROBE_DIRS, PROBE_RANGE, UNKNOWN_SPACE,
+  background, carryScale, describeSpace, impulse, mixFor, occlusion, PROBE_DIRS, PROBE_RANGE, UNKNOWN_SPACE, weatherMix,
   type Probe, type Reverb,
 } from './space.ts';
 
@@ -35,10 +35,11 @@ const PROBE_EVERY = 0.04;
 /** The background is hardly heard on purpose, so it is louder when played on its own. */
 const BED_AUDITION = 4;
 
-type Bed = 'wind' | 'hum';
-const isBed = (id: SoundId): id is 'bed_wind' | 'bed_hum' => id.startsWith('bed_');
+type Bed = 'wind' | 'hum' | 'rain';
+const isBed = (id: SoundId): id is `bed_${Bed}` => id.startsWith('bed_');
 const isTaunt = (id: SoundId) => id.startsWith('taunt_');
 const tauntId = (id: number) => `taunt_${id + 1}` as SoundId;
+const bedOf = (id: `bed_${Bed}`) => id.slice('bed_'.length) as Bed;
 const trackOf = (id: SoundId) => id.slice('music_'.length) as Track;
 const levelOf = (id: SoundId) => (isBed(id) ? BED_LEVEL : isTaunt(id) ? TAUNT_SOUND.level : SFX[id as Sfx].level);
 
@@ -68,6 +69,7 @@ interface Graph {
   treble: BiquadFilterNode;
   echoes: Record<Reverb, GainNode>;
   wind: GainNode;
+  rain: GainNode;
   hum: GainNode;
   beds: Record<Bed, AudioBufferSourceNode>;
 }
@@ -124,11 +126,12 @@ function buildGraph(ctx: AudioContext): Graph {
   };
   const wind = gain(0, sfx);
   const hum = gain(0, sfx);
+  const rain = gain(0, sfx);
   return {
     ctx, master, sfx, music, ducker: gain(1, music), world, presence, treble,
     echoes: { room: echo('room'), hall: echo('hall'), street: echo('street') },
-    wind, hum,
-    beds: { wind: loop(ctx, defaultBed(ctx, 'wind'), wind), hum: loop(ctx, defaultBed(ctx, 'hum'), hum) },
+    wind, hum, rain,
+    beds: { wind: loop(ctx, defaultBed(ctx, 'wind'), wind), hum: loop(ctx, defaultBed(ctx, 'hum'), hum), rain: loop(ctx, defaultBed(ctx, 'rain'), rain) },
   };
 }
 
@@ -150,6 +153,7 @@ export function createAudio(): MapAudioEngine {
   let volumes = { master: 1, sfx: 1, music: 1 };
   let style: MapStyle = 'poster';
   let inMap = false;
+  let weather: Weather | undefined;
   let probe: Probe | null = null;
   let carry = 1;
   let ear: Vec3 = [0, 0, 0];
@@ -192,7 +196,9 @@ export function createAudio(): MapAudioEngine {
   function applySpace(seconds: number): void {
     if (!graph) return;
     const now = graph.ctx.currentTime;
-    const mix = mixFor(measured >= PROBE_DIRS.length ? describeSpace(distances) : UNKNOWN_SPACE);
+    const space = measured >= PROBE_DIRS.length ? describeSpace(distances) : UNKNOWN_SPACE;
+    const mix = mixFor(space);
+    const storm = weatherMix(inMap ? weather : undefined, space);
     const natural = style === 'natural';
     // Poster maps are a stage set: lighter echoes and hardly any weather.
     const wet = inMap ? (natural ? 1 : 0.6) : 0;
@@ -201,7 +207,8 @@ export function createAudio(): MapAudioEngine {
     to(graph.echoes.room.gain, mix.room * wet);
     to(graph.echoes.hall.gain, mix.hall * wet);
     to(graph.echoes.street.gain, mix.street * wet);
-    to(graph.wind.gain, mix.wind * air);
+    to(graph.wind.gain, mix.wind * air + storm.wind);
+    to(graph.rain.gain, storm.rain);
     to(graph.hum.gain, mix.hum * air * 0.6);
     // Poster maps sound like a wireless set; natural maps are left alone.
     to(graph.presence.gain, natural ? 0 : 3);
@@ -294,9 +301,9 @@ export function createAudio(): MapAudioEngine {
   }
 
   /** Puts the right loop under the map's background. */
-  function layBed(id: 'bed_wind' | 'bed_hum'): void {
+  function layBed(id: `bed_${Bed}`): void {
     const { ctx, beds } = graph!;
-    const kind = id === 'bed_wind' ? 'wind' : 'hum';
+    const kind = bedOf(id);
     beds[kind].stop();
     beds[kind].disconnect();
     beds[kind] = loop(ctx, effects.get(id)?.buffer ?? defaultBed(ctx, kind), graph![kind]);
@@ -464,7 +471,7 @@ export function createAudio(): MapAudioEngine {
       return { buffer: makeEffect(id, channels, b.sampleRate), gain: 1 };
     }
     if (isMusic(id)) return { buffer: tracks.get(trackOf(id)) ?? await compose(trackOf(id)), gain: 1 };
-    if (isBed(id)) return { buffer: defaultBed(graph!.ctx, id === 'bed_wind' ? 'wind' : 'hum'), gain: 1 };
+    if (isBed(id)) return { buffer: defaultBed(graph!.ctx, bedOf(id)), gain: 1 };
     if (isTaunt(id)) return { buffer: tauntBuffer(Number(id.slice('taunt_'.length)) - 1), gain: 1 };
     return { buffer: sfxBuffer(id as Sfx, 0), gain: 1 };
   }
@@ -525,6 +532,7 @@ export function createAudio(): MapAudioEngine {
       const before = style;
       inMap = map !== null;
       style = map?.def.look.style ?? 'poster';
+      weather = map?.def.weather;
       // A realistic map sounds like a natural one.
       if (style === 'realistic') style = 'natural';
       probe = world ?? null;

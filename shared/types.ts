@@ -152,6 +152,15 @@ export interface MapLook {
   ambientIntensity: number;
 }
 
+/** Rain or snow falling on a map, wherever the sky is open above. */
+export interface Weather {
+  kind: 'rain' | 'snow';
+  /** 0 = none, 1 = a downpour or a blizzard. */
+  amount: number;
+  /** The wind along x and z, metres per second. Absent means still air. */
+  wind?: [number, number];
+}
+
 export interface MapDef {
   id: string;
   name: string;
@@ -179,6 +188,8 @@ export interface MapDef {
   suggestedPlayers?: [number, number];
   /** Seconds to hunt that suit the map. A room uses them until its host sets a length. */
   suggestedHunt?: number;
+  /** Maps read from a GLB only: `weather` in the scene's extras. Absent means a dry day. */
+  weather?: Weather;
 }
 
 /** A map ready for use. Maps read from a GLB also carry their collision triangles. */

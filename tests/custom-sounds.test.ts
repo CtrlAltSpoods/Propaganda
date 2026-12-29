@@ -221,7 +221,7 @@ const tone = (seconds: number, gain: number, before = 0) =>
 
 describe('playback', () => {
   it('covers every default sound', () => {
-    const expected = [...Object.keys(SFX), ...Array.from({ length: TAUNT_COUNT }, (_, i) => `taunt_${i + 1}`), 'music_menu', 'music_hiding', 'music_hunting', 'bed_wind', 'bed_hum'];
+    const expected = [...Object.keys(SFX), ...Array.from({ length: TAUNT_COUNT }, (_, i) => `taunt_${i + 1}`), 'music_menu', 'music_hiding', 'music_hunting', 'bed_wind', 'bed_hum', 'bed_rain'];
     expect([...SOUND_IDS].sort()).toEqual(expected.sort());
   });
 
@@ -262,7 +262,7 @@ describe('playback', () => {
       expect(steadyLoudness(step.value, MUSIC_RATE) / MUSIC_LEVEL[track]).toBeCloseTo(1, 1);
       expect(songGain(step.value, MUSIC_RATE, MUSIC_LEVEL[track])).toBeCloseTo(1, 1);
     }
-    for (const kind of ['wind', 'hum'] as const) {
+    for (const kind of ['wind', 'hum', 'rain'] as const) {
       expect(steadyLoudness([background(kind, 0, MUSIC_RATE), background(kind, 1, MUSIC_RATE)], MUSIC_RATE) / BED_LEVEL).toBeCloseTo(1, 0);
     }
     // One crash does not make the rest of a piece faint.

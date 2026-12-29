@@ -40,6 +40,7 @@ const SOUNDS: Record<SoundId, [name: string, when: string]> = {
   ui_click: ['Button pressed', 'In every menu.'],
   ui_error: ['Not possible', 'Something was refused.'],
   bed_wind: ['Wind', 'Faint, outdoors. Repeats without end.'],
+  bed_rain: ['Rain', 'On maps where it rains. Repeats without end.'],
   bed_hum: ['Indoor hum', 'Faint, indoors. Repeats without end.'],
 };
 const GROUPS: [string, (id: SoundId) => boolean][] = [

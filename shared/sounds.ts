@@ -10,7 +10,7 @@ const SECONDS = {
   disguise: 3, decoy: 3, decoy_break: 3, leaflets: 3, megaphone: 5, lock: 3,
   footstep: 1, jump: 1, land: 1,
   ui_hover: 1, ui_click: 1, ui_error: 1,
-  bed_wind: 30, bed_hum: 30,
+  bed_wind: 30, bed_hum: 30, bed_rain: 30,
 } as const;
 
 export type SoundId = keyof typeof SECONDS;
