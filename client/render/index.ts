@@ -23,7 +23,7 @@ import { MENU_FRAME, MENU_ID, MENU_STILL, menuCast, menuStage } from './menu-sta
 import { People } from './people.ts';
 import { findProbes, Probes, probeShare } from './probes.ts';
 import { Sight, sightSwitch } from './sight.ts';
-import { Falling } from './weather.ts';
+import { coverOf, Falling, veiledSky } from './weather.ts';
 import { ViewModel } from './viewmodel.ts';
 import { World } from './world.ts';
 
@@ -167,7 +167,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
   function applyLook(look: MapLook, def: MapDef, style: Style, env: THREE.Texture | null): void {
     const q = QUALITY[quality];
     const natural = style === 'natural';
-    sky.set(look, style);
+    sky.set(veiledSky(look, def.weather), style);
     fog.color.set(look.fog);
     fog.near = look.fogNear;
     fog.far = look.fogFar;
@@ -197,6 +197,8 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     // Indoors the sun must stop at the walls, so a realistic map keeps a small shadow map even on Low.
     const shadow = q.shadow || (isRealistic(def) ? 1024 : 0);
     sun.castShadow = shadow > 0;
+    // Under a low sun, ground is striped by its own shadow unless it is held off by more than a pixel of the map.
+    sun.shadow.normalBias = isRealistic(def) && shadow ? Math.max(0.035, (3 * radius) / shadow) : 0.035;
     // A realistic map's sun shadows are redrawn every few frames only; see draw().
     sun.shadow.autoUpdate = !real;
     if (shadow && sun.shadow.mapSize.x !== shadow) {
@@ -319,7 +321,9 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     const style = styleFor(map.def);
     const mats = createMaterials(style);
     const real = isRealistic(map.def);
-    const probes = real ? new Probes(findProbes(glb?.scenery ?? null, map.def), map.def.bounds, REAL[quality].probeSide) : null;
+    // The map's roofs seen from above: what is out of doors, for the light and for the weather.
+    const cover = real || map.def.weather ? coverOf(map.triangles ?? new Float32Array(0), map.def.bounds) : undefined;
+    const probes = real ? new Probes(findProbes(glb?.scenery ?? null, map.def), map.def.bounds, REAL[quality].probeSide, cover) : null;
     const world = new World(map, active, glb, mats, real, probes?.specs ?? []);
     const actors = new Cast(world, mats, cast, probes ? (o) => probes.patchAll(o) : null);
     const effects = new Effects(world, actors, mats, real);
@@ -344,7 +348,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       skyScene.add(dome);
       env = pmrem.fromScene(skyScene, 0.02, 1, 100);
     }
-    const weather = map.def.weather ? new Falling(map.def.weather, map.triangles, map.def.bounds, map.def.look) : null;
+    const weather = map.def.weather ? new Falling(map.def.weather, cover!, map.def.look) : null;
     if (weather) {
       weather.setQuality(quality);
       scene.add(weather.mesh);
@@ -541,7 +545,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       if (stage?.probes && stage.probes.side !== REAL[q].probeSide) {
         // Sharper or coarser pictures need a new atlas; every material is pointed at it.
         const s = stage, old = s.probes!;
-        const probes = new Probes(old.specs, s.map.def.bounds, REAL[q].probeSide);
+        const probes = new Probes(old.specs, s.map.def.bounds, REAL[q].probeSide, old.cover);
         probes.begin(gl);
         s.probes = probes;
         for (const root of [s.world.group, s.cast.group, s.effects.group]) probes.patchAll(root);

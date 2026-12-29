@@ -36,7 +36,7 @@ export function helpText(): HTMLElement {
     h('section', { class: 'side-hunter' }, h('h3', {}, 'Hunters'),
       h('p', {}, 'Wait out the hiding time, then stamp whatever looks wrong. Every innocent object you stamp costs health, and at zero you are out for the round.'), keyRows(HELP.hunter)),
     h('section', {}, h('h3', {}, 'Spectators'),
-      h('p', {}, 'If the host allows it, anyone signed in with Discord can watch. Players see you as a little video camera. While a round is on, only other spectators hear you or read what you write.'), keyRows(HELP.spectator)),
+      h('p', {}, 'If the host allows it, anyone signed in with Discord can watch. Props and other spectators see you as a little video camera; hunters do not. While a round is on, only other spectators hear you or read what you write.'), keyRows(HELP.spectator)),
     h('section', {}, h('h3', {}, 'Everyone'), keyRows(HELP.both),
       taunts));
 }

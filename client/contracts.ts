@@ -30,7 +30,7 @@ export interface RenderPlayer {
   showName: boolean;
 }
 
-/** A spectator's camera, drawn as a little video camera. */
+/** The camera of a spectator or a flying prop, drawn as a little video camera. */
 export interface RenderCamera {
   id: string;
   name: string;
@@ -46,7 +46,7 @@ export interface Frame {
   camera: { pos: Vec3; yaw: number; pitch: number; fov: number };
   players: RenderPlayer[];
   decoys: Decoy[];
-  /** Spectators other than the viewer. */
+  /** Flying cameras other than the viewer's own. Hunters get none. */
   cameras?: RenderCamera[];
   /** Real prop the player can turn into: outline it. -1 = none. */
   highlightProp: number;
@@ -188,6 +188,8 @@ export interface Hud {
   /** The prop under the crosshair that can be copied. */
   target: string | null;
   locked: boolean;
+  /** A prop whose disguise is pinned while they fly a camera. */
+  flying: boolean;
   decoys: number;
   leaflets: number;
   /** Seconds until each is ready; 0 = ready. */

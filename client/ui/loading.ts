@@ -43,7 +43,7 @@ export function loadingScreen(ctx: Ctx): View {
       const mine = self(ctx.state)?.role ?? 'spectator';
       attr(orders, 'data-role', mine);
       text(role, ORDERS[mine][0]);
-      text(order, isWatching(ctx.state) ? 'Fly wherever you like. Players see you as a little video camera.' : ORDERS[mine][1]);
+      text(order, isWatching(ctx.state) ? 'Fly wherever you like. Props see you as a little video camera; hunters do not.' : ORDERS[mine][1]);
     },
   };
 }

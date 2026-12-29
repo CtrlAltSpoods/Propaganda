@@ -53,7 +53,7 @@ export function solidOf(map: LoadedMap): MeshBVH {
  * Walks from one place to another with the game's own movement, along the
  * way a bot would take. Returns where the walker ended up.
  */
-export function stroll(h: Built, from: Vec3, to: Vec3, prop: PropDef | null = null, seconds = 90): { end: Vec3; arrived: boolean; top: number } {
+export function stroll(h: Pick<Built, 'nav' | 'world'>, from: Vec3, to: Vec3, prop: PropDef | null = null, seconds = 90): { end: Vec3; arrived: boolean; top: number } {
   const path = h.nav.path(from, to);
   if (!path) return { end: from, arrived: false, top: from[1] };
   const params = moveParams(prop ? 'prop' : 'hunter', prop, false);

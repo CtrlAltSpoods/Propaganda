@@ -86,6 +86,11 @@ const SCENES: Record<string, string> = {
     <circle cx="228" cy="74" r="50" fill="none" stroke="${INK.navy}" stroke-width="6"/><path stroke="${INK.navy}" stroke-width="3" d="M228 74L274 93M228 74L247 120M228 74L209 120M228 74L182 93M228 74L182 55M228 74L209 28M228 74L247 28M228 74L274 55"/><circle cx="228" cy="74" r="8" fill="${INK.cream}"/><path fill="${INK.red}" d="M267 91h14v11h-14z"/><path fill="${INK.mustard}" d="M240 118h14v11h-14z"/><path fill="${INK.cream}" d="M202 118h14v11h-14z"/><path fill="${INK.teal}" d="M175 91h14v11h-14z"/><path fill="${INK.red}" d="M175 53h14v11h-14z"/><path fill="${INK.mustard}" d="M202 26h14v11h-14z"/><path fill="${INK.cream}" d="M240 26h14v11h-14z"/><path fill="${INK.teal}" d="M267 53h14v11h-14z"/>
     <path fill="${INK.brown}" d="M66 116h5v52h-5z"/><path fill="${INK.cream}" d="M24 126c6-34 82-34 88 0z"/><path fill="${INK.red}" d="M24 126c3-17 19-25 32-26-7 8-10 16-10 26zM68 100c-9 6-10 16-10 26h20c0-10-1-20-10-26zM112 126c-3-17-19-25-32-26 7 8 10 16 10 26z"/>
     <path fill="${INK.navy}" d="M96 158h44l18-16 5 5-20 18v7h-6v-7h-30v7h-6z"/>`,
+  spacestation: `<path fill="${INK.black}" d="M0 0h320v180H0z"/><circle cx="262" cy="150" r="96" fill="${INK.teal}"/><path fill="${INK.cream}" d="M182 104c40-18 96-20 138-6v14c-44-12-104-8-146 8zM168 142c52-10 108-8 152 4v10c-50-10-100-10-154-2z"/>
+    <path fill="${INK.cream}" d="M24 30h4v4h-4zM66 16h3v3h-3zM118 28h4v4h-4zM286 22h4v4h-4zM214 18h3v3h-3zM40 152h3v3h-3zM104 160h4v4h-4z"/>
+    <path fill="${INK.navy}" stroke="${INK.sky}" stroke-width="3" d="M96 22h34v44H96zM96 114h34v44H96zM140 22h34v44h-34zM140 114h34v44h-34z"/>
+    <path fill="${INK.steel}" d="M132 60h6v60h-6zM76 82h150v16H76z"/><path fill="${INK.cream}" d="M108 72h56v36h-56zM204 66h54v48h-54z"/><path fill="${INK.green}" d="M26 74c0-10 10-16 28-16s28 6 28 16v32c0 10-10 16-28 16s-28-6-28-16z"/>
+    <path fill="${INK.orange}" d="M216 78h30v24h-30z"/><path fill="${INK.navy}" d="M118 82h10v10h-10zM144 82h10v10h-10z"/>`,
   hotel: `<path fill="${INK.mustard}" d="M0 0h320v180H0z"/><path fill="${INK.cream}" d="M0 0h320v30H0z"/><path fill="${INK.tan}" d="M0 148h320v32H0z"/>
     <path fill="${INK.navy}" d="M22 92h26v56H22zM272 92h26v56h-26zM96 30h22v36H96zM202 30h22v36h-22z"/>
     <path fill="${INK.darkBrown}" d="M0 110h110v38H0zM210 110h110v38H210z"/><path fill="${INK.navy}" d="M22 110h26v38H22zM272 110h26v38h-26z"/>
@@ -97,6 +102,35 @@ const SCENES: Record<string, string> = {
     <path fill="${INK.brown}" d="M159 0h2v16h-2z"/><path fill="${INK.brown}" d="M136 22c0-10 48-10 48 0l-8 8h-32z"/><circle cx="160" cy="34" r="5" fill="${INK.orange}"/>
     <path fill="${INK.red}" d="M258 150c0-12 34-12 34 0v8h8v18h-50v-18h8z"/><path fill="${INK.darkRed}" d="M254 172h6v8h-6zM290 172h6v8h-6z"/>
     <path fill="${INK.teal}" d="M30 152h30l4 20H26z"/><path fill="${INK.green}" d="M45 152c-14-12-12-30 0-36 12 6 14 24 0 36z"/>`,
+  castle: `<path fill="${INK.navy}" d="M0 0h320v180H0z"/><circle cx="250" cy="42" r="22" fill="${INK.cream}"/><circle cx="259" cy="36" r="19" fill="${INK.navy}"/>
+    <path fill="${INK.steel}" d="M0 78h12V68h14v10h14V68h14v10h14V68h14v10h152V68h14v10h14V68h14v10h14V68h14v10h30v102H0z"/>
+    <path fill="${INK.charcoal}" d="M52 44h10V32h14v12h12V32h14v12h12V32h14v12h10v136H52zM182 44h10V32h14v12h12V32h14v12h12V32h14v12h10v136h-86z"/>
+    <path fill="${INK.steel}" d="M130 88h12V78h12v10h12V78h12v10h12v92h-60z"/>
+    <path fill="${INK.orange}" d="M138 180v-38c0-30 44-30 44 0v38z"/><path fill="${INK.mustard}" d="M146 180v-34c0-20 28-20 28 0v34z"/>
+    <path fill="none" stroke="${INK.charcoal}" stroke-width="3" d="M138 134h44M138 146h44M146 120v32M155 118v36M165 118v36M174 120v32"/>
+    <path fill="${INK.mustard}" d="M88 76c0-10 12-10 12 0v18H88zM220 76c0-10 12-10 12 0v18h-12zM20 104c0-8 10-8 10 0v14H20zM290 104c0-8 10-8 10 0v14h-10z"/>
+    <path fill="${INK.red}" d="M84 108h20v38l-10-8-10 8zM216 108h20v38l-10-8-10 8z"/>
+    <path fill="${INK.brown}" d="M118 132h5v20h-5zM197 132h5v20h-5z"/><path fill="${INK.orange}" d="M120 134c-10-8-4-14 0-24 5 10 11 16 0 24zM199 134c-10-8-4-14 0-24 5 10 11 16 0 24z"/>
+    <path fill="${INK.tan}" d="M0 168h320v12H0z"/>`,
+  nightmarket: `<path fill="${INK.navy}" d="M0 0h320v180H0z"/><path fill="${INK.teal}" d="M118 30h20v80h-20zM146 14h28v96h-28zM182 38h22v72h-22z"/>
+    <path fill="${INK.mustard}" d="M123 38h4v5h-4zM130 50h4v5h-4zM123 64h4v5h-4zM152 24h4v5h-4zM163 34h4v5h-4zM152 48h4v5h-4zM163 62h4v5h-4zM188 48h4v5h-4zM195 62h4v5h-4z"/>
+    <path fill="${INK.darkBrown}" d="M0 0h84l34 60v70L0 180zM320 0h-84l-34 60v70l118 50z"/><path fill="${INK.brown}" d="M0 180l118-60h84l118 60z"/>
+    <path fill="none" stroke="${INK.cream}" stroke-width="1.5" d="M60 12c60 30 140 30 200 0M84 44c40 18 112 18 152 0"/>
+    <path fill="${INK.orange}" d="M96 25h12v14H96zM154 32h12v14h-12zM212 25h12v14h-12zM122 54h9v11h-9zM189 54h9v11h-9z"/>
+    <path fill="none" stroke="${INK.red}" stroke-width="4" stroke-linecap="round" d="M22 52c2 18 34 18 36 0zM30 44c-4-6 4-8 0-14M42 44c-4-6 4-8 0-14"/>
+    <path fill="none" stroke="${INK.mustard}" stroke-width="4" stroke-linecap="round" d="M278 26v40M268 56l10 12 10-12"/>
+    <path fill="${INK.cream}" d="M14 98h98l12 18H2z"/><path fill="${INK.red}" d="M14 98h16l-7 18H2zM46 98h17l-3 18H41zM79 98h17l5 18H82z"/><path fill="${INK.cream}" d="M208 98h98l12 18H196z"/><path fill="${INK.green}" d="M208 98h16l-8 18h-20zM240 98h17l-1 18h-19zM273 98h17l9 18h-19z"/>
+    <path fill="${INK.darkRed}" d="M10 142h104v28H10z"/><path fill="${INK.green}" d="M206 142h104v28H206z"/><path fill="${INK.tan}" d="M6 136h112v7H6zM202 136h112v7H202z"/><path fill="${INK.steel}" d="M10 116h3v22h-3zM111 116h3v22h-3zM206 116h3v22h-3zM307 116h3v22h-3z"/>
+    <circle cx="34" cy="131" r="6" fill="${INK.mustard}"/><circle cx="46" cy="131" r="6" fill="${INK.mustard}"/><circle cx="40" cy="123" r="6" fill="${INK.mustard}"/><path fill="${INK.orange}" d="M76 122h26v14H76zM230 124h22v12h-22zM268 118h20v18h-20z"/>
+    <path fill="${INK.orange}" d="M144 152c8-5 26-5 32 0s-26 6-32 0z"/><path fill="none" stroke="${INK.cream}" stroke-width="1" opacity=".6" d="M130 70l-4 16M176 66l-4 16M150 96l-4 16M196 84l-4 16M96 66l-4 16M224 72l-4 16M164 122l-4 16"/>`,
+  roadhouse: `<path fill="${INK.orange}" d="M0 0h320v180H0z"/><path fill="${INK.mustard}" d="M0 50h320v60H0z"/><circle cx="66" cy="88" r="34" fill="${INK.cream}"/>
+    <path fill="${INK.darkRed}" d="M0 88h30l10-10h52l14 22h22l12-14h70l16 14h94v24H0z"/><path fill="${INK.red}" d="M0 104h320v76H0z"/>
+    <path fill="${INK.navy}" d="M0 152h320v28H0z"/><path fill="${INK.cream}" d="M14 164h36v4H14zM86 164h36v4H86zM158 164h36v4h-36zM230 164h36v4h-36z"/>
+    <path fill="${INK.brown}" d="m280 40 4 0 12 88h-6l-10-74-10 74h-6z"/><path fill="none" stroke="${INK.darkBrown}" stroke-width="3" d="M269 96h26M272 74h18"/><circle cx="281" cy="38" r="21" fill="none" stroke="${INK.darkBrown}" stroke-width="7" stroke-dasharray="8 4"/><circle cx="281" cy="38" r="4" fill="${INK.darkBrown}"/>
+    <path fill="${INK.tan}" d="M106 92h138v44H106z"/><path fill="${INK.brown}" d="M98 92l14-16h126l14 16z"/><path fill="${INK.darkBrown}" d="M166 104h20v32h-20zM120 104h28v16h-28zM204 104h28v16h-28z"/>
+    <path fill="${INK.cream}" d="M78 72h140v6H78z"/><path fill="${INK.darkRed}" d="M78 56h140v16H78z"/><path fill="${INK.cream}" d="M92 78h8v66h-8zM196 78h8v66h-8z"/>
+    <path fill="${INK.cream}" d="M116 108h20v38h-20z"/><path fill="${INK.navy}" d="M119 112h14v9h-14z"/><path fill="${INK.red}" d="M116 125h20v7h-20z"/><path fill="${INK.teal}" d="M160 108h20v38h-20z"/><path fill="${INK.navy}" d="M163 112h14v9h-14z"/><path fill="${INK.mustard}" d="M160 125h20v7h-20z"/>
+    <path fill="${INK.brown}" d="M8 138l10-4 12-14h28l14 14 14 3v11H8z"/><path fill="${INK.navy}" d="M24 133l9-9h9v9zM46 124h9l9 9H46z"/><circle cx="24" cy="148" r="7" fill="${INK.darkBrown}"/><circle cx="70" cy="148" r="7" fill="${INK.darkBrown}"/>`,
 };
 
 /**

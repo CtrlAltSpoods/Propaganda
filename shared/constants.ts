@@ -91,7 +91,7 @@ export const SETTING_LIMITS = {
 
 /** Most spectators in one room. They take no player's place. */
 export const MAX_WATCHERS = 8;
-/** How far outside the map a spectator's camera may fly, in metres. */
+/** How far outside the map a flying camera may go, in metres. */
 export const CAMERA_MARGIN = 12;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
