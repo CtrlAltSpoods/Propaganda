@@ -1,10 +1,13 @@
 /** Players and decoys: low-poly people, or the prop they are disguised as. */
 import * as THREE from 'three';
 import { PERSON } from '../../shared/constants.ts';
+import { DEFAULT_HUNTER } from '../../shared/hunters.ts';
 import { INK } from '../../shared/palette.ts';
 import { getProp } from '../../shared/props/catalog.ts';
 import type { Decoy, Part, Role, SurfaceKind, Vec3 } from '../../shared/types.ts';
 import type { RenderPlayer } from '../contracts.ts';
+import { hunterKit, hunterOf } from './hunters/index.ts';
+import { mergeShaped, type PosterHunter, RIG, type Rig } from './hunters/kit.ts';
 import type { Materials } from './look.ts';
 import type { Figure, People } from './people.ts';
 import { POSTER_FONT } from './posters.ts';
@@ -103,7 +106,25 @@ function limbs(role: Role, variant: number): LimbGeo {
   return g;
 }
 
-const HIP = 0.84;
+/** The limbs of a hunter model other than the Inspector, built the first time one is drawn. */
+const modelCache = new Map<string, LimbGeo>();
+
+function modelLimbs(id: string, hunter: PosterHunter): LimbGeo {
+  let g = modelCache.get(id);
+  if (!g) {
+    const p = hunter.limbs;
+    g = { torso: mergeShaped(p.torso), head: mergeShaped(p.head), armL: mergeShaped(p.armL), armR: mergeShaped(p.armR), leg: mergeShaped(p.leg) };
+    modelCache.set(id, g);
+  }
+  return g;
+}
+
+/** A hunter model standing still, base at the origin, facing +Z: for pictures of it. */
+export function posterFigure(id: string, hunter: PosterHunter | null, mat: THREE.Material): THREE.Object3D {
+  const person = new Person('hunter', id, mat, hunter && { id, hunter });
+  person.update({ id, name: '', pos: [0, 0, 0], yaw: Math.PI, pitch: 0, role: 'hunter', prop: null, moving: false, grounded: true, isSelf: false, showName: false }, 0, 1);
+  return person.root;
+}
 
 class Person implements Figure {
   readonly root = new THREE.Group();
@@ -119,10 +140,13 @@ class Person implements Figure {
   private squash = 0;
   private wasGrounded = true;
   private readonly hunter: boolean;
+  private readonly rig: Rig;
 
-  constructor(role: Role, id: string, mat: THREE.Material) {
+  /** `model` draws a hunter as something other than the Inspector. */
+  constructor(role: Role, id: string, mat: THREE.Material, model: { id: string; hunter: PosterHunter } | null = null) {
     this.hunter = role === 'hunter';
-    const g = limbs(role, hash(id));
+    const g = model ? modelLimbs(model.id, model.hunter) : limbs(role, hash(id));
+    const r = this.rig = model?.hunter.rig ?? RIG;
     const mesh = (geo: THREE.BufferGeometry, parent: THREE.Object3D, x: number, y: number): THREE.Mesh => {
       const m = new THREE.Mesh(geo, mat);
       m.castShadow = m.receiveShadow = true;
@@ -130,14 +154,14 @@ class Person implements Figure {
       parent.add(m);
       return m;
     };
-    this.hips.position.y = HIP;
+    this.hips.position.y = r.hip;
     this.root.add(this.hips);
     mesh(g.torso, this.hips, 0, 0);
-    this.head = mesh(g.head, this.hips, 0, 0.58);
-    this.armL = mesh(g.armL, this.hips, -0.3, 0.54);
-    this.armR = mesh(g.armR, this.hips, 0.3, 0.54);
-    this.legL = mesh(g.leg, this.root, -0.11, HIP);
-    this.legR = mesh(g.leg, this.root, 0.11, HIP);
+    this.head = mesh(g.head, this.hips, 0, r.neck);
+    this.armL = mesh(g.armL, this.hips, -r.shoulderX, r.shoulderY);
+    this.armR = mesh(g.armR, this.hips, r.shoulderX, r.shoulderY);
+    this.legL = mesh(g.leg, this.root, -r.legX, r.hip);
+    this.legR = mesh(g.leg, this.root, r.legX, r.hip);
   }
 
   update(p: RenderPlayer, speed: number, dt: number): void {
@@ -160,7 +184,7 @@ class Person implements Figure {
     this.head.rotation.x = -p.pitch * 0.6;
     const bob = Math.abs(Math.cos(this.phase)) * 0.045 * this.amp;
     const sq = Math.sin(this.squash * Math.PI) * 0.12;
-    this.hips.position.y = HIP + bob - sq * 0.3;
+    this.hips.position.y = this.rig.hip + bob - sq * 0.3;
     this.hips.rotation.x = 0.1 * this.amp;
     this.root.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
     this.root.rotation.y = p.yaw + Math.PI;
@@ -241,7 +265,11 @@ export class Cast {
     for (const p of players) {
       if (p.role === 'spectator') continue;
       seen.add(p.id);
-      const key = p.prop ? `prop:${p.prop}` : `person:${p.role}`;
+      // A hunter's model is fetched when first worn. Until it is here they are drawn as the Inspector, then built again.
+      const model = p.prop ? DEFAULT_HUNTER : hunterOf(p);
+      const kit = hunterKit(model);
+      const here = kit !== null && (!this.people || this.people.hunterReady(model, kit));
+      const key = p.prop ? `prop:${p.prop}` : `person:${p.role}:${here ? model : DEFAULT_HUNTER}`;
       let a = this.actors.get(p.id);
       if (!a || a.key !== key) {
         if (a) {
@@ -249,7 +277,8 @@ export class Cast {
           a.person?.dispose?.();
           dropTag(a);
         }
-        const person: Figure | null = p.prop ? null : this.people?.figure(p.role, p.id) ?? new Person(p.role, p.id, this.mats.opaque);
+        const worn = here ? { id: model, hunter: kit.poster } : null;
+        const person: Figure | null = p.prop ? null : this.people?.figure(p.role, p.id, here ? model : DEFAULT_HUNTER) ?? new Person(p.role, p.id, this.mats.opaque, worn);
         const object = person?.root ?? this.world.propObject(p.prop!) ?? new THREE.Group();
         a = {
           key, object, person, last: new THREE.Vector3(...p.pos), speed: 0, tag: null, tagName: '',
