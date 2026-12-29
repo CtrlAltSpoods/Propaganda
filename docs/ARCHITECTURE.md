@@ -29,7 +29,25 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
 - **hiding**: props pick disguises; hunters are frozen, blindfolded, and are sent no prop data.
 - **hunting**: props win if any survive the clock; hunters win by catching all.
 - Hitting an innocent object costs a hunter health. A hunter at zero health is out for the round.
-- Hunters rotate between rounds so everyone gets a turn.
+- Hunters rotate between rounds so everyone gets a turn. A player may prefer a
+  side in the lobby: preferring hunter makes their turn come round three times
+  as often, preferring prop a third as often. It never changes how many hunt.
+
+## Cheating and bans
+
+The server is what keeps secrets: while a hunter is blindfolded or under leaflets
+it sends them no props. The page also watches its own covers
+(`client/anticheat/covers.ts`). If one that must be up has been hidden for a full
+second, it sends `tampered`, which the server believes only about the sender and
+only while that sender has a cover. A changed client can stay silent, so this
+catches people who hide elements, not people who rewrite the game.
+
+`Room` keeps one list of bans: `ban(id, 'cheating' | 'host')`, `unban(id)` and
+`bans`. Only cheating raises the alarm (`cheater`). A ban lasts as long as the
+room and covers the player's id and their browser, which `/api/me` marks with a
+cookie that outlives signing out. A guest who clears their cookies or opens a
+private window is a stranger again. `tools/playtest-cheat.ts` tries the cheats and
+the honest cases that must never be taken for one.
 
 ## HTTP API
 

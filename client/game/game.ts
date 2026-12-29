@@ -17,6 +17,7 @@ import { InterpBuffer } from '../net/interp.ts';
 import { Predictor } from '../net/predict.ts';
 import { FIRST_PERSON_PITCH, ORBIT_DISTANCE, ORBIT_PITCH, aimOrigin, applyLook, orbitCamera, type Look } from './camera.ts';
 import type { Action, Input } from './input.ts';
+import type { VoiceScene } from '../voice/index.ts';
 
 type Msg<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;
 
@@ -32,6 +33,8 @@ export interface GameDeps {
   room(): RoomState | null;
   /** Reads an imported map with exactly these prop choices. */
   loadMap(id: string, choices?: PropChoices): Promise<LoadedMap>;
+  /** Voice chat places each voice where its speaker is drawn. */
+  voice?: { place(scene: VoiceScene | null): void };
 }
 
 /** Most simulated time one frame may catch up on; the rest is dropped. */
@@ -401,6 +404,9 @@ export class Game {
     this.lastCamera = camera;
 
     audio.setListener(camera, this.look.yaw);
+    // A player hears from their own head, as the server measures it; a watcher from the camera.
+    const ear: Vec3 = self && selfPos ? [selfPos[0], selfPos[1] + eyeHeight(this.role === 'prop' ? getProp(map, self.prop) : null), selfPos[2]] : camera;
+    this.deps.voice?.place({ ear, yaw: this.look.yaw, players, probe: world });
     renderer.render({
       dt,
       camera: { pos: camera, yaw: this.look.yaw, pitch: this.look.pitch, fov: settings.fov },
