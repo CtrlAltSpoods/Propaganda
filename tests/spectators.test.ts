@@ -259,7 +259,7 @@ describe('coming and going', () => {
     host.say({ t: 'settings', settings: { allowSpectators: false } });
     s.hub.tick();
     expect(w.last('left')!.reason).toBe('spectators_off');
-    expect(host.room).toMatchObject({ phase: 'hiding', watchers: [], settings: { allowSpectators: false, rounds: 2 } });
+    expect(host.room).toMatchObject({ phase: 'hiding', watchers: [], settings: { allowSpectators: false, rounds: 5 } });
     w.watch(code);
     expect(w.error).toBe('no_spectators');
     host.say({ t: 'settings', settings: { allowSpectators: true } });

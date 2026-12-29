@@ -8,7 +8,8 @@
 // SIZE=2560x1271 sets the window size.
 import { mkdirSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
-import { chromium, type Page } from 'playwright-core';
+import type { Page } from 'playwright-core';
+import { launchChrome } from './chrome.ts';
 
 const base = process.env.URL ?? 'http://localhost:3000';
 const map = process.argv[2] ?? 'The Print Works';
@@ -20,7 +21,7 @@ const began = Date.now();
 const issues: string[] = [];
 const log = (...a: unknown[]) => console.log(((Date.now() - began) / 1000).toFixed(1).padStart(6), ...a);
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launchChrome();
 
 async function player(name: string, path = '/'): Promise<Page> {
   const context = await browser.newContext({ viewport: { width, height } });
@@ -117,7 +118,7 @@ try {
     log(name, 'start:', await words(p));
 
     // Wander, look about, and keep trying the keys a player would use.
-    let x = width / 2, y = height / 2, shots = 0, n = 0;
+    let x = width / 2, y = height / 2, way = 1, shots = 0, n = 0;
     while (Date.now() - began < 170_000) {
       if (await p.locator('.focus-button').isHidden() === false && !(await p.evaluate('!!document.pointerLockElement'))) await p.locator('.focus-button').click().catch(() => {});
       const over = await p.locator('[data-winner]').first().isVisible().catch(() => false);
@@ -125,7 +126,10 @@ try {
       await p.keyboard.down('KeyW');
       if (n % 4 === 1) await p.keyboard.press('Space');
       await p.waitForTimeout(500);
-      x += n % 5 === 4 ? 420 : 120; y = height / 2 + ((n % 3) - 1) * 20;
+      const turn = n % 5 === 4 ? 420 : 120;
+      // The mouse has to stay on the page, or the game never hears of it.
+      if (x + way * turn < 20 || x + way * turn > width - 20) way = -way;
+      x += way * turn; y = height / 2 + ((n % 3) - 1) * 20;
       await p.mouse.move(x, y, { steps: 8 });
       await p.keyboard.press('KeyE');
       await p.keyboard.up('KeyW');
