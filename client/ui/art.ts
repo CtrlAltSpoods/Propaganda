@@ -97,6 +97,17 @@ const SCENES: Record<string, string> = {
     <path fill="${INK.brown}" d="M159 0h2v16h-2z"/><path fill="${INK.brown}" d="M136 22c0-10 48-10 48 0l-8 8h-32z"/><circle cx="160" cy="34" r="5" fill="${INK.orange}"/>
     <path fill="${INK.red}" d="M258 150c0-12 34-12 34 0v8h8v18h-50v-18h8z"/><path fill="${INK.darkRed}" d="M254 172h6v8h-6zM290 172h6v8h-6z"/>
     <path fill="${INK.teal}" d="M30 152h30l4 20H26z"/><path fill="${INK.green}" d="M45 152c-14-12-12-30 0-36 12 6 14 24 0 36z"/>`,
+  nightmarket: `<path fill="${INK.navy}" d="M0 0h320v180H0z"/><path fill="${INK.teal}" d="M118 30h20v80h-20zM146 14h28v96h-28zM182 38h22v72h-22z"/>
+    <path fill="${INK.mustard}" d="M123 38h4v5h-4zM130 50h4v5h-4zM123 64h4v5h-4zM152 24h4v5h-4zM163 34h4v5h-4zM152 48h4v5h-4zM163 62h4v5h-4zM188 48h4v5h-4zM195 62h4v5h-4z"/>
+    <path fill="${INK.darkBrown}" d="M0 0h84l34 60v70L0 180zM320 0h-84l-34 60v70l118 50z"/><path fill="${INK.brown}" d="M0 180l118-60h84l118 60z"/>
+    <path fill="none" stroke="${INK.cream}" stroke-width="1.5" d="M60 12c60 30 140 30 200 0M84 44c40 18 112 18 152 0"/>
+    <path fill="${INK.orange}" d="M96 25h12v14H96zM154 32h12v14h-12zM212 25h12v14h-12zM122 54h9v11h-9zM189 54h9v11h-9z"/>
+    <path fill="none" stroke="${INK.red}" stroke-width="4" stroke-linecap="round" d="M22 52c2 18 34 18 36 0zM30 44c-4-6 4-8 0-14M42 44c-4-6 4-8 0-14"/>
+    <path fill="none" stroke="${INK.mustard}" stroke-width="4" stroke-linecap="round" d="M278 26v40M268 56l10 12 10-12"/>
+    <path fill="${INK.cream}" d="M14 98h98l12 18H2z"/><path fill="${INK.red}" d="M14 98h16l-7 18H2zM46 98h17l-3 18H41zM79 98h17l5 18H82z"/><path fill="${INK.cream}" d="M208 98h98l12 18H196z"/><path fill="${INK.green}" d="M208 98h16l-8 18h-20zM240 98h17l-1 18h-19zM273 98h17l9 18h-19z"/>
+    <path fill="${INK.darkRed}" d="M10 142h104v28H10z"/><path fill="${INK.green}" d="M206 142h104v28H206z"/><path fill="${INK.tan}" d="M6 136h112v7H6zM202 136h112v7H202z"/><path fill="${INK.steel}" d="M10 116h3v22h-3zM111 116h3v22h-3zM206 116h3v22h-3zM307 116h3v22h-3z"/>
+    <circle cx="34" cy="131" r="6" fill="${INK.mustard}"/><circle cx="46" cy="131" r="6" fill="${INK.mustard}"/><circle cx="40" cy="123" r="6" fill="${INK.mustard}"/><path fill="${INK.orange}" d="M76 122h26v14H76zM230 124h22v12h-22zM268 118h20v18h-20z"/>
+    <path fill="${INK.orange}" d="M144 152c8-5 26-5 32 0s-26 6-32 0z"/><path fill="none" stroke="${INK.cream}" stroke-width="1" opacity=".6" d="M130 70l-4 16M176 66l-4 16M150 96l-4 16M196 84l-4 16M96 66l-4 16M224 72l-4 16M164 122l-4 16"/>`,
 };
 
 /**

@@ -437,7 +437,7 @@ const SPOTS: Record<string, Spot[]> = {
   ],
   noodles: [
     ['metalStool', -12.2, -7.1], ['metalStool', -10.9, -7.1, 30, 'opt'], ['teapot', -11.6, -7.9, 0, 'up'], ['register', -8.5, -7.9, 0, 'up'],
-    ['lantern', -9.2, -5.1, 0, 'up'], ['gardenTable', -3.9, -6.1], ['gardenChair', -3.9, -7.1, 0], ['extinguisher', -8.4, -9.6],
+    ['lantern', -9.2, -5.3, 0, 'up'], ['gardenTable', -3.9, -6.1], ['gardenChair', -3.9, -7.1, 0], ['extinguisher', -8.4, -9.6],
   ],
   kitchen: [
     ['stockPot', -13.1, -10.5, 0, 'up'], 
@@ -454,15 +454,15 @@ const SPOTS: Record<string, Spot[]> = {
     ['metalStool', 11.8, -12.3], ['metalStool', 15.4, -7.5, 20], ['plasticChair', 12.6, -7.4, 200],
   ],
   workshop: [
-    ['television', 18.7, -13.2, 20, 'up'], ['microwave', 19.9, -13.2, 0, 'up'], ['fuel', 25.5, -10.8, -90, 'up'], ['cardboard', 25.5, -9.2, 90, 'up'], 
+    ['television', 18.7, -13.2, 20, 'up'], ['microwave', 19.9, -13.2, 0, 'up'], ['fuel', 25.5, -10.8, -90, 'up'], 
     ['generator', 18.1, -7.2, 90], ['tyre', 17.32, -12.2, 90], ['metalCart', 23.6, -7.5, 90], ['redBarrel', 25.3, -13.3],
   ],
   passage_w: [['crateStack', -14.9, -9.6, 90], ],
   passage_e: [['bin', 6.1, -7.6, -90]],
   alley_w: [['drinks', -15.6, -17.4], ['bin', -12.9, -14.52, 180], ['bag', -13.8, -14.5, 30, 'opt'], ['gas', -9.9, -14.45], ['blueBarrel', -7.4, -17.45], ['woodCrate', -4.6, -17.5, 90], ],
-  alley_e: [['bin', 3.3, -14.55, 180], ['bag', 7.1, -14.5, 20, 'opt'], ['crateStack', 10.2, -17.4], ['redBarrel', 16.3, -17.45], ['barrier', 25.3, -16.2, 90], ['tub', 14, -14.9, 10], ],
+  alley_e: [['bin', 3.3, -14.55, 180], ['bag', 7.1, -14.5, 20, 'opt'], ['crateStack', 10.2, -17.4], ['redBarrel', 16.3, -17.45], ['barrier', 25.3, -16.2, 90], ],
   terrace_w: [['gardenTable', -23.6, -7.2], ['plasticChair', -24.5, -7.2, 90], ['plasticChair', -22.7, -7.2, -90], ['crateStack', -18, -12.9], ['foldingStool', -19, -6.3]],
-  terrace_e: [['gardenTable', 9.4, -7.2], ['plasticChair', 8.5, -7.2, 90], ['foldingStool', 10.4, -7.2], ['fuseBox', 16.5, -6.6, -90], ['blueBarrel', 7.4, -12.8]],
+  terrace_e: [['gardenTable', 9.4, -7.2], ['plasticChair', 8.5, -7.2, 90], ['foldingStool', 10.4, -7.2], ['fuseBox', 16.3, -6.6, -90], ['blueBarrel', 7.5, -12.8]],
   hall: [
     ['tub', -23.2, 10.5, 0, 'up'], ['pomegranates', -23.2, 11.9, 90, 'up'], ['onions', -23.2, 13.3, 0, 'up'], ['potatoes', -18, 10.7, 90, 'up'], ['bananas', -18, 12.9, 90, 'up'],
     ['lemons', -12.9, 10.8, 90, 'up'], ['register', -12.9, 12.6, 90, 'up'], 
@@ -471,10 +471,10 @@ const SPOTS: Record<string, Spot[]> = {
   court: [
     ['gardenTable', -6.4, 9.6], ['plasticChair', -7.3, 9.6, 90], ['plasticChair', -5.5, 9.6, -90], ['gardenTable', 5.6, 12.4], ['gardenChair', 4.7, 12.4, 90], ['gardenChair', 6.5, 12.4, -90],
     ['stockPot', -6.9, 16.75, 180, 'up'], ['buns', -0.6, 16.75, 180, 'up'], 
-    ['teapot', 5.6, 16.75, 180, 'up'], ['vase', 6.8, 16.75, 0, 'up'], ['menuBoard', 2.9, 6.4, 170, 'opt'], ['whiteStool', 0.4, 18.1], ['bin', -9.4, 12.2, 90], ['drinks', 9.42, 15.4, -90],
+    ['teapot', 5.6, 16.75, 180, 'up'], ['vase', 6.8, 16.75, 0, 'up'], ['menuBoard', 2.9, 6.6, 170, 'opt'], ['whiteStool', 0.4, 18.1], ['bin', -9.4, 12.2, 90], ['drinks', 9.42, 15.4, -90],
   ],
   depot: [
-    ['cardboard', 10.65, 6.7, 90, 'up'], ['woodCrate', 10.65, 9.4, 0, 'up'], ['cardboard', 14, 11.2, 0, 'up'], ['woodCrate', 14, 13, 90, 'up'], ['tub', 14, 14.8, 90, 'up'], 
+    ['cardboard', 10.65, 6.7, 90, 'up'], ['woodCrate', 10.65, 9.4, 0, 'up'], ['woodCrate', 14, 13, 90, 'up'], ['tub', 14, 14.8, 90, 'up'], 
     ['handTruck', 17.3, 12.8, -90], ['extinguisher', 10.5, 14.6, 90], ['register', 16.2, 16.6, 180, 'up'],
   ],
   yard: [['tyre', 18.4, 11.6, 90, 'opt'], ['redBarrel', 18.7, 12.9], ['generator', 19, 17.8, 30], ['fuel', 25.42, 13.2, -90, 'up'], ['barrier', 22.2, 18.4], ],

@@ -105,7 +105,7 @@ const CEIL = 3.6, UP = 4, CEIL1 = 7.2, ROOF = 7.5, TALL = 10.4;
 const W = -26, E = 26, BACK = -18, NB = -14, NF = -5, SF = 5, SB = 19;
 const DOOR = 1.6, HEAD = 2.45;
 
-interface Hole { a: number; b: number; y0: number; y1: number; /** Solid though open to see through: a window. */ shut?: true }
+interface Hole { a: number; b: number; y0: number; y1: number; /** Solid though open to see through: a window. */ shut?: true; /** A gap in a low wall, open above: no frame. */ gap?: true }
 type Face = [group: string, surface: SurfaceId] | null;
 
 class Plan {
@@ -178,6 +178,7 @@ class Plan {
       runs(here.filter((h) => !h.shut), (ya, yb) => this.solid(...area(p, q, ya, yb, -H, H)));
     }
     for (const h of holes) {
+      if (h.gap) continue;
       const g = (pos ?? neg)![0], t = 0.05, out = H + 0.03;
       // A steel frame lines each opening.
       this.box(g, 'steel', ...area(h.a, h.a + t, h.y0, h.y1, -out, out));
@@ -593,6 +594,24 @@ function dressRooms(p: Plan): void {
   p.sign('grocer', 'fresh', [-21, 2.6, -13.78], 0, 2, 0.95, { mirror: false });
   p.lamp([-20.8, 6.1, -8.4], 'warm', 13, 10);
 
+  // Food court: long tables with benches, each under a big parasol.
+  for (const [x, z, a, b] of [[-1.4, 10.4, 'red', 'cream'], [3, 14.2, 'blue', 'cream'], [-6, 13.4, 'yellow', 'red']] as const) {
+    p.box('court', 'wood', [x - 1.2, 0.7, z - 0.4], [x + 1.2, 0.76, z + 0.4]);
+    p.top([x - 1.2, 0.7, z - 0.4], [x + 1.2, 0.76, z + 0.4]);
+    for (const s of [-1, 1]) {
+      p.both('court', 'steel', [x + s * 0.95 - 0.04, 0, z - 0.3], [x + s * 0.95 + 0.04, 0.7, z + 0.3]);
+      p.both('court', 'wood', [x - 1.2, 0.4, z + s * 0.75 - 0.15], [x + 1.2, 0.45, z + s * 0.75 + 0.15]);
+      for (const t of [-1, 1]) p.both('court', 'steel', [x + t * 0.95 - 0.03, 0, z + s * 0.75 - 0.12], [x + t * 0.95 + 0.03, 0.4, z + s * 0.75 + 0.12]);
+    }
+    p.both('court', 'steel', [x - 0.025, 0.76, z - 0.025], [x + 0.025, 2.98, z + 0.025]);
+    for (let i = 0; i < 8; i++) {
+      const c = (k: number, r: number, y: number): V3 => [x + Math.cos((k * Math.PI) / 4) * r, y, z + Math.sin((k * Math.PI) / 4) * r];
+      const sheet = (h: number): V3[] => [c(i, 0.03, 2.95 + h), c(i, 1.7, 2.42 + h), c(i + 1, 1.7, 2.42 + h), c(i + 1, 0.03, 2.95 + h)];
+      p.wedge('court', `cloth_${i % 2 ? b : a}`, sheet(0), sheet(0.012));
+    }
+    p.solid([x - 1.2, 2.45, z - 1.2], [x + 1.2, 2.6, z + 1.2]);
+  }
+
   // Roofs: water tanks on legs, washing on a line.
   for (const [x, z, g] of [[-24.9, -10.6, 'terrace_w'], [12.2, -12.8, 'terrace_e']] as const) {
     p.shape(g, 'iron', put(lathe([[0.001, 0], [0.68, 0], [0.7, 0.04], [0.7, 0.5], [0.72, 0.52], [0.7, 0.54], [0.7, 1.2], [0.72, 1.22], [0.7, 1.24], [0.7, 1.6], [0.35, 1.78], [0.12, 1.8], [0.001, 1.8]], 24), [x, UP + 0.45, z], 0));
@@ -652,7 +671,7 @@ export function planMarket(): Market {
   p.slab('stairs', 'floor', [-3, 4], [NB, NF], 0);
   p.slab('arcade', 'floor', [6.6, 17], [NB, NF], 0);
   p.slab('workshop', 'screed', [17, E], [NB, NF], 0);
-  p.slab('hall', 'screed', [W, -10], [SF, SB], 0);
+  p.slab('hall', 'floor', [W, -10], [SF, SB], 0);
   p.slab('depot', 'screed', [10, 18], [SF, SB], 0);
 
   // ================================================================= upper floors and roofs
@@ -720,7 +739,7 @@ export function planMarket(): Market {
   glaze('arcade', 12.5, 15.5, 0.95, 2.6, NF);
   // Edges of the terraces.
   const parapet = (axis: 'x' | 'z', at: number, from: number, to: number, neg: Face, pos: Face, holes: Hole[] = []) => p.wall(axis, at, from, to, UP, UP + 1.1, neg, pos, holes);
-  const gap = (a: number, b: number): Hole => ({ a, b, y0: UP, y1: UP + 1.1 });
+  const gap = (a: number, b: number): Hole => ({ a, b, y0: UP, y1: UP + 1.1, gap: true });
   parapet('z', -17, NB, NF, ['terrace_w', 'concrete'], ['passage_w', 'brick'], [gap(-10.4, -8.6)]);
   parapet('z', 6.6, NB, NF, ['passage_e', 'whitebrick'], ['terrace_e', 'concrete'], [gap(-10.4, -8.6)]);
   parapet('x', NB, W, -17, ['back_n', 'brick'], ['terrace_w', 'concrete'], [gap(-25.7, -24.2)]);
@@ -851,7 +870,7 @@ export function planMarket(): Market {
   p.counter('tea', [-13.9, -13.2], [-8.1, -5.7], 'w', 'wood', 'wood', 0.95, UP);
   // Repair shop.
   p.counter('workshop', [18.2, 21.8], [-13.6, -12.8], 's', 'plate', 'wood', 0.9);
-  p.shelf('workshop', [25.2, 25.8], [-11.6, -6.2], [0.35, 1.1, 1.85], 'plate');
+  p.shelf('workshop', [25.2, 25.8], [-11.6, -6.2], [0.35, 1.1, 1.75], 'plate');
   // Covered market: four tiled counters round the posts.
   for (const [x, z, g] of [[-23.2, 11.9, 'hall'], [-18, 11.9, 'hall'], [-12.9, 12, 'hall']] as const) p.counter(g, [x - 0.5, x + 0.5], [z - 2, z + 2], x < -20 ? 'w' : 'e', 'tiles', 'plate');
   p.counter('hall', [-21.4, -14.6], [17.4, 18.2], 's', 'tiles', 'plate');
@@ -942,7 +961,7 @@ export function planMarket(): Market {
   for (const x of [-12, -8.6, -5.2]) hang('tea', x, -9.5, CEIL1 + 0.1, 'warm', 8);
   strip('workshop', 20.2, -9.5, CEIL, 'z', 'cool', 12);
   strip('workshop', 23.8, -9.5, CEIL, 'z', 'cool', 12);
-  for (const [x, z] of [[-23.2, 11.9], [-18, 11.9], [-12.9, 12], [-18, 16.6], [-20, 7.2], [-14, 7.2]] as const) hang('hall', x, z, 4.45, x === -18 ? 'warm' : 'cool', 8, 10);
+  for (const [x, z] of [[-23.2, 11.9], [-18, 11.9], [-12.9, 12], [-18, 16.6], [-20, 7.2], [-14, 7.2]] as const) hang('hall', x, z, 4.45, x === -18 ? 'warm' : 'cool', 6.5, 10);
   strip('depot', 12.4, 9, CEIL, 'z', 'cool', 11);
   strip('depot', 15.8, 9, CEIL, 'z', 'cool', 11);
   strip('depot', 14, 17, CEIL, 'x', 'cool', 11);
