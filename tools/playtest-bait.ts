@@ -62,7 +62,7 @@ let reports = 0, shots = 0;
 const browser = await launchChrome();
 async function hunter(): Promise<Page> {
   for (let go = 0; go < 12; go++) {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 720 } });
     await context.routeWebSocket(/\/ws$/, (ws) => {
       const up = ws.connectToServer();
       up.onMessage((text) => {

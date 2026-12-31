@@ -30,6 +30,7 @@ Everything it needs from other parts exists as a typed stand-in.
 | Hotel: furnishing | `part/hotel-props` | `tools/realistic/hotel_props.ts`, `hotel_sets.ts` | the hotel's props |
 | Abandoned theme park | `part/real-themepark` | `tools/realistic/themepark*.ts`, `park_mesh.ts`, `park_plants.ts`, `tests/map-themepark*` | the `themepark` pack |
 | Wild West town | `part/real-wildwest` | `tools/realistic/wildwest*.ts`, `tests/map-wildwest*` | the `wildwest` pack |
+| Neon arcade | `part/real-arcade` | `tools/realistic/arcade*.ts`, `tests/map-arcade*` | the `arcade` pack |
 | Packs and loading | `part/packs` | `tools/packs.ts`, `tools/realistic/fetch.ts`, `ledger.ts`, `pack-index.ts`, `shared/packs.ts`, `client/net/packs.ts`, `client/ui/download.ts`, `server/maps/packs.ts`, the packed-map lines of `server/maps/store.ts`, `server/http/static.ts` and `app.ts`, `client/game/maps.ts`, `docs/ASSETS.md` | `packs/index.json`, `/packs/`, `packFile` |
 | Joining and playtesting | `main` | everything marked CONTRACT FILE, config, Docker and Unraid files, `packs.lock.json`, `.github/`, `docs/ARCHITECTURE.md`, `docs/PARTS.md`, `README.md`, `tools/dev.mjs`, `tests/content.test.ts` | |
 

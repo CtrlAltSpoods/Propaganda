@@ -163,7 +163,7 @@ On a touch screen everything has a button.
 
 ## Maps
 
-Twenty maps come with the game, and the host picks one for the room. Tabs sort them into poster, realistic and imported maps.
+Twenty-one maps come with the game, and the host picks one for the room. Tabs sort them into poster, realistic and imported maps.
 
 **Poster style:** bold colours and ink outlines, straight from the Ministry of Furniture.
 
@@ -185,6 +185,7 @@ first needed. Phones and the Low quality setting get a smaller version.
 | ![Everjoy Park](docs/images/maps/themepark.webp)<br>**Everjoy Park** | ![Breaker's Yard](docs/images/maps/salvage.webp)<br>**Breaker's Yard** |
 | ![Mercy Junction](docs/images/maps/wildwest.webp)<br>**Mercy Junction** | ![Moonglow Mall](docs/images/maps/mall.webp)<br>**Moonglow Mall** |
 | ![Abandoned Hospital](docs/images/maps/hospital.webp)<br>**Abandoned Hospital** | ![The Sunken Tomb](docs/images/maps/tomb.webp)<br>**The Sunken Tomb** |
+| ![Hyperglow Arcade](docs/images/maps/arcade.webp)<br>**Hyperglow Arcade** | |
 
 ## Install
 
