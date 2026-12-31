@@ -140,10 +140,10 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     const waiting = v.waiting && playing;
 
     const inPlay = v.phase === 'hiding' || v.phase === 'hunting';
-    // A game mode may show its own words and numbers, but only while the round is being played.
-    const m = inPlay ? v.modeHud ?? null : null;
-    const seconds = m?.secondsLeft ?? v.secondsLeft;
-    text(phase, m?.phase ?? (v.phase === 'hiding' ? 'Hiding' : v.phase === 'hunting' ? 'Hunting' : v.phase === 'matchEnd' ? 'Finished' : 'Round over'));
+    // A game mode may show its own counts and words for as long as the round is on screen, and its own clock while it is played.
+    const m = v.phase === 'matchEnd' ? null : v.modeHud ?? null;
+    const seconds = (inPlay ? m?.secondsLeft : undefined) ?? v.secondsLeft;
+    text(phase, (inPlay ? m?.phase : undefined) ?? (v.phase === 'hiding' ? 'Hiding' : v.phase === 'hunting' ? 'Hunting' : v.phase === 'matchEnd' ? 'Finished' : 'Round over'));
     text(time, clock(seconds));
     flag(time, 'late', seconds <= 10 && inPlay);
     text(round, `Round ${v.round} of ${v.rounds}`);
@@ -151,7 +151,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     text(propsWord, m?.left?.word ?? (v.propsLeft === 1 ? 'prop left' : 'props left'));
     text(hunters, m?.right?.n ?? v.huntersLeft);
     text(huntersWord, m?.right?.word ?? (v.huntersLeft === 1 ? 'hunter' : 'hunters'));
-    show(modeNote, !!m?.note && !over && !waiting);
+    show(modeNote, inPlay && !!m?.note && !over && !waiting);
     if (m?.note) text(modeNote, m.note);
     flag(modeNote, 'alert', !!m?.alert);
     const modeId = v.mode ?? 'classic';

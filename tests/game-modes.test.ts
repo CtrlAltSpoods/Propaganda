@@ -123,7 +123,8 @@ describe('classic', () => {
 describe('outbreak', () => {
   it('runs its clock faster as survivors fall', () => {
     expect(outbreakRate(5, 5)).toBe(1);
-    expect(outbreakRate(5, 3)).toBe(2);
+    expect(outbreakRate(5, 3)).toBe(1.5);
+    expect(outbreakRate(5, 2)).toBeGreaterThan(2);
     expect(outbreakRate(5, 1)).toBe(OUTBREAK_TOP_RATE);
     expect(outbreakRate(5, 0)).toBe(OUTBREAK_TOP_RATE);
     expect(outbreakRate(1, 1)).toBe(1);

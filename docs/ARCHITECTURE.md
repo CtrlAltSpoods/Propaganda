@@ -78,7 +78,7 @@ needs more, add an optional hook or method there, call it from `room.ts`, and ad
 `tests/game-modes.test.ts` tries the hooks with a made-up mode.
 
 **Outbreak** (`outbreak`): one hunter starts and everyone caught joins the hunt. The clock counts
-its own seconds, which pass faster with every catch, up to three a second with one survivor left
+its own seconds, which pass faster with every catch, slowly at first and up to three a second with one survivor left
 (`outbreakRate`); the server shortens the phase to match, so the time shown never jumps. Survivors
 win when it runs out, and a sole survivor is named the winner. If nobody survives, the first hunter
 and everyone who caught somebody win. A hunter who stamps away their health starts again at the
