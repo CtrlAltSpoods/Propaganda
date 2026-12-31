@@ -1,0 +1,20 @@
+/* Prop Heist: markers over the eggs and the bar of a theft. Nothing here takes a click or a touch. */
+.ui .mode-layer > .heist { position: absolute; inset: 0; pointer-events: none; }
+.ui .heist-marks { position: absolute; inset: 0; }
+.ui .heist-mark { position: absolute; translate: -50% -50%; display: grid; justify-items: center; font-size: 14px; font-weight: 700; color: #fff6e2; font-variant-numeric: tabular-nums; }
+.ui .heist-mark svg { width: 32px; height: 32px; fill: var(--mustard); background: var(--black); border-radius: 50%; padding: 4px; box-sizing: border-box; }
+.ui .heist-mark span { background: var(--black); padding: 0 6px; line-height: 18px; white-space: nowrap; }
+.ui .heist-mark.theft svg { width: 44px; height: 44px; fill: #ff5a4a; }
+.ui .heist-mark.theft svg .ink { fill: var(--black); }
+/* The arrow goes round the picture and points the way to an egg that is out of view. */
+.ui .heist-mark .way { display: none; position: absolute; left: 50%; top: 16px; width: 0; height: 0; }
+.ui .heist-mark.theft .way { top: 22px; }
+.ui .heist-mark.edge .way { display: block; }
+.ui .heist-mark .way::before { content: ''; position: absolute; left: -7px; top: -30px; border: 7px solid transparent; border-bottom: 10px solid #fff6e2; border-top: 0; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+.ui .heist-mark.theft .way::before { top: -36px; }
+
+.ui .heist-bar { position: absolute; left: 50%; top: calc(50% + 150px); translate: -50% 0; width: min(280px, 70vw); background: var(--black); color: #fff6e2; padding: 6px 12px 10px; font-size: 16px; font-weight: 700; text-align: center; }
+.ui .heist-bar .track { margin-top: 5px; height: 10px; background: #5a4632; }
+.ui .heist-bar .track i { display: block; height: 100%; background: var(--mustard); }
+@media (min-width: 1700px) and (min-height: 900px) { .ui :is(.heist-mark, .heist-bar) { zoom: 1.25; } }
+@media (max-height: 520px) { .ui .heist-bar { top: calc(50% + 20px); } }

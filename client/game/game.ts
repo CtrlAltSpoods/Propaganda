@@ -17,6 +17,7 @@ import { CLIENT_MODES } from '../modes/index.ts';
 import type { ServerClock } from '../net/clock.ts';
 import { StreamClock } from '../net/clock.ts';
 import { InterpBuffer } from '../net/interp.ts';
+import { project } from './markers.ts';
 import { Predictor } from '../net/predict.ts';
 import { FIRST_PERSON_PITCH, ORBIT_DISTANCE, ORBIT_PITCH, aimOrigin, applyLook, flyStep, orbitCamera, type Flight, type Look } from './camera.ts';
 import type { Action, Input } from './input.ts';
@@ -74,6 +75,7 @@ export class Game {
   /** The round's game mode, and its state as the server last sent it. */
   private modeId: ModeId = 'classic';
   private modeView: ModeView | null = null;
+  private tune: 'ready' | 'on' | 'off' = 'off';
 
   private readonly predictor = new Predictor();
   private readonly interp = new InterpBuffer();
@@ -143,6 +145,7 @@ export class Game {
 
   private clearRound(): void {
     this.modeView = null;
+    this.playTune('off');
     this.self = null;
     this.decoys = [];
     this.solidKey = '';
@@ -331,7 +334,7 @@ export class Game {
     if (this.role === 'hunter') {
       // Shooting is handled every frame while the button is held.
       if (action.a === 'ability') {
-        if (this.phase === 'hunting' && now >= self.megaphoneReadyAt) send({ t: 'megaphone' });
+        if (this.phase === 'hunting' && now >= self.megaphoneReadyAt && !this.folded(self)) send({ t: 'megaphone' });
         else refuse();
       } else if (action.a === 'taunt' && CLIENT_MODES[this.modeId]?.hunterTaunt?.(this.modeView)) {
         if (now >= self.tauntReadyAt) send({ t: 'mode', kind: 'taunt', n: action.id ?? Math.floor(Math.random() * TAUNT_COUNT) });
@@ -499,6 +502,7 @@ export class Game {
       highlightProp: highlight?.index ?? -1,
       ...(highlight?.at && { highlightAt: highlight.at }),
       viewModel: firstPerson,
+      ...CLIENT_MODES[this.modeId]?.scene?.(this.modeView),
     });
 
     // Interface.
@@ -527,7 +531,8 @@ export class Game {
       megaphoneIn: self ? secondsUntil(self.megaphoneReadyAt, now) : 0,
       autoTauntIn: self && self.autoTauntAt > 0 ? secondsUntil(self.autoTauntAt, now) : 0,
       blinded: clamp(blindMs / BLIND_FADE_MS, 0, 1),
-      waiting: this.role === 'hunter' && this.phase === 'hiding',
+      waiting: this.role === 'hunter' && (this.phase === 'hiding' || (!!self && this.folded(self))),
+      foldedFor: self && this.folded(self) ? secondsUntil(self.foldedUntil, now) : 0,
       spectating,
       watching,
       pointerLocked: input.locked,
@@ -535,8 +540,19 @@ export class Game {
       ping: Math.round(clock.rtt),
       mode: this.modeId,
       modeView: this.modeView,
+      now,
+      pos: self ? selfPos : null,
     };
-    hud.modeHud = CLIENT_MODES[this.modeId]?.hud?.(hud, this.modeView, { selfId, room, now, phaseEndsAt: this.phaseEndsAt }) ?? null;
+    const mode = CLIENT_MODES[this.modeId];
+    const ctx = { selfId, room, now, phaseEndsAt: this.phaseEndsAt };
+    hud.modeHud = mode?.hud?.(hud, this.modeView, ctx) ?? null;
+    this.playTune(hud.modeHud?.tune ?? 'off');
+    if (mode?.marks) {
+      const view = { pos: camera, yaw: this.look.yaw, pitch: this.look.pitch, fov: settings.fov, aspect: innerWidth / Math.max(1, innerHeight), width: innerWidth, height: innerHeight };
+      const from = selfPos ?? camera;
+      hud.modeMarks = mode.marks(hud, this.modeView, ctx)
+        .map((m) => ({ ...m, ...project(view, m.at), away: Math.hypot(m.at[0] - from[0], m.at[1] - from[1], m.at[2] - from[2]) }));
+    }
     this.countdown(hud.modeHud?.secondsLeft ?? secondsLeft);
     return hud;
   }
@@ -590,7 +606,7 @@ export class Game {
 
   /** Must match what the server passes to step(), or prediction is corrected every snapshot. */
   private params(self: SelfSnap): MoveParams {
-    const frozen = this.role === 'hunter' && this.phase === 'hiding';
+    const frozen = this.role === 'hunter' && (this.phase === 'hiding' || this.folded(self));
     return moveParams(this.role, getProp(this.map, self.prop), frozen);
   }
 
@@ -612,6 +628,11 @@ export class Game {
       const def = getProp(this.map, s.prop);
       return def ? [{ size: def.size, pos: s.pos, yaw: s.yaw }] : [];
     }));
+  }
+
+  /** Blindfolded in the middle of the hunt. */
+  private folded(self: SelfSnap): boolean {
+    return this.role === 'hunter' && this.phase === 'hunting' && this.deps.clock.now() < self.foldedUntil;
   }
 
   private nameOf(id: string): string {
@@ -708,6 +729,13 @@ export class Game {
         this.strides.set(p.id, t);
       }
     }
+  }
+
+  /** The tune of a game mode. It ends with the round, and when the player leaves. */
+  private playTune(state: 'ready' | 'on' | 'off'): void {
+    if (state === this.tune) return;
+    this.tune = state;
+    this.deps.audio.tune(state);
   }
 
   /** Ticks down the last seconds of hiding and of the hunt. */

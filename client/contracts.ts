@@ -7,7 +7,7 @@ import type { CollisionWorld } from '../shared/physics/contract.ts';
 import type { Progress } from '../shared/levels.ts';
 import type { ModeId, ModeView } from '../shared/modes/index.ts';
 import type { ClientMsg, GameEvent } from '../shared/protocol.ts';
-import type { ModeHud } from './modes/api.ts';
+import type { ModeHud, PlacedMark } from './modes/api.ts';
 import type { CustomSounds, SoundId } from '../shared/sounds.ts';
 
 // ------------------------------------------------------------------ render
@@ -41,6 +41,14 @@ export interface RenderCamera {
   pitch: number;
 }
 
+/** Prop Heist: a golden egg on its cushion. */
+export interface RenderEgg {
+  id: number;
+  pos: Vec3;
+  /** It rocks: someone near by is stealing it. */
+  busy: boolean;
+}
+
 export interface Frame {
   /** Seconds since the previous frame. */
   dt: number;
@@ -50,6 +58,8 @@ export interface Frame {
   decoys: Decoy[];
   /** Flying cameras other than the viewer's own. Hunters get none. */
   cameras?: RenderCamera[];
+  /** Prop Heist only. */
+  eggs?: RenderEgg[];
   /** Real prop the player can turn into: outline it. -1 = none. */
   highlightProp: number;
   /** Set when what is marked is a disguised player or a decoy, which must look the same as marking the object. */
@@ -107,7 +117,7 @@ export interface GlbVisual {
 export type Sfx =
   | 'ui_hover' | 'ui_click' | 'ui_error' | 'countdown' | 'round_start' | 'hunt_start'
   | 'win' | 'lose' | 'shot' | 'shot_wrong' | 'hit' | 'hurt' | 'caught' | 'hunter_down'
-  | 'disguise' | 'decoy' | 'decoy_break' | 'leaflets' | 'megaphone' | 'footstep' | 'jump' | 'land' | 'lock' | 'cheater';
+  | 'disguise' | 'decoy' | 'decoy_break' | 'leaflets' | 'megaphone' | 'footstep' | 'jump' | 'land' | 'lock' | 'cheater' | 'music_stop' | 'egg';
 
 export interface AudioEngine {
   /** Call from the first user gesture. */
@@ -120,6 +130,8 @@ export interface AudioEngine {
   /** One of TAUNT_COUNT comic taunts, 0-based. */
   taunt(id: number, pos: Vec3): void;
   music(track: 'menu' | 'hiding' | 'hunting' | 'none'): void;
+  /** The tune of Musical Chairs, which takes the music's place while it is on. `ready` prepares it, so that it can start on time. */
+  tune(state: 'ready' | 'on' | 'off'): void;
   /** The admin's own sounds. Each plays once it has loaded; until then, or if it cannot, the default does. */
   setCustomSounds(sounds: CustomSounds): void;
   /** Rejects, with a message fit to show, a file that this browser cannot play or that does not suit the sound. */
@@ -202,8 +214,10 @@ export interface Hud {
   autoTauntIn: number;
   /** 0 - 1: how much of the view leaflets cover. */
   blinded: number;
-  /** Hunters wait blindfolded while props hide. */
+  /** Hunters wait blindfolded while props hide, and sometimes in the middle of the hunt. */
   waiting: boolean;
+  /** Seconds left of a blindfold in the middle of the hunt; 0 without one. */
+  foldedFor: number;
   spectating: string | null;
   /** Came only to watch, and flies a camera of their own. */
   watching: boolean;
@@ -214,8 +228,13 @@ export interface Hud {
   mode?: ModeId;
   /** What the mode shows in place of the usual, from its file in client/modes. */
   modeHud?: ModeHud | null;
+  /** The places the mode points out, and where on the screen they are now. */
+  modeMarks?: PlacedMark[];
   /** What the server last sent this player of the mode's state. */
   modeView?: ModeView | null;
+  /** Server time in ms, and where this player's own body stands, for modes that need them. */
+  now?: number;
+  pos?: Vec3 | null;
 }
 
 export interface UiState {

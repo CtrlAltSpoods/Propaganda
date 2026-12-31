@@ -267,7 +267,7 @@ const tone = (seconds: number, gain: number, before = 0) =>
 
 describe('playback', () => {
   it('covers every default sound', () => {
-    const expected = [...Object.keys(SFX), ...Array.from({ length: TAUNT_COUNT }, (_, i) => `taunt_${i + 1}`), 'music_menu', 'music_hiding', 'music_hunting', 'bed_wind', 'bed_hum', 'bed_rain'];
+    const expected = [...Object.keys(SFX), ...Array.from({ length: TAUNT_COUNT }, (_, i) => `taunt_${i + 1}`), 'music_menu', 'music_hiding', 'music_hunting', 'tune_change', 'bed_wind', 'bed_hum', 'bed_rain'];
     expect([...SOUND_IDS].sort()).toEqual(expected.sort());
   });
 

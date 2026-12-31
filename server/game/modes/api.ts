@@ -43,17 +43,21 @@ export interface ModePlayer {
   /** A prop holds its angle, and the angle it holds. */
   readonly locked: boolean;
   readonly lockedYaw: number;
+  /** A prop that has pinned its disguise and is flying a camera about. */
+  readonly flying: boolean;
   /** A prop's disguise; null for a hunter or a prop that has none yet. */
   prop: PropDef | null;
   decoys: number;
   leaflets: number;
   /** Server times in ms. */
   tauntReadyAt: number;
-  /** When they are made to taunt; 0 for never. The room only does so for props, a mode may for anyone with `ModeRoom.taunt`. */
-  autoTauntAt: number;
   megaphoneReadyAt: number;
   shootReadyAt: number;
+  /** When a prop is next made to taunt during the hunt; 0 for never. */
+  autoTauntAt: number;
   blindedUntil: number;
+  /** Blindfolded in the middle of the hunt until then. Set it with `ModeRoom.fold`. */
+  readonly foldedUntil: number;
   /** What they did this round, for experience. */
   tally: RoundTally;
 }
@@ -62,6 +66,8 @@ export interface ModePlayer {
 export interface Verdict extends RoundResult {
   /** The mode has given the points for surviving itself, so the usual SCORE_SURVIVE is left out. */
   scored?: boolean;
+  /** Who was never found, when that is not simply every prop still in. */
+  survivors?: string[];
 }
 
 /** The room, as far as a mode may use it. */
@@ -82,7 +88,7 @@ export interface ModeRoom {
   /** All four are null or empty until the round's map is loaded, which is before `roundStart`. */
   readonly map: LoadedMap | null;
   readonly world: CollisionWorld | null;
-  /** Null when no bot plays. */
+  /** Null when no bot plays, unless the mode's `needsNav` asks for it. */
   readonly nav: NavGrid | null;
   readonly props: readonly ActiveProp[];
   /** The decoys that stand now. */
@@ -100,8 +106,8 @@ export interface ModeRoom {
   emit(kind: string, data?: ModeData, only?: string[]): void;
   /** Sends one of the game's usual events with the next snapshot, such as `caught` for something only the mode can catch. */
   event(ev: GameEvent, only?: string[]): void;
-  /** Makes a player taunt now, from where `tauntFrom` says. `id` is the taunt; one at random when absent. */
-  taunt(p: ModePlayer, forced: boolean, id?: number): void;
+  /** Lets bots hear something at a place, as they hear taunts and shots. */
+  noise(pos: Vec3): void;
   /** A line from the Ministry in everyone's chat. */
   say(text: string): void;
   /**
@@ -109,8 +115,27 @@ export interface ModeRoom {
    * disguise. By default they start again at one of that side's spawns; `stay` leaves them where they stand.
    */
   setRole(p: ModePlayer, role: 'prop' | 'hunter', stay?: boolean): void;
+  /**
+   * Blindfolds a hunter in the middle of the hunt for `ms`. They stand still, and are sent no props and none of
+   * the props' sounds, until it is over. `ModeHud.blindfold` in the page says why.
+   */
+  fold(hunter: ModePlayer, ms: number): void;
   /** Puts a player at one of their side's spawns, or at `spawn`. */
   respawn(p: ModePlayer, spawn?: Spawn): void;
+  /** Brings a prop that is flying its camera back into its body. */
+  land(p: ModePlayer): void;
+  /**
+   * Makes a player taunt now, as a megaphone does, from where `tauntFrom` says. Not `forced` is a taunt of their own accord.
+   * `id` is the taunt; one at random when absent.
+   */
+  taunt(p: ModePlayer, forced?: boolean, id?: number): void;
+  /** Bots no longer know which object this prop is, as when a person has lost sight of it. */
+  loseTrack(p: ModePlayer): void;
+  /**
+   * A prop is out by the rules of the mode, and nobody is given points for it. It joins the hunters if the
+   * settings say so. `catch` and `caught` are not called.
+   */
+  putOut(p: ModePlayer): void;
   /** Ends the round now. Usually `winCheck` is the better place. */
   endRound(result: Verdict): void;
   /** Call after changing what the lobby and scoreboard show (score, catches, role, alive), so everyone is sent it. */
@@ -163,6 +188,8 @@ export interface GameMode {
   tick?(dt: number): void;
   /** A hunter pulls the trigger. False: nothing is fired, and the stamp is not spent. */
   mayShoot?(hunter: ModePlayer): boolean;
+  /** A prop wants to leave its body and fly its camera. False: it stays. */
+  mayFly?(p: ModePlayer): boolean;
   /** Where a player's taunt is heard from, when that is not where they stand. */
   tauntFrom?(p: ModePlayer): Vec3 | void;
   /** What a stamp can strike besides the players. Asked for often, so keep the list and return it. */
@@ -203,6 +230,13 @@ export interface GameMode {
    * It must hold nothing that this viewer may not know.
    */
   view?(viewer: ModePlayer | null): ModeView | null;
+  /** Stamps do nothing to this player just now (see `hit`), so bots that hunt take no notice of them. */
+  spared?(p: ModePlayer): boolean;
+  /**
+   * Where a bot prop has business (`BotView.errand`): it sneaks there, stays while it is unwatched, and hides in
+   * between. Null: nowhere just now. Asked before the bot thinks.
+   */
+  errand?(p: ModePlayer): Vec3 | null;
   /** A `mode` message from a player in the round, while props hide or are hunted. Bots may send them too. */
   act?(p: ModePlayer, msg: Extract<ClientMsg, { t: 'mode' }>): void;
   /**
@@ -214,6 +248,8 @@ export interface GameMode {
 
 export interface ModeDef {
   id: ModeId;
+  /** Has the room work out where one can walk, as it does for bots, even when none plays. */
+  needsNav?: true;
   /** Called at the start of every round of this mode, before sides are chosen. */
   create(room: ModeRoom): GameMode;
 }

@@ -75,6 +75,8 @@ const COOLDOWN_SLACK_MS = 20;
 /** A flying prop's camera sets out from the prop, so those who may not know which object that is see it from here on. */
 const CAMERA_CLEAR = 4;
 const MAX_DECOYS = 40;
+/** Events that say where a prop is or was. A hunter with a blindfold on in the middle of the hunt is not sent them. */
+const PROP_EVENTS: ReadonlySet<GameEvent['e']> = new Set(['taunt', 'disguise', 'leaflets', 'decoyBroken']);
 /** How often each preference hunts, next to a player without one. */
 const HUNTER_SHARE: Record<RolePreference, number> = { any: 1, hunter: 3, prop: 1 / 3 };
 /** A report of a hidden cover may arrive this long after the cover was due to go. */
@@ -152,6 +154,8 @@ interface Member extends ModePlayer {
   disguiseReadyAt: number;
   autoTauntAt: number;
   blindedUntil: number;
+  /** Blindfolded and frozen until then, in the middle of the hunt. 0 when they were not. */
+  foldedUntil: number;
   history: History;
   heard: { pos: Vec3; at: number }[];
   botSeq: number;
@@ -657,7 +661,7 @@ export class Room {
       tally: newTally(), inRound: false, move: { pos: [0, 0, 0], vel: [0, 0, 0], grounded: false }, yaw: 0, pitch: 0,
       ack: 0, lastSeq: 0, queue: [], tokens: 0, lastCmdAt: 0,
       hp: 0, maxHp: 0, prop: null, locked: false, lockedYaw: 0, flying: false, cam: null, moves: new Bucket(20, 40), decoys: 0, leaflets: 0,
-      tauntReadyAt: 0, megaphoneReadyAt: 0, shootReadyAt: 0, disguiseReadyAt: 0, autoTauntAt: 0, blindedUntil: 0,
+      tauntReadyAt: 0, megaphoneReadyAt: 0, shootReadyAt: 0, disguiseReadyAt: 0, autoTauntAt: 0, blindedUntil: 0, foldedUntil: 0,
       history: new History(), heard: [], botSeq: 0, suspect: new Suspect(), held: null,
     };
   }
@@ -914,6 +918,7 @@ export class Room {
     let near: Uint8Array | null = null;
     for (const m of [...this.members.values(), ...this.watchers.values()]) {
       if (m === speaker || !m.link || m.link.congested()) continue;
+      if ('inRound' in m && this.folded(m, this.deps.now()) && speaker.role === 'prop') continue;
       const route = voiceRoute(this.phase, from, party(m));
       if (route === 'flat') m.link.binary(flat ??= packVoiceDown(true, id, frame));
       else if (route === 'near') m.link.binary(near ??= packVoiceDown(false, id, frame));
@@ -929,10 +934,11 @@ export class Room {
     if (m.brain || !m.inRound || !m.alive || m.role !== 'hunter') return;
     const covered = what === 'blindfold'
       ? this.phase === 'hiding' || (this.phase === 'hunting' && now - this.huntingSince < TAMPER_LATE_MS)
+        || (m.foldedUntil > 0 && now < m.foldedUntil + TAMPER_LATE_MS)
       : m.blindedUntil > 0 && now < m.blindedUntil + TAMPER_LATE_MS;
     if (!covered) return;
     this.deps.log.info('A player was caught cheating', { room: this.code, player: m.id, what });
-    this.ban(m.id, 'cheating', what === 'blindfold' ? 'Hid the blindfold while the props were hiding' : 'Cleared the leaflets off their screen');
+    this.ban(m.id, 'cheating', what === 'blindfold' ? `Hid the blindfold${this.phase === 'hiding' ? ' while the props were hiding' : ''}` : 'Cleared the leaflets off their screen');
   }
 
   /** Acts on what a check found: detail is its sentence for the ban list, or null. True when the player is gone. */
@@ -981,17 +987,26 @@ export class Room {
       },
       emit: (kind, data, only) => room.emit({ ...data, e: 'mode', mode: room.modeId, kind }, only),
       event: (ev, only) => room.emit(ev, only),
-      taunt(p, forced, id) {
-        if (room.world && p.inRound && (room.phase === 'hiding' || room.phase === 'hunting')) {
-          room.taunt(p as Member, id ?? Math.floor(room.deps.rng() * TAUNT_COUNT), forced, room.deps.now());
-        }
+      noise(pos) {
+        for (const o of room.members.values()) if (o.brain && o.inRound) o.heard.push({ pos: v3(pos), at: room.deps.now() });
       },
       say: (text) => room.system(text),
       setRole: (p, role, stay) => room.setRole(p as Member, role, stay),
+      fold: (p, ms) => room.fold(p as Member, room.deps.now(), ms),
       respawn(p, spawn) {
         if (!room.world || !p.inRound) return;
         if (spawn) room.place(p as Member, spawn);
         else room.respawn(p as Member);
+      },
+      land: (p) => room.land(p as Member),
+      taunt(p, forced = true, id) {
+        if (room.world && p.inRound && (room.phase === 'hiding' || room.phase === 'hunting')) {
+          room.taunt(p as Member, id ?? Math.floor(room.deps.rng() * TAUNT_COUNT), forced, room.deps.now());
+        }
+      },
+      loseTrack: (p) => void room.objectKeys.delete(`m${p.id}`),
+      putOut(p) {
+        if (p.inRound && p.alive && p.role === 'prop') room.caught(p as Member, null);
       },
       endRound: (result) => room.endRound(result),
       changed() { room.dirty = true; },
@@ -1014,7 +1029,7 @@ export class Room {
     m.autoTauntAt = role === 'prop' && this.phase === 'hunting' ? now + AUTO_TAUNT_MS : 0;
     m.megaphoneReadyAt = 0;
     m.shootReadyAt = now + 1000;
-    m.blindedUntil = 0;
+    m.blindedUntil = m.foldedUntil = 0;
     if (stay) this.place(m, { pos: v3(m.move.pos), yaw: m.yaw });
     else this.respawn(m);
     this.dirty = true;
@@ -1086,7 +1101,7 @@ export class Room {
 
     const token = ++this.loadToken;
     const seed = this.layoutSeed;
-    const wantNav = [...this.members.values()].some((m) => m.brain);
+    const wantNav = SERVER_MODES[this.modeId].needsNav || [...this.members.values()].some((m) => m.brain);
     const stale = () => token !== this.loadToken || this.closed;
     this.deps.maps.get(this.roundMapId).then(async (map) => {
       if (stale()) return;
@@ -1211,7 +1226,7 @@ export class Room {
       m.leaflets = side === 'prop' ? LEAFLETS_PER_ROUND : 0;
       m.tauntReadyAt = m.megaphoneReadyAt = m.shootReadyAt = m.disguiseReadyAt = 0;
       m.autoTauntAt = 0;
-      m.blindedUntil = 0;
+      m.blindedUntil = m.foldedUntil = 0;
       m.queue.length = 0;
       m.tokens = 0;
       m.lastCmdAt = now;
@@ -1273,14 +1288,14 @@ export class Room {
     if (this.phase !== 'hiding' && this.phase !== 'hunting') return;
     const now = this.deps.now();
     const hunted = this.phase === 'hunting' ? (now - this.huntingSince) / 1000 : 0;
-    const { scored, ...result }: Verdict = this.mode.roundEnd?.(first) ?? first;
+    const { scored, survivors: unfound, ...result }: Verdict = this.mode.roundEnd?.(first) ?? first;
     const { winner } = result;
     const survivors: string[] = [];
     this.baits = [];
     this.baitDue = [];
     for (const m of this.members.values()) {
       this.land(m);
-      if (m.inRound && m.alive && m.role === 'prop') {
+      if (m.inRound && m.alive && m.role === 'prop' && (unfound?.includes(m.id) ?? true)) {
         survivors.push(m.id);
         if (winner === 'props' && !scored) m.score += SCORE_SURVIVE;
       }
@@ -1295,19 +1310,19 @@ export class Room {
     }
     this.setPhase('roundEnd', now + ROUND_END_MS);
     this.broadcast({ t: 'roundEnd', survivors, ...result });
-    this.giveXp(result, hunted);
+    this.giveXp(result, hunted, survivors);
     this.flushRoom();
   }
 
   /** Experience goes to those who were there to the end and did something. */
-  private giveXp({ winner, winners }: RoundResult, hunted: number): void {
+  private giveXp({ winner, winners }: RoundResult, hunted: number, survivors: readonly string[]): void {
     const people = [...this.members.values()].filter((m) => !m.brain && m.link && m.inRound && m.tally.acted);
     for (const m of people) {
       const t = m.tally;
       t.won = winners ? winners.includes(m.id) : winner !== 'nobody' && m.role === (winner === 'props' ? 'prop' : 'hunter');
       // Caught props who did not join the hunters keep their role, but are out.
-      t.survived ||= m.role === 'prop' && m.alive && winner === 'props';
-      if (m.role === 'prop' && m.alive) t.hid = 1;
+      t.survived ||= winner === 'props' && survivors.includes(m.id);
+      if (m.role === 'prop' && m.alive && t.hid === 0) t.hid = 1;
       const alone = people.length < 2;
       const gain = roundXp(t, hunted, !alone);
       if (!gain) continue;
@@ -1462,6 +1477,21 @@ export class Room {
     while (m.queue.length > MAX_QUEUE) m.ack = m.queue.shift()!.seq;
   }
 
+  /** Has a blindfold of their own on, in the middle of the hunt. */
+  private folded(m: Member, now: number): boolean {
+    return m.role === 'hunter' && this.phase === 'hunting' && now < m.foldedUntil;
+  }
+
+  /** Blindfolds a hunter who is already in the hunt. They stand still, and are sent no props, until it is over. */
+  private fold(m: Member, now: number, ms: number): void {
+    m.foldedUntil = now + ms;
+    m.shootReadyAt = Math.max(m.shootReadyAt, m.foldedUntil);
+    m.held = null;
+    m.heard = [];
+    // They may have been a prop a moment ago, who is sent no bait, and so could tell the old bait from players.
+    if (this.phase === 'hunting') this.layBait(now);
+  }
+
   private simulate(dt: number, now: number): void {
     if (!this.world) return;
     let objects: BotObject[] | null = null;
@@ -1502,7 +1532,7 @@ export class Room {
   }
 
   private step(m: Member, cmd: InputCmd): void {
-    const frozen = this.phase === 'hiding' && m.role === 'hunter';
+    const frozen = m.role === 'hunter' && (this.phase === 'hiding' || this.folded(m, this.deps.now()));
     // The body of a flying prop stays put, whatever its page sends.
     this.world!.step(m.move, m.flying ? { ...cmd, mx: 0, mz: 0, buttons: 0 } : cmd, moveParams(m.role, m.prop, frozen));
     m.yaw = cmd.yaw;
@@ -1542,28 +1572,30 @@ export class Room {
   }
 
   private botView(m: Member, now: number, objects: BotObject[]): BotView {
-    const hiding = this.phase === 'hiding';
-    const blind = m.role === 'hunter' && (hiding || now < m.blindedUntil);
+    const folded = this.folded(m, now), hiding = this.phase === 'hiding';
+    const blind = folded || (m.role === 'hunter' && (hiding || now < m.blindedUntil));
     const people: BotView['people'] = [];
     if (!blind && !hiding) {
       for (const o of this.members.values()) {
         if (o === m || !o.inRound || !o.alive || (o.role === 'prop' && o.prop)) continue;
+        if (m.role === 'hunter' && this.mode.spared?.(o)) continue;
         people.push({ id: o.id, role: o.role, pos: v3(o.move.pos), yaw: o.yaw });
       }
     }
     // A bot knows its own disguise, also one that a mode keeps standing for it.
     const mine = this.mode.targets?.().find((t) => t.owner === m.id);
     const ownKey = mine ? this.objectKey(`t${mine.snap.id}`) : m.role === 'prop' && m.prop ? this.objectKey(`m${m.id}`) : null;
-    const sounds = hiding && m.role === 'hunter' ? [] : m.heard;
+    const sounds = folded || (hiding && m.role === 'hunter') ? [] : m.heard;
     m.heard = [];
     return {
       now, phase: this.phase, phaseEndsAt: this.phaseEndsAt, selfId: m.id, role: m.role,
       move: m.move, hp: m.hp, prop: m.prop?.id ?? null, locked: m.locked, decoysLeft: m.decoys,
       leafletsLeft: m.leaflets, tauntReadyAt: m.tauntReadyAt, megaphoneReadyAt: m.megaphoneReadyAt,
-      shootReadyAt: m.shootReadyAt, blindedUntil: m.blindedUntil, people,
+      shootReadyAt: m.shootReadyAt, blindedUntil: Math.max(m.blindedUntil, folded ? m.foldedUntil : 0), people,
       objects: blind ? [] : hiding ? this.staticObjects : ownKey ? objects.filter((o) => o.key !== ownKey) : objects,
       sounds, props: this.active, decoys: m.role === 'prop' ? this.decoysFor(m) : [],
       mode: this.modeId, modeView: this.mode.view?.(m) ?? null,
+      ...(this.mode.errand && m.role === 'prop' && { errand: this.mode.errand(m) }),
     };
   }
 
@@ -1628,7 +1660,7 @@ export class Room {
           return;
         case 'fly':
           if (!msg.on) return this.land(m);
-          if (m.flying || !m.prop) return;
+          if (m.flying || !m.prop || this.mode.mayFly?.(m) === false) return;
           if (!m.locked) m.lockedYaw = m.yaw;
           m.locked = m.flying = true;
           return;
@@ -1652,7 +1684,7 @@ export class Room {
           m.leaflets--;
           for (const h of this.members.values()) {
             if (h.inRound && h.alive && h.role === 'hunter' && dist(h.move.pos, pos) <= LEAFLET_RADIUS) {
-              h.blindedUntil = now + LEAFLET_BLIND_MS;
+              h.blindedUntil = Math.max(h.blindedUntil, now + LEAFLET_BLIND_MS);
             }
           }
           this.emit({ e: 'leaflets', by: m.id, pos: v3(pos) });
@@ -1662,7 +1694,7 @@ export class Room {
       }
     }
 
-    if (m.role === 'hunter' && hunting) {
+    if (m.role === 'hunter' && hunting && !this.folded(m, now)) {
       if (msg.t === 'megaphone') {
         if (now < m.megaphoneReadyAt - COOLDOWN_SLACK_MS) return;
         m.megaphoneReadyAt = now + MEGAPHONE_COOLDOWN_MS;
@@ -1834,16 +1866,19 @@ export class Room {
     return verdict;
   }
 
-  private caught(victim: Member, by: Member): void {
-    this.emit({ e: 'caught', victim: victim.id, by: by.id, pos: v3(victim.move.pos), prop: victim.prop?.id ?? null });
+  /** `by` is null when a game mode put the prop out. */
+  private caught(victim: Member, by: Member | null): void {
+    this.emit({ e: 'caught', victim: victim.id, by: by?.id ?? null, pos: v3(victim.move.pos), prop: victim.prop?.id ?? null });
     this.dirty = true;
-    if (this.mode.catch?.(victim, by)) return;
-    by.score += SCORE_CATCH;
-    by.catches++;
-    if (victim.brain) by.tally.bots++;
-    else by.tally.people++;
+    if (by) {
+      if (this.mode.catch?.(victim, by)) return;
+      by.score += SCORE_CATCH;
+      by.catches++;
+      if (victim.brain) by.tally.bots++;
+      else by.tally.people++;
+      by.hp = Math.min(HUNTER_HP, by.hp + CATCH_HEAL);
+    }
     victim.tally.hid = (this.deps.now() - this.huntingSince) / 1000 / this.rules.huntSeconds;
-    by.hp = Math.min(HUNTER_HP, by.hp + CATCH_HEAL);
     victim.hp = 0;
     victim.alive = false;
     victim.prop = null;
@@ -1862,7 +1897,7 @@ export class Room {
       this.respawn(victim);
     }
     this.dirty = true;
-    this.mode.caught?.(victim, by);
+    if (by) this.mode.caught?.(victim, by);
   }
 
   // ------------------------------------------------------------- snapshots
@@ -1909,7 +1944,7 @@ export class Room {
       // This covers late joiners too. A changed page can show no more than it is sent.
       // Under leaflets nothing is sent either, so that clearing them away in the page shows no one.
       const blind = hiding ? !(m.inRound && m.role === 'prop')
-        : m.inRound && m.alive && m.role === 'hunter' && now < m.blindedUntil - LEAFLET_CLEAR_MS;
+        : m.inRound && m.alive && m.role === 'hunter' && (now < m.blindedUntil - LEAFLET_CLEAR_MS || this.folded(m, now));
       const players: PlayerSnap[] = [];
       // The receiver is in the list too: the client reads its own facing and role from it.
       for (const e of all) if (e.m === m || (blind ? e.m.role === 'hunter' : !hiding)) players.push(e.snap);
@@ -1920,13 +1955,14 @@ export class Room {
       }
       const events: GameEvent[] = [];
       for (const q of this.events) {
+        if (PROP_EVENTS.has(q.ev.e) && this.folded(m, now)) continue;
         if (!q.only || q.only.includes(m.id)) events.push(q.ev);
       }
       const self: SelfSnap | null = m.inRound && m.alive ? {
         move: m.move, ack: m.ack, hp: m.hp, maxHp: m.maxHp, prop: m.prop?.id ?? null, locked: m.locked,
         lockedYaw: m.lockedYaw, flying: m.flying, decoys: m.decoys, leaflets: m.leaflets, tauntReadyAt: m.tauntReadyAt,
         megaphoneReadyAt: m.megaphoneReadyAt, shootReadyAt: m.shootReadyAt, autoTauntAt: m.autoTauntAt,
-        blindedUntil: m.blindedUntil,
+        blindedUntil: m.blindedUntil, foldedUntil: m.foldedUntil,
       } : null;
       const mode = this.mode.view ? this.mode.view(m) : null;
       const modeText = JSON.stringify(mode);

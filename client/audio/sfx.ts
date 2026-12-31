@@ -6,7 +6,7 @@ import { Clip, glide, loudness, midi, type Samples } from './dsp.ts';
 
 /** Not part of the world: these ignore the map's echoes and tone. */
 export const INTERFACE_SOUNDS: ReadonlySet<Sfx> = new Set([
-  'ui_hover', 'ui_click', 'ui_error', 'countdown', 'round_start', 'hunt_start', 'win', 'lose', 'cheater',
+  'ui_hover', 'ui_click', 'ui_error', 'countdown', 'round_start', 'hunt_start', 'win', 'lose', 'cheater', 'music_stop',
 ]);
 
 export interface Sound {
@@ -156,6 +156,17 @@ export const SFX: Record<Sfx, Sound> = {
     },
   }),
 
+  music_stop: sound({
+    // The needle is dragged off the record, and a whistle blows.
+    level: 0.22,
+    make: (rng) => {
+      const c = new Clip(1.1, rng)
+        .noise({ dur: 0.16, a: 0.004, r: 0.03, gain: 1, filter: { kind: 'band', q: 2.2, f: glide(900, 4200, 0.14) } })
+        .noise({ at: 0.17, dur: 0.22, a: 0.004, r: 0.05, gain: 0.9, filter: { kind: 'band', q: 2.2, f: glide(3800, 500, 0.2) } });
+      return c.tone({ at: 0.45, dur: 0.5, f: 2350, a: 0.015, r: 0.08, vib: [28, 0.03], gain: 0.55 });
+    },
+  }),
+
   // --------------------------------------------------------------- the stamper
   shot: sound({
     level: 0.24, near: 7, takes: 3, vary: 0.05, styled: true, carries: true,
@@ -260,6 +271,17 @@ export const SFX: Record<Sfx, Sound> = {
         { f0: 205, vowel: 'o', dur: 0.24, hiss: 0.9 }, { f0: 225, vowel: 'a', dur: 0.45, hiss: 1 },
       ])
       .filter({ kind: 'high', f: 450 }).drive(3).filter({ kind: 'low', f: 3400 }),
+  }),
+
+  egg: sound({
+    // The Gander finds out: two honks over an alarm bell.
+    level: 0.24, near: 10, carries: true,
+    make: (rng) => {
+      const c = new Clip(1.7, rng);
+      for (const at of [0, 0.26]) c.brass({ at, dur: at ? 0.42 : 0.2, f: glide(midi(58), midi(53), 0.3), bright: 7, vib: [11, 0.015] });
+      for (let i = 0; i < 9; i++) bell(c, 0.1 + i * 0.11, midi(91), 0.06, 0.4 * (1 - i / 12));
+      return c;
+    },
   }),
 
   // ----------------------------------------------------------------- movement

@@ -64,22 +64,25 @@ built side by side do not collide.
 | `roles` | Sides are drawn: the mode may choose them itself, from the fair rotation it is handed. |
 | `hideSeconds`, `huntSeconds` | The length of each phase, in place of the settings. |
 | `roundStart`, `huntStart`, `tick` | Hiding begins, the hunt begins, and every tick of both. |
+| `mayFly` | A prop wants to pin itself and fly its camera; the mode may refuse. |
 | `mayShoot`, `hit`, `catch`, `caught`, `hunterDown`, `taunted`, `tauntFrom` | A stamp is fired, strikes a player, takes their last health (`catch` replaces the usual outcome and points, `caught` follows it), a hunter runs out of health, a prop taunts. |
 | `targets`, `struck`, `megaphone` | `targets` lists things a stamp can strike besides the props: each is sent with the players as a prop under a made-up name, to everyone who is sent props, and bots try them like objects. `struck` is told when a stamp strikes one; answering false means the stamp was not fired, so nobody sees it and it is not spent. `megaphone` follows a hunter's megaphone. |
 | `winCheck`, `roundEnd` | Whether the round is over, in place of the usual check, and the last word on a result however it was decided. |
 | `view` | The mode's state for one player's HUD, sent in `snap.mode` when it changes. |
+| `spared` | Whether stamps do nothing to a player just now, so that bots leave them alone. |
+| `errand` | Where a bot prop has business. It sneaks there, freezes while watched, and hides in between (`BotView.errand`). |
 | `act` | A `mode` message from a player: `{ t: 'mode', kind, n?, id?, pos? }`, checked for shape in `validate.ts` and for sense by the mode. |
 | `bot` | A bot is about to act; the mode may have it do something else. `BotView` carries `mode` and `modeView`. |
 
-A mode touches the room only through `ModeRoom` (clock, players, `decoys`, `setClock`, `emit`, `event`, `taunt`,
-`setRole`, `respawn`, `endRound`) and players through `ModePlayer`. A result may name its winners one by one
+A mode touches the room only through `ModeRoom` (clock, players, `decoys`, `setClock`, `emit`, `event`, `setRole`,
+`respawn`, `endRound`, `noise`, `taunt`; and for props `land`, `loseTrack` and `putOut`) and players through `ModePlayer`. A result may name its winners one by one
 (`RoundResult.winners`), for modes where players win and not sides, and bring its own `headline` and
 `text`; experience follows `winners`. Mode events travel as `{ e: 'mode', mode, kind, ... }`. If a mode
 needs more, add an optional hook or method there, call it from `room.ts`, and add it to this table.
 `tests/game-modes.test.ts` tries the hooks with a made-up mode.
 
 **Outbreak** (`outbreak`): one hunter starts and everyone caught joins the hunt. The clock counts
-its own seconds, which pass faster with every catch, up to three a second with one survivor left
+its own seconds, which pass faster with every catch, slowly at first and up to three a second with one survivor left
 (`outbreakRate`); the server shortens the phase to match, so the time shown never jumps. Survivors
 win when it runs out, and a sole survivor is named the winner. If nobody survives, the first hunter
 and everyone who caught somebody win. A hunter who stamps away their health starts again at the
@@ -107,6 +110,55 @@ without the room, and `server/game/modes/hide_and_hunt.ts` joins them to it.
   furniture. `CollisionWorld.setSolids` holds such boxes apart from the map: movement meets them and
   rays pass through. The server sets them in the mode and the page in `solids`, from the same
   numbers, so the two agree on where a player stands.
+
+**Hot Potato** (`hot_potato`): there is always exactly one hunter, and whoever is caught takes over.
+Every player has a clock (`StampClock`) that runs while they hunt, and the shortest time wins, level
+on whole seconds going to whoever taunted most of their own accord. The numbers are in `HOT_POTATO`.
+
+- After a catch the old hunter is a prop where they stand, and cannot be caught back for `safeMs`. The
+  new one starts at a hunters' spawn, blindfolded for `foldMs` while their clock already runs.
+- A hunter without health is never out: they wait `deskMs` under the blindfold and carry on.
+- A hunter who leaves, loses the connection for `awayMs` or does nothing for `idleMs` drops the stamp.
+  It goes to whoever has hunted least, and a player who dropped it has `quitCostMs` added.
+- When one turn drags on, props are made to taunt more often (`quietFor`).
+
+`ModeRoom.fold(hunter, ms)` is that blindfold, for any mode. Until `ModePlayer.foldedUntil`
+(`SelfSnap.foldedUntil` in the page) the hunter can neither move, stamp nor use the megaphone, and
+**the server sends them no props and no events that would give one away** (`PROP_EVENTS`), as while
+hiding. `ModeHud.blindfold` words it. `ModePlayer.autoTauntAt` is when a prop is next made to taunt.
+`tools/sim-hot-potato.ts` plays rounds with bots and prints the turns; `MODE=hot_potato npx tsx
+tools/sim-cheats.ts` tries the cheat checks in the mode, and `tools/playtest-hot-potato.ts` plays a
+round in Chrome.
+
+**Musical Chairs** (`musical_chairs`): 45 seconds into the hunt, and every 45 after that, music plays
+for 15 seconds. When it stops, a prop must be another kind of object than when it began, and at least
+8 m from where it stood. Each prop is sent its own old place in the mode's `view`, and the page works out
+from that what is still to do. One that made it gets 20 points; one that did not loses half of full
+health and blurts out a taunt, so a second miss puts it out (`putOut`), with nobody credited. The
+numbers are in `shared/modes/musical_chairs.ts`.
+
+- For the first 10 seconds sheet music covers every hunter's view; bot rounds with 5 gave hunters nearly
+  every round, and 10 came near Classic. It is the same cover as leaflets
+  (`blindedUntil`), so the server sends hunters no props meanwhile and the check for a hidden cover holds.
+- When the music starts, flying props are put back in their bodies, and they cannot fly again until they
+  have done what they must. Taunts that would fall due while it plays wait until after it.
+- No music starts that would leave under 10 seconds after it, so a hunt under 70 seconds has none.
+- The page plays the tune (`ModeHud.tune`, sound `tune_change`) in place of the round's music. An admin
+  can replace it and the scratch that ends it (`music_stop`).
+
+**Prop Heist** (`heist`): the props win by stealing golden eggs, and the hunters by running out the
+clock. A prop steals one by staying beside it for three seconds, with no button, so touch and bots do
+the same as a keyboard; being hit starts it over. A caught thief goes back to a props' spawn far from
+the hunters, and for ten seconds cannot be stamped or steal. `eggGoal` follows the props, the hunters
+and the length of the hunt, and was measured with `tools/playtest-bots.ts <map> 4 9 heist`.
+`server/game/heist.ts` finds the places: open floor on the bots' grid that can be walked to and away
+from, with objects around, so any map will do, imported ones too. That is why the mode sets
+`ModeDef.needsNav`, which has the grid built even when no bot plays. Only props get markers over the
+eggs. Everyone hears a theft, and hunters see the place for six seconds; the thief is not named. An egg
+rocks while it is stolen, and only those within 12 m are told. A page draws eggs from
+`ClientMode.scene` and markers from `ClientMode.marks`, which any mode may use.
+`tools/playtest-heist.ts` plays it in a browser and `tools/heist-spots.ts` lists the places on a map.
+
 ## Spectators
 
 The host turns on `RoomSettings.allowSpectators`, which is off by default and may be

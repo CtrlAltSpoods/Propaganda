@@ -6,7 +6,7 @@ import { attr, button, css, disable, flag, h, show, text } from './dom.ts';
 import './levels.css';
 
 const WHY: Record<XpReason, string> = {
-  part: 'Played the round', win: 'Your side won', survive: 'Never found', hiding: 'Time in hiding', catch: 'Catches', taunt: 'Taunts',
+  part: 'Played the round', win: 'Your side won', survive: 'Never found', hiding: 'Time in hiding', catch: 'Catches', taunt: 'Taunts', egg: 'Golden eggs',
 };
 const LIMIT: Record<NonNullable<XpGain['limit']>, string> = {
   short: 'A quick hunt gives less.',

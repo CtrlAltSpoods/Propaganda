@@ -431,6 +431,8 @@
 .ui .result { position: absolute; left: 0; right: 0; top: 24%; }
 .ui .result-band { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 32px; padding: 20px 24px 14px; background: #b8271f; color: #fff6e2; font: clamp(48px, 9vw, 120px)/1 Ministry, sans-serif; }
 .ui .result-band strong { font-size: .35em; font-weight: 400; }
+.ui .result[data-winner='nobody'] .result-band strong { font-size: .5em; }
+.ui .result[data-winner='nobody'] .result-band { font-size: clamp(36px, 5.6vw, 76px); text-align: center; }
 .ui .result[data-winner='props'] .result-band { background: var(--mustard); color: var(--black); }
 .ui .result-text { width: fit-content; max-width: 90vw; margin: 0 auto; padding: 12px 24px; background: var(--black); font-size: 19px; text-align: center; }
 

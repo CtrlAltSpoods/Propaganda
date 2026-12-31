@@ -13,6 +13,7 @@ const SOUNDS: Record<SoundId, [name: string, when: string]> = {
   music_menu: ['Menu music', 'In the menus and the lobby.'],
   music_hiding: ['Hiding music', 'While props hide.'],
   music_hunting: ['Hunting music', 'While hunters search.'],
+  tune_change: ['Musical chairs', 'While props change places. Repeats until the music stops.'],
   taunt_1: taunt(0), taunt_2: taunt(1), taunt_3: taunt(2), taunt_4: taunt(3),
   taunt_5: taunt(4), taunt_6: taunt(5), taunt_7: taunt(6), taunt_8: taunt(7),
   round_start: ['Round starts', 'Props begin to hide.'],
@@ -20,6 +21,7 @@ const SOUNDS: Record<SoundId, [name: string, when: string]> = {
   countdown: ['Countdown', 'Each of the last seconds.'],
   win: ['Round won', 'For the side that won.'],
   lose: ['Round lost', 'For the side that lost.'],
+  music_stop: ['Music stops', 'Musical Chairs: time to be in place.'],
   cheater: ['Cheater caught', 'The siren, for the whole room.'],
   shot: ['Stamp', 'A hunter stamps.'],
   shot_wrong: ['Wrong stamp', 'A hunter stamps something innocent.'],
@@ -30,6 +32,7 @@ const SOUNDS: Record<SoundId, [name: string, when: string]> = {
   disguise: ['Disguise', 'A prop changes shape.'],
   decoy: ['Decoy placed', 'You leave a decoy.'],
   decoy_break: ['Decoy broken', 'A decoy is stamped.'],
+  egg: ['Egg stolen', 'A golden egg goes missing in Prop Heist. Everyone hears where.'],
   leaflets: ['Leaflets', 'A prop throws leaflets.'],
   megaphone: ['Megaphone', 'A hunter orders props to taunt.'],
   lock: ['Lock in place', 'You lock or unlock your disguise.'],
@@ -44,9 +47,9 @@ const SOUNDS: Record<SoundId, [name: string, when: string]> = {
   bed_hum: ['Indoor hum', 'Faint, indoors. Repeats without end.'],
 };
 const GROUPS: [string, (id: SoundId) => boolean][] = [
-  ['Music', isMusic],
+  ['Music', (id) => isMusic(id) || id === 'tune_change'],
   ['Taunts', isTaunt],
-  ['Alerts', (id) => ['round_start', 'hunt_start', 'countdown', 'win', 'lose', 'cheater'].includes(id)],
+  ['Alerts', (id) => ['round_start', 'hunt_start', 'countdown', 'win', 'lose', 'cheater', 'music_stop'].includes(id)],
   ['Background', (id) => id.startsWith('bed_')],
   ['Buttons', (id) => id.startsWith('ui_')],
   // Whatever is left; shown before the last two.

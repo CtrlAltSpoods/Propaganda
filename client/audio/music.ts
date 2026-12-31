@@ -1,8 +1,10 @@
-/** Three original pieces, written out as notes and rendered into seamless loops. */
+/** Four original pieces, written out as notes and rendered into seamless loops. */
 import { createRng } from '../../shared/rng.ts';
 import { Clip, loudness, midi, softClip, type Samples } from './dsp.ts';
 
 export type Track = 'menu' | 'hiding' | 'hunting';
+/** `change` is what props run about to in Musical Chairs. It is a signal more than music, so it plays among the effects. */
+export type Piece = Track | 'change';
 
 export const MUSIC_RATE = 32000;
 
@@ -167,11 +169,36 @@ function hunting(): Score {
   return s;
 }
 
-export const SCORES: Record<Track, () => Score> = { menu, hiding, hunting };
-const LEVELS: Record<Track, number> = { menu: 0.15, hiding: 0.11, hunting: 0.11 };
+/** A gallop for a scramble round the chairs. It lasts exactly CHANGE_MS, the last bars hurrying to the stop. */
+function change(): Score {
+  const chords = 'C G7 C D7 F C D7 G7'.split(' ');
+  const s = new Score(128, chords.length * 4);
+  s.line('cornet', `
+    G4:.5 C5:.5 E5:.5 C5:.5 G5:.5 E5:.5 C5:.5 E5:.5 | D5:.5 B4:.5 G4:.5 B4:.5 F5:.5 D5:.5 B4:.5 G4:.5 |
+    G4:.5 C5:.5 E5:.5 G5:.5 E5:.5 C5:.5 D5:.5 E5:.5 | F#5:.5 E5:.5 D5:.5 C5:.5 A4:1 D5:1 |
+    A4:.5 C5:.5 F5:.5 C5:.5 A5:.5 F5:.5 C5:.5 F5:.5 | G5:.5 E5:.5 C5:.5 E5:.5 G4:.5 C5:.5 E5:.5 C5:.5 |
+    D5:.5 E5:.5 F#5:.5 D5:.5 A5:.5 F#5:.5 D5:.5 F#5:.5 | G5:.5 F5:.5 E5:.5 D5:.5 C5:.5 B4:.5 A4:.5 B4:.5`, 0.8);
+  chords.forEach((c, bar) => {
+    const b = bar * 4;
+    for (let i = 0; i < 4; i++) {
+      s.hit('tuba', b + i, i % 2 ? 0.75 : 1, BASS[c]![i % 2]!, 0.4);
+      for (const n of CHORDS[c]!) s.hit('horn', b + i + 0.5, 0.6, n, 0.25);
+      s.hit('drum', b + i, i % 2 ? 0.45 : 0.75);
+      s.hit('snare', b + i + 0.5, 0.45);
+      s.hit('block', b + i, 0.3, 84);
+      if (bar >= 6) for (const q of [0.25, 0.75]) s.hit('snare', b + i + q, 0.2 + (b + i - 24) * 0.03);
+    }
+    if (bar % 4 === 0) s.hit('cymbal', b, 0.5);
+  });
+  return s;
+}
+
+export const SCORES: Record<Piece, () => Score> = { menu, hiding, hunting, change };
+const LEVELS: Record<Piece, number> = { menu: 0.15, hiding: 0.11, hunting: 0.11, change: 0.17 };
+export const CHANGE_LEVEL = LEVELS.change;
 
 /** Renders a loop, yielding between notes so that the caller can spread the work. */
-export function* renderTrack(track: Track): Generator<void, [Samples, Samples]> {
+export function* renderTrack(track: Piece): Generator<void, [Samples, Samples]> {
   const s = SCORES[track]();
   const beat = 60 / s.bpm;
   const length = Math.round(s.beats * beat * MUSIC_RATE);

@@ -74,9 +74,9 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
   // ---- covers
   const papers = leaflets();
   const paper = h('div', { class: 'papers', 'aria-hidden': 'true' }, ...papers);
-  const waitTime = h('strong', { class: 'wait-time' });
+  const waitTime = h('strong', { class: 'wait-time' }), foldWhy = h('p');
   const blindfold = h('div', { class: 'blindfold' }, h('div', {}, h('h2', {}, 'No peeking'), waitTime,
-    h('p', {}, 'The props are hiding. When the blindfold comes off, stamp whatever does not belong.'),
+    foldWhy,
     h('p', {}, `Each innocent object costs you ${WRONG_HIT_COST} health. `, ...keyOr(KEYS.megaphone, 'Megaphone'), ' makes nearby props give themselves away.')));
   const flash = h('div', { class: 'flash', 'aria-hidden': 'true' });
 
@@ -140,10 +140,10 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     const waiting = v.waiting && playing;
 
     const inPlay = v.phase === 'hiding' || v.phase === 'hunting';
-    // A game mode may show its own words and numbers, but only while the round is being played.
-    const m = inPlay ? v.modeHud ?? null : null;
-    const seconds = m?.secondsLeft ?? v.secondsLeft;
-    text(phase, m?.phase ?? (v.phase === 'hiding' ? 'Hiding' : v.phase === 'hunting' ? 'Hunting' : v.phase === 'matchEnd' ? 'Finished' : 'Round over'));
+    // A game mode may show its own counts and words for as long as the round is on screen, and its own clock while it is played.
+    const m = v.phase === 'matchEnd' ? null : v.modeHud ?? null;
+    const seconds = (inPlay ? m?.secondsLeft : undefined) ?? v.secondsLeft;
+    text(phase, (inPlay ? m?.phase : undefined) ?? (v.phase === 'hiding' ? 'Hiding' : v.phase === 'hunting' ? 'Hunting' : v.phase === 'matchEnd' ? 'Finished' : 'Round over'));
     text(time, clock(seconds));
     flag(time, 'late', seconds <= 10 && inPlay);
     text(round, `Round ${v.round} of ${v.rounds}`);
@@ -151,7 +151,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     text(propsWord, m?.left?.word ?? (v.propsLeft === 1 ? 'prop left' : 'props left'));
     text(hunters, m?.right?.n ?? v.huntersLeft);
     text(huntersWord, m?.right?.word ?? (v.huntersLeft === 1 ? 'hunter' : 'hunters'));
-    show(modeNote, !!m?.note && !over && !waiting);
+    show(modeNote, inPlay && !!m?.note && !over && !waiting);
     if (m?.note) text(modeNote, m.note);
     flag(modeNote, 'alert', !!m?.alert);
     const modeId = v.mode ?? 'classic';
@@ -213,7 +213,10 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
 
     show(blindfold, waiting);
     needCover('blindfold', waiting, blindfold);
-    if (waiting) text(waitTime, clock(v.secondsLeft));
+    if (waiting) {
+      text(waitTime, clock(v.foldedFor || v.secondsLeft));
+      text(foldWhy, (v.foldedFor > 0 && m?.blindfold) || 'The props are hiding. When the blindfold comes off, stamp whatever does not belong.');
+    }
     show(paper, v.blinded > 0);
     needCover('leaflets', v.blinded >= 1, paper, papers);
     if (v.blinded > 0) papers.forEach((p, i) => flag(p, 'gone', ((i * 7) % papers.length) / papers.length >= v.blinded));
@@ -246,10 +249,11 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
         const neutral = (self(s)?.role ?? 'spectator') === 'spectator' && !r.youWon;
         attr(result, 'data-winner', r.winner);
         text(winner, r.headline ?? (r.winner === 'props' ? 'Props win' : r.winner === 'hunters' ? 'Hunters win' : 'Round over'));
-        text(verdict, r.youWon ? 'Your side won' : neutral ? '' : 'Your side lost');
+        // Where players win and not sides, the headline names them.
+        text(verdict, r.winner === 'nobody' ? (r.youWon ? 'You won' : neutral ? '' : 'You did not win') : r.youWon ? 'Your side won' : neutral ? '' : 'Your side lost');
         text(reason, reasonText(r.reason, r.survivors.length));
         const names = r.survivors.map((id) => s.room?.players.find((p) => p.id === id)?.name ?? id);
-        show(survivors, names.length > 0);
+        show(survivors, names.length > 0 && r.winner !== 'nobody');
         text(survivors, `Never found: ${names.join(', ')}.`);
         show(reason, r.reason !== '');
       }
