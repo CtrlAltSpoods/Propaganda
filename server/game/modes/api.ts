@@ -13,8 +13,8 @@
 import type { RoundTally } from '../../../shared/levels.ts';
 import type { ModeData, ModeId, ModeView } from '../../../shared/modes/index.ts';
 import type { CollisionWorld } from '../../../shared/physics/index.ts';
-import type { ClientMsg, RoundResult } from '../../../shared/protocol.ts';
-import type { ActiveProp, InputCmd, LoadedMap, MoveState, Phase, PropDef, Role, RolePreference, RoomSettings, Spawn, Vec3 } from '../../../shared/types.ts';
+import type { ClientMsg, GameEvent, PlayerSnap, RoundResult } from '../../../shared/protocol.ts';
+import type { ActiveProp, Decoy, InputCmd, LoadedMap, MoveState, Phase, PropDef, Role, RolePreference, RoomSettings, Spawn, Vec3 } from '../../../shared/types.ts';
 import type { BotView, NavGrid } from '../../contracts.ts';
 
 /** A player as a mode may read and change them. It is the room's own record, so a change counts at once. */
@@ -39,6 +39,10 @@ export interface ModePlayer {
   /** Where they stand, at their feet. */
   readonly move: MoveState;
   readonly yaw: number;
+  readonly pitch: number;
+  /** A prop holds its angle, and the angle it holds. */
+  readonly locked: boolean;
+  readonly lockedYaw: number;
   /** A prop that has pinned its disguise and is flying a camera about. */
   readonly flying: boolean;
   /** A prop's disguise; null for a hunter or a prop that has none yet. */
@@ -87,6 +91,8 @@ export interface ModeRoom {
   /** Null when no bot plays, unless the mode's `needsNav` asks for it. */
   readonly nav: NavGrid | null;
   readonly props: readonly ActiveProp[];
+  /** The decoys that stand now. */
+  readonly decoys: readonly Decoy[];
 
   /** Everyone with a place in the room, whether dealt into the round or not. */
   players(): ModePlayer[];
@@ -98,6 +104,8 @@ export interface ModeRoom {
   setClock(endsAt: number): void;
   /** Sends an event of this mode with the next snapshot: to everyone, or to the ids in `only`. */
   emit(kind: string, data?: ModeData, only?: string[]): void;
+  /** Sends one of the game's usual events with the next snapshot, such as `caught` for something only the mode can catch. */
+  event(ev: GameEvent, only?: string[]): void;
   /** Lets bots hear something at a place, as they hear taunts and shots. */
   noise(pos: Vec3): void;
   /** A line from the Ministry in everyone's chat. */
@@ -116,8 +124,11 @@ export interface ModeRoom {
   respawn(p: ModePlayer, spawn?: Spawn): void;
   /** Brings a prop that is flying its camera back into its body. */
   land(p: ModePlayer): void;
-  /** Makes a prop taunt, as a megaphone does. */
-  taunt(p: ModePlayer): void;
+  /**
+   * Makes a player taunt now, as a megaphone does, from where `tauntFrom` says. Not `forced` is a taunt of their own accord.
+   * `id` is the taunt; one at random when absent.
+   */
+  taunt(p: ModePlayer, forced?: boolean, id?: number): void;
   /** Bots no longer know which object this prop is, as when a person has lost sight of it. */
   loseTrack(p: ModePlayer): void;
   /**
@@ -141,6 +152,18 @@ export interface RoundCount {
   /** A prop, or a hunter, who was still in left the room since the last check. */
   propsLeft: boolean;
   huntersLeft: boolean;
+}
+
+/**
+ * Something besides the players that a stamp can strike: a disguise left standing, say. It is sent, as a hiding
+ * player is, to everyone who is sent the props during the hunt, so its `snap.id` must give nothing away.
+ */
+export interface ModeTarget {
+  snap: PlayerSnap;
+  /** Its shape; null for the shape of a person. */
+  prop: PropDef | null;
+  /** The player it belongs to, whose bot must not go after it. */
+  owner?: string;
 }
 
 export type BotOut = { cmd: InputCmd; actions: ClientMsg[] };
@@ -169,6 +192,15 @@ export interface GameMode {
   mayFly?(p: ModePlayer): boolean;
   /** Where a player's taunt is heard from, when that is not where they stand. */
   tauntFrom?(p: ModePlayer): Vec3 | void;
+  /** What a stamp can strike besides the players. Asked for often, so keep the list and return it. */
+  targets?(): readonly ModeTarget[];
+  /**
+   * A hunter's stamp struck one of `targets`, named by its `snap.id`. False: the stamp is not fired at all, as if
+   * the trigger was never pulled. Otherwise the mode has dealt with it: points, events, and taking the target away.
+   */
+  struck?(hunter: ModePlayer, id: string): boolean;
+  /** A hunter used the megaphone, after the props near them were made to taunt. */
+  megaphone?(hunter: ModePlayer): void;
   /** A hunter's stamp struck a hiding player. True: the mode dealt with it, so no health is lost and nobody is caught. */
   hit?(hunter: ModePlayer, victim: ModePlayer): boolean;
   /**

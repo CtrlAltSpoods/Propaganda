@@ -188,14 +188,15 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     show(actions, prop || hunter);
     fly.draw(prop && !!v.prop, true, '', v.flying ? 'Back to your prop' : 'Pin and fly');
     lock.draw(prop && !!v.prop && !v.flying, true, '', v.locked ? 'Let go of angle' : 'Hold angle');
-    taunt.draw(prop, v.tauntIn <= 0, wait(v.tauntIn));
+    const taunts = prop || (hunter && m?.taunt !== undefined);
+    taunt.draw(taunts, v.tauntIn <= 0, wait(v.tauntIn) || (prop ? '' : m?.taunt ?? ''));
     decoy.draw(prop && !!v.prop, v.decoys > 0, `${v.decoys} left`);
     leaflet.draw(prop, v.leaflets > 0, `${v.leaflets} left`);
     stamp.draw(hunter, true);
     megaphone.draw(hunter, v.megaphoneIn <= 0, wait(v.megaphoneIn));
-    const blurt = prop && v.phase === 'hunting' && v.autoTauntIn > 0 && v.autoTauntIn <= 10;
+    const blurt = taunts && v.phase === 'hunting' && v.autoTauntIn > 0 && v.autoTauntIn <= 10;
     show(soon, blurt);
-    if (blurt) text(soon, `Taunt now, or you will blurt one out in ${Math.ceil(v.autoTauntIn)} s`);
+    if (blurt) text(soon, `Taunt now, or ${prop ? 'you' : 'your prop'} will blurt one out in ${Math.ceil(v.autoTauntIn)} s`);
 
     show(cross, active && !waiting && !v.flying);
     flag(cross, 'dot', v.role === 'prop');

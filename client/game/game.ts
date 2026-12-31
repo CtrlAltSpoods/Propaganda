@@ -12,6 +12,7 @@ import { getProp } from '../../shared/props/catalog.ts';
 import type { CameraSnap, ClientMsg, GameEvent, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
 import type { ActiveProp, Decoy, LoadedMap, MoveParams, Phase, PropChoices, Role, RoomState, Vec3 } from '../../shared/types.ts';
 import type { AudioEngine, ClientSettings, GameRenderer, Hud, RenderPlayer, Ui } from '../contracts.ts';
+import type { SeenCtx } from '../modes/api.ts';
 import { CLIENT_MODES } from '../modes/index.ts';
 import type { ServerClock } from '../net/clock.ts';
 import { StreamClock } from '../net/clock.ts';
@@ -81,6 +82,8 @@ export class Game {
   private readonly stream = new StreamClock();
   private self: SelfSnap | null = null;
   private decoys: Decoy[] = [];
+  /** What the mode last made solid, to tell when that changes. */
+  private solidKey = '';
   private active: ActiveProp[] = [];
   /** Decoys and disguised players, where they were last drawn. */
   private standing: Standing[] = [];
@@ -145,6 +148,7 @@ export class Game {
     this.playTune('off');
     this.self = null;
     this.decoys = [];
+    this.solidKey = '';
     this.interp.clear();
     this.stream.reset();
     this.predictor.reset();
@@ -239,6 +243,9 @@ export class Game {
       this.needLook = false;
     }
 
+    // Before the player's own moves are played again, which must meet the same obstacles as on the server.
+    this.solidify(msg, selfId);
+
     const before = this.self;
     this.self = msg.self;
     if (msg.self) {
@@ -329,6 +336,9 @@ export class Game {
       if (action.a === 'ability') {
         if (this.phase === 'hunting' && now >= self.megaphoneReadyAt && !this.folded(self)) send({ t: 'megaphone' });
         else refuse();
+      } else if (action.a === 'taunt' && CLIENT_MODES[this.modeId]?.hunterTaunt?.(this.modeView)) {
+        if (now >= self.tauntReadyAt) send({ t: 'mode', kind: 'taunt', n: action.id ?? Math.floor(Math.random() * TAUNT_COUNT) });
+        else refuse();
       }
       return;
     }
@@ -417,11 +427,13 @@ export class Game {
     const streamNow = this.stream.now();
     const others = streamNow === null ? [] : this.interp.sample(streamNow - INTERP_MS).filter((p) => p.id !== selfId);
     const viewer = { role: this.role, playing: !!self, watching, propNames: room ? room.settings.propNames && !room.settings.hideProps : true };
-    const players: RenderPlayer[] = others.map((p) => ({
-      id: p.id, name: this.nameOf(p.id), pos: p.p, yaw: p.yaw, pitch: p.pitch, role: p.role, prop: p.prop,
+    const seen = this.seenCtx(selfId);
+    const tagOf = CLIENT_MODES[this.modeId]?.tag;
+    const players: RenderPlayer[] = others.map((p) => ({ p, tag: tagOf?.(p.id, this.modeView, seen) })).map(({ p, tag }) => ({
+      id: p.id, name: tag ?? this.nameOf(p.id), pos: p.p, yaw: p.yaw, pitch: p.pitch, role: p.role, prop: p.prop,
       ...(p.role === 'hunter' && { hunter: this.deps.room()?.players.find((q) => q.id === p.id)?.hunter }),
       moving: p.moving, grounded: p.grounded, isSelf: false,
-      showName: showsName(viewer, p.role),
+      showName: tag === undefined ? showsName(viewer, p.role) : tag !== null,
     }));
     this.footsteps(dt, others);
     this.standing = [...this.decoys, ...others.flatMap((p) => (p.prop ? [{ prop: p.prop, pos: p.p, yaw: p.yaw }] : []))];
@@ -596,6 +608,26 @@ export class Game {
   private params(self: SelfSnap): MoveParams {
     const frozen = this.role === 'hunter' && (this.phase === 'hiding' || this.folded(self));
     return moveParams(this.role, getProp(this.map, self.prop), frozen);
+  }
+
+  private seenCtx(selfId: string): SeenCtx {
+    const players = this.deps.room()?.players ?? [];
+    return { selfId, phase: this.phase, watching: this.watching(), inRoom: (id) => players.some((p) => p.id === id), nameOf: (id) => this.nameOf(id) };
+  }
+
+  /** Makes solid what the mode says stands in the way. */
+  private solidify(msg: Msg<'snap'>, selfId: string): void {
+    const world = this.world;
+    const solids = CLIENT_MODES[this.modeId]?.solids;
+    if (!world?.setSolids || !solids) return;
+    const list = solids(msg.players, msg.decoys, this.seenCtx(selfId));
+    const key = list.map((s) => `${s.prop}:${s.pos.join()}:${s.yaw}`).join('|');
+    if (key === this.solidKey) return;
+    this.solidKey = key;
+    world.setSolids(list.flatMap((s) => {
+      const def = getProp(this.map, s.prop);
+      return def ? [{ size: def.size, pos: s.pos, yaw: s.yaw }] : [];
+    }));
   }
 
   /** Blindfolded in the middle of the hunt. */

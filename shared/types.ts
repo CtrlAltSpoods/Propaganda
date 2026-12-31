@@ -59,6 +59,8 @@ export interface PropDef {
   parts: Part[];
   /** For imported maps: name of the GLB node that supplies the visual. */
   glbNode?: string;
+  /** Part of that node is see-through, so drawing it twice in one place shows. */
+  glass?: true;
 }
 
 /**

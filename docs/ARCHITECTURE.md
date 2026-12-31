@@ -52,7 +52,7 @@ A mode is three files with its id as their name, and the lists that join them al
 | --- | --- |
 | `shared/modes/<id>.ts` | `info`: name, the host's one line, `built`, the rules it sets itself (`fixed`, which the lobby then hides) and `minPlayers`. Also the shape of its HUD state and any numbers both sides need. |
 | `server/game/modes/<id>.ts` | `mode.create(room)`, called at the start of every round. It returns the hooks, and keeps the round's state in its closure. |
-| `client/modes/<id>.ts` | What the HUD shows differently (`hud`), the wording and sounds of its events (`event`), and one panel of its own if it needs one (`panel`). |
+| `client/modes/<id>.ts` | What the HUD shows differently (`hud`), the wording and sounds of its events (`event`), and one panel of its own if it needs one (`panel`). Also `tag` (the words over another player, or none), `solids` (what stands in the way besides the map) and `hunterTaunt` (a hunter's taunt key sends the mode message `taunt`). |
 
 To build one, write those three files and set `built: true`. Nothing else has to change, so modes
 built side by side do not collide.
@@ -66,6 +66,7 @@ built side by side do not collide.
 | `roundStart`, `huntStart`, `tick` | Hiding begins, the hunt begins, and every tick of both. |
 | `mayFly` | A prop wants to pin itself and fly its camera; the mode may refuse. |
 | `mayShoot`, `hit`, `catch`, `caught`, `hunterDown`, `taunted`, `tauntFrom` | A stamp is fired, strikes a player, takes their last health (`catch` replaces the usual outcome and points, `caught` follows it), a hunter runs out of health, a prop taunts. |
+| `targets`, `struck`, `megaphone` | `targets` lists things a stamp can strike besides the props: each is sent with the players as a prop under a made-up name, to everyone who is sent props, and bots try them like objects. `struck` is told when a stamp strikes one; answering false means the stamp was not fired, so nobody sees it and it is not spent. `megaphone` follows a hunter's megaphone. |
 | `winCheck`, `roundEnd` | Whether the round is over, in place of the usual check, and the last word on a result however it was decided. |
 | `view` | The mode's state for one player's HUD, sent in `snap.mode` when it changes. |
 | `spared` | Whether stamps do nothing to a player just now, so that bots leave them alone. |
@@ -73,8 +74,8 @@ built side by side do not collide.
 | `act` | A `mode` message from a player: `{ t: 'mode', kind, n?, id?, pos? }`, checked for shape in `validate.ts` and for sense by the mode. |
 | `bot` | A bot is about to act; the mode may have it do something else. `BotView` carries `mode` and `modeView`. |
 
-A mode touches the room only through `ModeRoom` (clock, players, `setClock`, `emit`, `setRole`,
-`respawn`, `endRound`, `noise`; and for props `land`, `taunt`, `loseTrack` and `putOut`) and players through `ModePlayer`. A result may name its winners one by one
+A mode touches the room only through `ModeRoom` (clock, players, `decoys`, `setClock`, `emit`, `event`, `setRole`,
+`respawn`, `endRound`, `noise`, `taunt`; and for props `land`, `loseTrack` and `putOut`) and players through `ModePlayer`. A result may name its winners one by one
 (`RoundResult.winners`), for modes where players win and not sides, and bring its own `headline` and
 `text`; experience follows `winners`. Mode events travel as `{ e: 'mode', mode, kind, ... }`. If a mode
 needs more, add an optional hook or method there, call it from `room.ts`, and add it to this table.
@@ -86,6 +87,29 @@ its own seconds, which pass faster with every catch, slowly at first and up to t
 win when it runs out, and a sole survivor is named the winner. If nobody survives, the first hunter
 and everyone who caught somebody win. A hunter who stamps away their health starts again at the
 hunters' spawn and cannot stamp for a few seconds, so the hunt cannot end by itself.
+
+**Hide and Hunt** (`hide_and_hunt`): everyone hides at once, as a prop, and nobody is blindfolded.
+When the hunt begins each disguise stays where it stood as a statue, and its player becomes a
+hunter at the hunters' entrance, who cannot stamp for three seconds. Whoever chose no disguise
+leaves the kind of object that stood nearest. The rules are in `server/game/hide-and-hunt.ts`,
+without the room, and `server/game/modes/hide_and_hunt.ts` joins them to it.
+
+- One stamp finds a statue, for the points of a catch. Its owner keeps hunting. A hunter who stamps
+  away their health is out, but their statue stays in play.
+- A stamp that would strike the hunter's own statue is not fired at all, and their page says so.
+- A hunter who stays within `GUARD_RADIUS` of their own statue for `GUARD_GRACE_MS` in all has it
+  taunt, and again every `GUARD_REPEAT_MS` while they stay. Statues also taunt by themselves as
+  props do, and at a megaphone. The taunt key has the hunter's own statue taunt, for a prop's points.
+- The round ends with one statue left (its owner wins, with `SCORE_LAST` on top of the points for
+  surviving), when time runs out or no hunter has health left (everyone still standing shares the
+  win), or when the last statues leave with their players (nobody wins).
+- A statue is sent as a prop under a name made up like the cheat checks' bait (`ghostId`), never
+  its owner's id. Only the owner is told which is theirs (`view.mine`); spectators are told all
+  (`view.owners`). So a changed page learns no more than in Classic: which objects are players'.
+- Statues and decoys are solid during the hunt, or walking into things would show which are not
+  furniture. `CollisionWorld.setSolids` holds such boxes apart from the map: movement meets them and
+  rays pass through. The server sets them in the mode and the page in `solids`, from the same
+  numbers, so the two agree on where a player stands.
 
 **Hot Potato** (`hot_potato`): there is always exactly one hunter, and whoever is caught takes over.
 Every player has a clock (`StampClock`) that runs while they hunt, and the shortest time wins, level

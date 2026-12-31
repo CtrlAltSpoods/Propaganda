@@ -89,7 +89,7 @@ async function checkMap(dir: string, id: string, say: (line: string) => void): P
   };
   const lite = await read(entry.lite), full = await read(entry.file);
   const a = full.map.triangles!, b = lite.map.triangles!;
-  if (JSON.stringify(full.map.def) !== JSON.stringify(lite.map.def) || a.length !== b.length || a.some((v, i) => v !== b[i])) {
+  if (JSON.stringify(full.map.def) !== JSON.stringify(lite.map.def) || !sameTriangles(a, b)) {
     throw new Error(`${id}: the two variants differ in their walls, props or starting places, so players on them would collide with different walls.`);
   }
   // The lite file may draw a model with fewer triangles. Everything else in the scene is the same.
@@ -100,4 +100,13 @@ async function checkMap(dir: string, id: string, say: (line: string) => void): P
   if (full.map.def.look.style !== 'realistic') say(`  ${id}: its look.style is "${full.map.def.look.style}", not "realistic"`);
   for (const w of full.warnings) say(`  ${id}: ${w}`);
   return entry;
+}
+
+/** Whether two lists hold the same triangles in the same order. Packing a file may start a triangle at another of its corners, which moves no wall. */
+export function sameTriangles(a: Float32Array, b: Float32Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 9) {
+    if (![0, 3, 6].some((turn) => [0, 1, 2, 3, 4, 5, 6, 7, 8].every((k) => a[i + k] === b[i + ((k + turn) % 9)]))) return false;
+  }
+  return true;
 }
