@@ -8,6 +8,7 @@ import type { RoomPlayer } from '../../shared/types.ts';
 import { needCover } from '../anticheat/covers.ts';
 import type { Hud } from '../contracts.ts';
 import { leaflets } from './art.ts';
+import { chairsCard } from './chairs.ts';
 import type { chatLog } from './chat.ts';
 import { isHost, self, type Ctx, type Slice } from './context.ts';
 import { fullscreen } from './device.ts';
@@ -27,6 +28,8 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     h('div', { class: 'tally side-prop' }, props, propsWord),
     h('div', { class: 'time-box' }, phase, time, round),
     h('div', { class: 'tally side-hunter' }, hunters, huntersWord));
+
+  const chairs = chairsCard();
 
   // ---- health and disguise
   const icon = h('img', { alt: '' }), what = h('strong'), detail = h('span');
@@ -119,7 +122,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
       h('p', { class: 'hint' }, 'The round carries on while this is open.')),
     pauseHelp));
 
-  const el = h('main', { class: 'screen game' }, paper, blindfold, flash, cross, mark, wrong, prompt, watching, flying, board, status, h('div', { class: 'corner' }, soon, actions),
+  const el = h('main', { class: 'screen game' }, paper, blindfold, flash, cross, mark, wrong, prompt, watching, flying, board, chairs.el, status, h('div', { class: 'corner' }, soon, actions),
     chat.game.el, feed, meters, lost, result, scores, focus, pause);
 
   const replay = (node: HTMLElement) => { node.classList.remove('go'); void node.offsetWidth; node.classList.add('go'); };
@@ -140,6 +143,8 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     text(propsWord, v.propsLeft === 1 ? 'prop left' : 'props left');
     text(hunters, v.huntersLeft);
     text(huntersWord, v.huntersLeft === 1 ? 'hunter' : 'hunters');
+
+    chairs.draw(v.phase === 'hunting' && !over ? v.chairs : null, v.role, active);
 
     show(status, playing && v.phase !== 'matchEnd');
     attr(status, 'data-role', v.role);
@@ -236,7 +241,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     }
     if (changed.has('connection')) show(lost, s.connection !== 'online');
     if (!s.hud) {
-      [board, status, actions, soon, cross, prompt, watching, flying, blindfold, paper, focus, meters].forEach((e) => show(e, false));
+      [board, chairs.el, status, actions, soon, cross, prompt, watching, flying, blindfold, paper, focus, meters].forEach((e) => show(e, false));
       needCover('blindfold', false, blindfold);
       needCover('leaflets', false, paper);
     } else show(board, true);

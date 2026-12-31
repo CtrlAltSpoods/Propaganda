@@ -5,6 +5,7 @@ import type {
 } from '../shared/types.ts';
 import type { CollisionWorld } from '../shared/physics/contract.ts';
 import type { Progress } from '../shared/levels.ts';
+import type { SeatProgress } from '../shared/musical-chairs.ts';
 import type { GameEvent } from '../shared/protocol.ts';
 import type { CustomSounds, SoundId } from '../shared/sounds.ts';
 
@@ -103,7 +104,7 @@ export interface GlbVisual {
 export type Sfx =
   | 'ui_hover' | 'ui_click' | 'ui_error' | 'countdown' | 'round_start' | 'hunt_start'
   | 'win' | 'lose' | 'shot' | 'shot_wrong' | 'hit' | 'hurt' | 'caught' | 'hunter_down'
-  | 'disguise' | 'decoy' | 'decoy_break' | 'leaflets' | 'megaphone' | 'footstep' | 'jump' | 'land' | 'lock' | 'cheater';
+  | 'disguise' | 'decoy' | 'decoy_break' | 'leaflets' | 'megaphone' | 'footstep' | 'jump' | 'land' | 'lock' | 'cheater' | 'music_stop';
 
 export interface AudioEngine {
   /** Call from the first user gesture. */
@@ -116,6 +117,8 @@ export interface AudioEngine {
   /** One of TAUNT_COUNT comic taunts, 0-based. */
   taunt(id: number, pos: Vec3): void;
   music(track: 'menu' | 'hiding' | 'hunting' | 'none'): void;
+  /** The tune of Musical Chairs, which takes the music's place while it is on. `ready` prepares it, so that it can start on time. */
+  tune(state: 'ready' | 'on' | 'off'): void;
   /** The admin's own sounds. Each plays once it has loaded; until then, or if it cannot, the default does. */
   setCustomSounds(sounds: CustomSounds): void;
   /** Rejects, with a message fit to show, a file that this browser cannot play or that does not suit the sound. */
@@ -172,6 +175,16 @@ export interface VoiceView {
   peak: number;
 }
 
+/** Musical Chairs, as the interface shows it. */
+export interface ChairsHud {
+  /** The music is playing, and props must change. */
+  playing: boolean;
+  /** Until it stops, or until it starts. */
+  seconds: number;
+  /** How this player, a prop, is doing; null for everyone else. */
+  seat: SeatProgress | null;
+}
+
 export interface Hud {
   role: Role;
   alive: boolean;
@@ -203,6 +216,8 @@ export interface Hud {
   spectating: string | null;
   /** Came only to watch, and flies a camera of their own. */
   watching: boolean;
+  /** Only in Musical Chairs, during the hunt, while there is music now or to come. */
+  chairs?: ChairsHud | null;
   pointerLocked: boolean;
   fps: number;
   ping: number;

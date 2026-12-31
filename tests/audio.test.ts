@@ -8,6 +8,7 @@ import {
 } from '../client/audio/space.ts';
 import { TAUNT_NAMES, type Sfx } from '../client/contracts.ts';
 import { TAUNT_COUNT } from '../shared/constants.ts';
+import { CHANGE_MS } from '../shared/musical-chairs.ts';
 import type { Vec3 } from '../shared/types.ts';
 
 const RATE = 44100;
@@ -72,6 +73,11 @@ describe('music', () => {
       steepest = Math.max(steepest, Math.abs(left[i]! - left[i - 1]!));
     }
     expect(Math.abs(left[0]! - left.at(-1)!)).toBeLessThanOrEqual(steepest);
+  });
+
+  it('has a tune exactly as long as a change in Musical Chairs', () => {
+    const { beats, bpm } = SCORES.change();
+    expect((beats * 60_000) / bpm).toBe(CHANGE_MS);
   });
 
   it('fills whole bars with melody', () => {

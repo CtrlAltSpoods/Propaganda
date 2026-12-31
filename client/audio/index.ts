@@ -4,7 +4,7 @@ import type { LoadedMap, MapStyle, Vec3, Weather } from '../../shared/types.ts';
 import type { AudioEngine, Sfx } from '../contracts.ts';
 import { BadSound, BED_LEVEL, decode, MUSIC_LEVEL, prepareEffect, songGain } from './custom.ts';
 import type { Samples } from './dsp.ts';
-import { MUSIC_RATE, renderTrack, type Track } from './music.ts';
+import { CHANGE_LEVEL, MUSIC_RATE, renderTrack, type Piece, type Track } from './music.ts';
 import { INTERFACE_SOUNDS, renderSfx, renderTaunt, SFX, TAUNT_RECIPES, TAUNT_SOUND } from './sfx.ts';
 import {
   background, carryScale, describeSpace, impulse, mixFor, occlusion, PROBE_DIRS, PROBE_RANGE, UNKNOWN_SPACE, weatherMix,
@@ -38,10 +38,12 @@ const BED_AUDITION = 4;
 type Bed = 'wind' | 'hum' | 'rain';
 const isBed = (id: SoundId): id is `bed_${Bed}` => id.startsWith('bed_');
 const isTaunt = (id: SoundId) => id.startsWith('taunt_');
+/** The music of Musical Chairs. It is kept ready like an effect, as it must start on time. */
+const TUNE = 'tune_change';
 const tauntId = (id: number) => `taunt_${id + 1}` as SoundId;
 const bedOf = (id: `bed_${Bed}`) => id.slice('bed_'.length) as Bed;
 const trackOf = (id: SoundId) => id.slice('music_'.length) as Track;
-const levelOf = (id: SoundId) => (isBed(id) ? BED_LEVEL : isTaunt(id) ? TAUNT_SOUND.level : SFX[id as Sfx].level);
+const levelOf = (id: SoundId) => (id === TUNE ? CHANGE_LEVEL : isBed(id) ? BED_LEVEL : isTaunt(id) ? TAUNT_SOUND.level : SFX[id as Sfx].level);
 
 /** A piece of music ready to play. `gain` brings it to the level of the defaults. */
 interface Song {
@@ -160,10 +162,13 @@ export function createAudio(): MapAudioEngine {
   let voices = 0;
 
   const buffers = new Map<string, AudioBuffer>();
-  const tracks = new Map<Track, AudioBuffer>();
-  const composing = new Map<Track, Promise<AudioBuffer>>();
+  const tracks = new Map<Piece, AudioBuffer>();
+  const composing = new Map<Piece, Promise<AudioBuffer>>();
   let wanted: Track | 'none' = 'none';
   let playing: { track: Track; url: string | null; source: AudioBufferSourceNode; gain: GainNode } | null = null;
+
+  let tuneWanted = false;
+  let tune: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
 
   let custom: CustomSounds = {};
   /** The admin's effects, ready to play. Music is not kept here, because it takes far more memory. */
@@ -267,7 +272,7 @@ export function createAudio(): MapAudioEngine {
 
   function makeEffect(id: SoundId, channels: Float32Array[], rate: number): AudioBuffer {
     // Whatever has a place in the world is one point there, so it has one channel like the defaults.
-    const placed = isTaunt(id) || (!isBed(id) && !INTERFACE_SOUNDS.has(id as Sfx));
+    const placed = id !== TUNE && (isTaunt(id) || (!isBed(id) && !INTERFACE_SOUNDS.has(id as Sfx)));
     return toBuffer(graph!.ctx, prepareEffect(id, channels, rate, levelOf(id), placed), rate);
   }
 
@@ -373,13 +378,15 @@ export function createAudio(): MapAudioEngine {
   function duck(seconds: number): void {
     const now = graph!.ctx.currentTime;
     const p = graph!.ducker.gain;
+    // The tune has the music's place, and gives it back itself.
+    if (tune) return;
     p.cancelScheduledValues(now);
     p.setTargetAtTime(0.35, now, 0.04);
     p.setTargetAtTime(1, now + seconds, 0.4);
   }
 
   /** Writes out a default piece, a little at a time. */
-  function compose(track: Track): Promise<AudioBuffer> {
+  function compose(track: Piece): Promise<AudioBuffer> {
     let job = composing.get(track);
     if (job) return job;
     const work = renderTrack(track);
@@ -450,6 +457,38 @@ export function createAudio(): MapAudioEngine {
     playing = { track: wanted, url: next.url, source, gain };
   }
 
+  // ---- the tune of Musical Chairs
+
+  function updateTune(): void {
+    if (!graph) return;
+    const { ctx, ducker, sfx } = graph;
+    const now = ctx.currentTime;
+    if (!tuneWanted) {
+      if (!tune) return;
+      // It breaks off, as that is the signal, but not with a click.
+      tune.gain.gain.setTargetAtTime(0, now, 0.012);
+      tune.source.stop(now + 0.1);
+      tune = null;
+      ducker.gain.cancelScheduledValues(now);
+      ducker.gain.setTargetAtTime(1, now + 0.6, 0.4);
+      return;
+    }
+    const b = effectFor(TUNE) ?? tracks.get('change');
+    if (!b) return void compose('change').then(updateTune);
+    if (tune || !audible()) return;
+    const gain = ctx.createGain();
+    gain.connect(sfx);
+    const source = ctx.createBufferSource();
+    source.buffer = b;
+    source.loop = true;
+    source.connect(gain);
+    source.onended = () => gain.disconnect();
+    source.start();
+    tune = { source, gain };
+    ducker.gain.cancelScheduledValues(now);
+    ducker.gain.setTargetAtTime(0, now, 0.05);
+  }
+
   // ---- one sound on its own, for the admin
 
   /** Makes way for a sound played on its own, and brings the music back after it. */
@@ -470,6 +509,7 @@ export function createAudio(): MapAudioEngine {
       const { buffer: b, channels } = await decode(id, await fetchSound(url));
       return { buffer: makeEffect(id, channels, b.sampleRate), gain: 1 };
     }
+    if (id === TUNE) return { buffer: tracks.get('change') ?? await compose('change'), gain: 1 };
     if (isMusic(id)) return { buffer: tracks.get(trackOf(id)) ?? await compose(trackOf(id)), gain: 1 };
     if (isBed(id)) return { buffer: defaultBed(graph!.ctx, bedOf(id)), gain: 1 };
     if (isTaunt(id)) return { buffer: tauntBuffer(Number(id.slice('taunt_'.length)) - 1), gain: 1 };
@@ -565,6 +605,16 @@ export function createAudio(): MapAudioEngine {
       updateMusic();
     },
 
+    tune(state) {
+      if (state === 'ready') {
+        if (graph && !tracks.has('change')) void compose('change');
+        return;
+      }
+      if (tuneWanted === (state === 'on')) return;
+      tuneWanted = state === 'on';
+      updateTune();
+    },
+
     setCustomSounds(sounds) {
       custom = sounds;
       unreachable.clear();
@@ -599,7 +649,7 @@ export function createAudio(): MapAudioEngine {
       const { ctx, music: musicBus, sfx, world } = graph;
       const gain = ctx.createGain();
       gain.gain.value = piece.gain * (isBed(id) ? BED_AUDITION : 1);
-      gain.connect(isMusic(id) ? musicBus : isTaunt(id) || !(isBed(id) || INTERFACE_SOUNDS.has(id as Sfx)) ? world : sfx);
+      gain.connect(isMusic(id) ? musicBus : isTaunt(id) || !(isBed(id) || id === TUNE || INTERFACE_SOUNDS.has(id as Sfx)) ? world : sfx);
       const source = ctx.createBufferSource();
       source.buffer = piece.buffer;
       source.connect(gain);

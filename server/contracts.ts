@@ -5,6 +5,7 @@ import type {
   ActiveProp, Ban, BanRecord, Decoy, Identity, InputCmd, LoadedMap, MapSummary, MoveState, Phase, PropChoices, Role, RoomSummary,
   ServerSettings,
 } from '../shared/types.ts';
+import type { Seat } from '../shared/musical-chairs.ts';
 import type { ClientMsg } from '../shared/protocol.ts';
 import type { CustomSounds, SoundId } from '../shared/sounds.ts';
 
@@ -151,6 +152,8 @@ export interface BotView {
   /** The real props a prop player may copy. */
   props: readonly ActiveProp[];
   decoys: readonly Decoy[];
+  /** Musical Chairs, for a prop while the music plays: what it must get away from, and by when. */
+  change?: { from: Seat; endsAt: number } | null;
 }
 
 export interface BotBrain {
