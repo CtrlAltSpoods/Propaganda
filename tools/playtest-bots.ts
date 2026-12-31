@@ -3,24 +3,22 @@
  * than real time, and checks that spawns and props can be reached. Rooms allow at
  * most 12 bots; an idle player, there to open the room, comes on top.
  *
- *   npx tsx tools/playtest-bots.ts [map id] [rounds] [bots] [game mode]
- *
- * SEED=7 plays other rounds.
+ *   npx tsx tools/playtest-bots.ts [map id] [rounds] [bots] [mode] [seed]
  */
 import { EventEmitter } from 'node:events';
 import type { WebSocket } from 'ws';
 import { DISGUISE_RANGE, PERSON, SETTING_LIMITS } from '../shared/constants.ts';
 import { activeProps } from '../shared/maps/index.ts';
 import { createCollisionWorld } from '../shared/physics/index.ts';
-import type { ModeId } from '../shared/modes/index.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
+import type { ModeId } from '../shared/modes/index.ts';
 import type { LoadedMap, Vec3 } from '../shared/types.ts';
 import type { Logger } from '../server/contracts.ts';
 import { buildNav } from '../server/game/bots.ts';
 import { createHub } from '../server/game/hub.ts';
 import { createMapStore } from '../server/maps/store.ts';
 
-const [only, roundsArg, botsArg, modeArg] = process.argv.slice(2);
+const [only, roundsArg, botsArg, modeArg, seedArg] = process.argv.slice(2);
 /** A match has at most SETTING_LIMITS.rounds; more would never be played. */
 const ROUNDS = Math.min(SETTING_LIMITS.rounds[1], Number(roundsArg ?? 4));
 const BOTS = Math.min(SETTING_LIMITS.bots[1], Number(botsArg ?? 11));
@@ -80,7 +78,7 @@ function audit(loaded: LoadedMap): void {
 
 async function play({ def: map }: LoadedMap): Promise<void> {
   let now = 1_000_000;
-  let seed = Number(process.env.SEED ?? 12345);
+  let seed = Number(seedArg ?? 12345);
   const rng = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -109,12 +107,15 @@ async function play({ def: map }: LoadedMap): Promise<void> {
     }
     if (m.t === 'roundEnd') {
       ends++;
-      winners.push(`${m.winner} (${m.reason}, ${m.survivors.length} left, ${Math.round((now - started) / 1000)} s)`);
+      winners.push(`${m.winner} (${m.text ?? m.reason}, ${m.survivors.length} left, ${Math.round((now - started) / 1000)} s)`);
     }
     if (m.t === 'snap') {
       for (const e of m.events) {
         const key = e.e === 'shot' ? `shot:${e.hit}` : e.e === 'mode' ? `mode:${e.kind}` : e.e;
         tally[key] = (tally[key] ?? 0) + (e.e === 'mode' && e.kind === 'stop' ? e.n ?? 0 : 1);
+        if (e.e !== 'caught') continue;
+        const who = `caught: ${e.victim === 'g_probe' ? 'idle' : e.prop ? 'disguised' : 'bare'}`;
+        tally[who] = (tally[who] ?? 0) + 1;
       }
       for (const p of m.players) {
         if (p.id === 'g_probe') continue;

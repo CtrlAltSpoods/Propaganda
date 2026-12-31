@@ -39,6 +39,8 @@ export interface ModePlayer {
   /** Where they stand, at their feet. */
   readonly move: MoveState;
   readonly yaw: number;
+  /** A prop that has pinned its disguise and is flying a camera about. */
+  readonly flying: boolean;
   /** A prop's disguise; null for a hunter or a prop that has none yet. */
   prop: PropDef | null;
   decoys: number;
@@ -60,6 +62,8 @@ export interface ModePlayer {
 export interface Verdict extends RoundResult {
   /** The mode has given the points for surviving itself, so the usual SCORE_SURVIVE is left out. */
   scored?: boolean;
+  /** Who was never found, when that is not simply every prop still in. */
+  survivors?: string[];
 }
 
 /** The room, as far as a mode may use it. */
@@ -80,7 +84,7 @@ export interface ModeRoom {
   /** All four are null or empty until the round's map is loaded, which is before `roundStart`. */
   readonly map: LoadedMap | null;
   readonly world: CollisionWorld | null;
-  /** Null when no bot plays. */
+  /** Null when no bot plays, unless the mode's `needsNav` asks for it. */
   readonly nav: NavGrid | null;
   readonly props: readonly ActiveProp[];
 
@@ -94,6 +98,8 @@ export interface ModeRoom {
   setClock(endsAt: number): void;
   /** Sends an event of this mode with the next snapshot: to everyone, or to the ids in `only`. */
   emit(kind: string, data?: ModeData, only?: string[]): void;
+  /** Lets bots hear something at a place, as they hear taunts and shots. */
+  noise(pos: Vec3): void;
   /** A line from the Ministry in everyone's chat. */
   say(text: string): void;
   /**
@@ -192,6 +198,13 @@ export interface GameMode {
    * It must hold nothing that this viewer may not know.
    */
   view?(viewer: ModePlayer | null): ModeView | null;
+  /** Stamps do nothing to this player just now (see `hit`), so bots that hunt take no notice of them. */
+  spared?(p: ModePlayer): boolean;
+  /**
+   * Where a bot prop has business (`BotView.errand`): it sneaks there, stays while it is unwatched, and hides in
+   * between. Null: nowhere just now. Asked before the bot thinks.
+   */
+  errand?(p: ModePlayer): Vec3 | null;
   /** A `mode` message from a player in the round, while props hide or are hunted. Bots may send them too. */
   act?(p: ModePlayer, msg: Extract<ClientMsg, { t: 'mode' }>): void;
   /**
@@ -203,6 +216,8 @@ export interface GameMode {
 
 export interface ModeDef {
   id: ModeId;
+  /** Has the room work out where one can walk, as it does for bots, even when none plays. */
+  needsNav?: true;
   /** Called at the start of every round of this mode, before sides are chosen. */
   create(room: ModeRoom): GameMode;
 }

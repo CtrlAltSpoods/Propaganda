@@ -16,6 +16,7 @@ import { CLIENT_MODES } from '../modes/index.ts';
 import type { ServerClock } from '../net/clock.ts';
 import { StreamClock } from '../net/clock.ts';
 import { InterpBuffer } from '../net/interp.ts';
+import { project } from './markers.ts';
 import { Predictor } from '../net/predict.ts';
 import { FIRST_PERSON_PITCH, ORBIT_DISTANCE, ORBIT_PITCH, aimOrigin, applyLook, flyStep, orbitCamera, type Flight, type Look } from './camera.ts';
 import type { Action, Input } from './input.ts';
@@ -489,6 +490,7 @@ export class Game {
       highlightProp: highlight?.index ?? -1,
       ...(highlight?.at && { highlightAt: highlight.at }),
       viewModel: firstPerson,
+      ...CLIENT_MODES[this.modeId]?.scene?.(this.modeView),
     });
 
     // Interface.
@@ -529,8 +531,16 @@ export class Game {
       now,
       pos: self ? selfPos : null,
     };
-    hud.modeHud = CLIENT_MODES[this.modeId]?.hud?.(hud, this.modeView, { selfId, room, now, phaseEndsAt: this.phaseEndsAt }) ?? null;
+    const mode = CLIENT_MODES[this.modeId];
+    const ctx = { selfId, room, now, phaseEndsAt: this.phaseEndsAt };
+    hud.modeHud = mode?.hud?.(hud, this.modeView, ctx) ?? null;
     this.playTune(hud.modeHud?.tune ?? 'off');
+    if (mode?.marks) {
+      const view = { pos: camera, yaw: this.look.yaw, pitch: this.look.pitch, fov: settings.fov, aspect: innerWidth / Math.max(1, innerHeight), width: innerWidth, height: innerHeight };
+      const from = selfPos ?? camera;
+      hud.modeMarks = mode.marks(hud, this.modeView, ctx)
+        .map((m) => ({ ...m, ...project(view, m.at), away: Math.hypot(m.at[0] - from[0], m.at[1] - from[1], m.at[2] - from[2]) }));
+    }
     this.countdown(hud.modeHud?.secondsLeft ?? secondsLeft);
     return hud;
   }

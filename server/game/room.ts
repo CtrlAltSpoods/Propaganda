@@ -985,6 +985,9 @@ export class Room {
         if (room.phase === 'hiding' || room.phase === 'hunting') room.setPhase(room.phase, endsAt);
       },
       emit: (kind, data, only) => room.emit({ ...data, e: 'mode', mode: room.modeId, kind }, only),
+      noise(pos) {
+        for (const o of room.members.values()) if (o.brain && o.inRound) o.heard.push({ pos: v3(pos), at: room.deps.now() });
+      },
       say: (text) => room.system(text),
       setRole: (p, role, stay) => room.setRole(p as Member, role, stay),
       fold: (p, ms) => room.fold(p as Member, room.deps.now(), ms),
@@ -1092,7 +1095,7 @@ export class Room {
 
     const token = ++this.loadToken;
     const seed = this.layoutSeed;
-    const wantNav = [...this.members.values()].some((m) => m.brain);
+    const wantNav = SERVER_MODES[this.modeId].needsNav || [...this.members.values()].some((m) => m.brain);
     const stale = () => token !== this.loadToken || this.closed;
     this.deps.maps.get(this.roundMapId).then(async (map) => {
       if (stale()) return;
@@ -1279,14 +1282,14 @@ export class Room {
     if (this.phase !== 'hiding' && this.phase !== 'hunting') return;
     const now = this.deps.now();
     const hunted = this.phase === 'hunting' ? (now - this.huntingSince) / 1000 : 0;
-    const { scored, ...result }: Verdict = this.mode.roundEnd?.(first) ?? first;
+    const { scored, survivors: unfound, ...result }: Verdict = this.mode.roundEnd?.(first) ?? first;
     const { winner } = result;
     const survivors: string[] = [];
     this.baits = [];
     this.baitDue = [];
     for (const m of this.members.values()) {
       this.land(m);
-      if (m.inRound && m.alive && m.role === 'prop') {
+      if (m.inRound && m.alive && m.role === 'prop' && (unfound?.includes(m.id) ?? true)) {
         survivors.push(m.id);
         if (winner === 'props' && !scored) m.score += SCORE_SURVIVE;
       }
@@ -1301,18 +1304,18 @@ export class Room {
     }
     this.setPhase('roundEnd', now + ROUND_END_MS);
     this.broadcast({ t: 'roundEnd', survivors, ...result });
-    this.giveXp(result, hunted);
+    this.giveXp(result, hunted, survivors);
     this.flushRoom();
   }
 
   /** Experience goes to those who were there to the end and did something. */
-  private giveXp({ winner, winners }: RoundResult, hunted: number): void {
+  private giveXp({ winner, winners }: RoundResult, hunted: number, survivors: readonly string[]): void {
     const people = [...this.members.values()].filter((m) => !m.brain && m.link && m.inRound && m.tally.acted);
     for (const m of people) {
       const t = m.tally;
       t.won = winners ? winners.includes(m.id) : winner !== 'nobody' && m.role === (winner === 'props' ? 'prop' : 'hunter');
       // Caught props who did not join the hunters keep their role, but are out.
-      t.survived = m.role === 'prop' && m.alive && winner === 'props';
+      t.survived = winner === 'props' && survivors.includes(m.id);
       if (m.role === 'prop' && m.alive && t.hid === 0) t.hid = 1;
       const alone = people.length < 2;
       const gain = roundXp(t, hunted, !alone);
@@ -1566,6 +1569,7 @@ export class Room {
     if (!blind && !hiding) {
       for (const o of this.members.values()) {
         if (o === m || !o.inRound || !o.alive || (o.role === 'prop' && o.prop)) continue;
+        if (m.role === 'hunter' && this.mode.spared?.(o)) continue;
         people.push({ id: o.id, role: o.role, pos: v3(o.move.pos), yaw: o.yaw });
       }
     }
@@ -1580,6 +1584,7 @@ export class Room {
       objects: blind ? [] : hiding ? this.staticObjects : ownKey ? objects.filter((o) => o.key !== ownKey) : objects,
       sounds, props: this.active, decoys: m.role === 'prop' ? this.decoysFor(m) : [],
       mode: this.modeId, modeView: this.mode.view?.(m) ?? null,
+      ...(this.mode.errand && m.role === 'prop' && { errand: this.mode.errand(m) }),
     };
   }
 

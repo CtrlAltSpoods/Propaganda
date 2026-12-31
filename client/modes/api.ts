@@ -9,7 +9,8 @@
 import type { ModeData, ModeId, ModeView } from '../../shared/modes/index.ts';
 import type { ClientMsg } from '../../shared/protocol.ts';
 import type { RoomState, Vec3 } from '../../shared/types.ts';
-import type { Hud, Sfx } from '../contracts.ts';
+import type { Hud, RenderEgg, Sfx } from '../contracts.ts';
+import type { Spot } from '../game/markers.ts';
 
 /** What a mode shows in the usual HUD in place of the usual. Anything left out stays as it is. */
 export interface ModeHud {
@@ -42,6 +43,21 @@ export interface HudCtx {
   phaseEndsAt: number;
 }
 
+/** A place in the world that the mode points out to this player. */
+export interface Mark {
+  /** Stays the same for as long as it is the same mark. */
+  id: string;
+  /** Tells kinds apart, for the mode's own panel. */
+  kind: string;
+  at: Vec3;
+  /** How far along something is there, 0 to 1. */
+  share?: number;
+}
+/** The same with where to draw it, and how far away it is in metres. */
+export interface PlacedMark extends Mark, Spot {
+  away: number;
+}
+
 /** What `event` may do. */
 export interface EventCtx {
   selfId: string;
@@ -67,6 +83,10 @@ export interface ClientMode {
   id: ModeId;
   /** Every frame. `hud` is what the HUD would show; `view` what the server last sent in `snap.mode`. */
   hud?(hud: Readonly<Hud>, view: ModeView | null, ctx: HudCtx): ModeHud | null;
+  /** Every frame: things of the mode's own that stand in the world. Everyone sent the view sees them. */
+  scene?(view: ModeView | null): { eggs?: RenderEgg[] };
+  /** Every frame: places to point out on the screen, also through walls. The mode's panel finds them in `hud.modeMarks`. */
+  marks?(hud: Readonly<Hud>, view: ModeView | null, ctx: HudCtx): Mark[];
   /** One of the mode's own events arrived. */
   event?(ev: ModeEvent, ctx: EventCtx): void;
   /** Made once, the first time the mode is played. `send` sends the mode's own message to the server. */

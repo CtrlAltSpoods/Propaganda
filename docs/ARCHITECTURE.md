@@ -68,11 +68,13 @@ built side by side do not collide.
 | `mayShoot`, `hit`, `catch`, `caught`, `hunterDown`, `taunted`, `tauntFrom` | A stamp is fired, strikes a player, takes their last health (`catch` replaces the usual outcome and points, `caught` follows it), a hunter runs out of health, a prop taunts. |
 | `winCheck`, `roundEnd` | Whether the round is over, in place of the usual check, and the last word on a result however it was decided. |
 | `view` | The mode's state for one player's HUD, sent in `snap.mode` when it changes. |
+| `spared` | Whether stamps do nothing to a player just now, so that bots leave them alone. |
+| `errand` | Where a bot prop has business. It sneaks there, freezes while watched, and hides in between (`BotView.errand`). |
 | `act` | A `mode` message from a player: `{ t: 'mode', kind, n?, id?, pos? }`, checked for shape in `validate.ts` and for sense by the mode. |
 | `bot` | A bot is about to act; the mode may have it do something else. `BotView` carries `mode` and `modeView`. |
 
 A mode touches the room only through `ModeRoom` (clock, players, `setClock`, `emit`, `setRole`,
-`respawn`, `endRound`; and for props `land`, `taunt`, `loseTrack` and `putOut`) and players through `ModePlayer`. A result may name its winners one by one
+`respawn`, `endRound`, `noise`; and for props `land`, `taunt`, `loseTrack` and `putOut`) and players through `ModePlayer`. A result may name its winners one by one
 (`RoundResult.winners`), for modes where players win and not sides, and bring its own `headline` and
 `text`; experience follows `winners`. Mode events travel as `{ e: 'mode', mode, kind, ... }`. If a mode
 needs more, add an optional hook or method there, call it from `room.ts`, and add it to this table.
@@ -119,6 +121,19 @@ numbers are in `shared/modes/musical_chairs.ts`.
 - No music starts that would leave under 10 seconds after it, so a hunt under 70 seconds has none.
 - The page plays the tune (`ModeHud.tune`, sound `tune_change`) in place of the round's music. An admin
   can replace it and the scratch that ends it (`music_stop`).
+
+**Prop Heist** (`heist`): the props win by stealing golden eggs, and the hunters by running out the
+clock. A prop steals one by staying beside it for three seconds, with no button, so touch and bots do
+the same as a keyboard; being hit starts it over. A caught thief goes back to a props' spawn far from
+the hunters, and for ten seconds cannot be stamped or steal. `eggGoal` follows the props, the hunters
+and the length of the hunt, and was measured with `tools/playtest-bots.ts <map> 4 9 heist`.
+`server/game/heist.ts` finds the places: open floor on the bots' grid that can be walked to and away
+from, with objects around, so any map will do, imported ones too. That is why the mode sets
+`ModeDef.needsNav`, which has the grid built even when no bot plays. Only props get markers over the
+eggs. Everyone hears a theft, and hunters see the place for six seconds; the thief is not named. An egg
+rocks while it is stolen, and only those within 12 m are told. A page draws eggs from
+`ClientMode.scene` and markers from `ClientMode.marks`, which any mode may use.
+`tools/playtest-heist.ts` plays it in a browser and `tools/heist-spots.ts` lists the places on a map.
 
 ## Spectators
 

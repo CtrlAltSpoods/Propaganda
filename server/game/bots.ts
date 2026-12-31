@@ -173,7 +173,9 @@ class Mover {
 
 // --------------------------------------------------------------- prop logic
 
-type PropStage = 'choose' | 'toProp' | 'toSpot' | 'settle' | 'hidden' | 'flee';
+type PropStage = 'choose' | 'toProp' | 'toSpot' | 'settle' | 'hidden' | 'flee' | 'errand';
+/** How far a prop with errands looks for its next hiding place. */
+const ERRAND_REST = 18;
 
 /** The change of Musical Chairs that this bot has to make, if music is playing. */
 function changeOf(view: BotView): { from: Seat; endsAt: number } | null {
@@ -189,11 +191,17 @@ class PropMind {
   private askedAt = 0;
   private spotYaw = 0;
   private lastHp = -1;
+  private dressed = false;
   private senseAt = 0;
   private hiddenSince = 0;
   private moveOnAt = 0;
   private decoyAt = 0;
   private hopAt = 0;
+  /** When it has rested enough to set out on an errand. */
+  private errandAt = 0;
+  private errand: readonly number[] | null = null;
+  /** Frozen in the open until then, because a hunter is looking. */
+  private freezeUntil = 0;
   private yaw = 0;
   /** The change of Musical Chairs this bot has set out on, by when it ends. */
   private changing = 0;
@@ -230,6 +238,11 @@ class PropMind {
     const mid: Vec3 = [me[0], me[1] + 0.4, me[2]];
     return this.hunters(c).some((h) => hdist(h.pos, me) < within
       && sees(c.world, [h.pos[0], h.pos[1] + EYE_HEIGHT, h.pos[2]], mid, 0.5));
+  }
+
+  /** No hunter stands near where the errand leads, and none is close by here. */
+  private errandSafe(c: Ctx, goal: readonly number[], clear = 9): boolean {
+    return this.nearestHunter(c) > clear && this.hunters(c).every((h) => hdist(h.pos, goal) > clear);
   }
 
   private chooseProp(c: Ctx): void {
@@ -281,7 +294,8 @@ class PropMind {
     const hiding = view.phase === 'hiding';
     // During a change, near enough to be there before the hunters can see again.
     const reach = change ? Math.max(13, ((change.endsAt - (CHANGE_MS - CHANGE_COVER_MS) - c.now) / 1000) * 3)
-      : hiding ? Math.max(8, ((view.phaseEndsAt - c.now) / 1000 - 4) * 3) : 60;
+      : hiding ? Math.max(8, ((view.phaseEndsAt - c.now) / 1000 - 4) * 3)
+      : view.errand !== undefined ? ERRAND_REST : 60;
     const hunterSpawns = map.def.spawns.hunters;
     const threats = this.hunters(c);
     let best: Vec3 | null = null, bestScore = -Infinity, bestYaw = 0;
@@ -356,15 +370,21 @@ class PropMind {
     const hurt = this.lastHp >= 0 && view.hp < this.lastHp;
     this.lastHp = view.hp;
 
-    if (hurt && this.stage !== 'flee') this.startFlee(c);
+    // Put back at the start by the game mode: it needs a new disguise.
+    if (this.dressed && !view.prop) {
+      this.mover.stop();
+      this.stage = 'choose';
+      this.tries = 0;
+    } else if (hurt && this.stage !== 'flee') this.startFlee(c);
     else if (change && this.changing !== change.endsAt) {
       // The music started: up, and be something else somewhere else.
       this.mover.stop();
       this.tries = 0;
       this.stage = 'choose';
     }
+    this.dressed = view.prop !== null;
     this.changing = change?.endsAt ?? 0;
-    const moving = this.stage === 'toProp' || this.stage === 'toSpot' || this.stage === 'flee';
+    const moving = this.stage === 'toProp' || this.stage === 'toSpot' || this.stage === 'flee' || this.stage === 'errand';
     if (moving && view.locked) this.send(actions, { t: 'lock', locked: false }, now);
 
     switch (this.stage) {
@@ -423,6 +443,7 @@ class PropMind {
         const rest = () => {
           this.stage = 'hidden';
           this.hiddenSince = now;
+          this.errandAt = now + 1500 + this.rng() * 9000 * (1.3 - this.nerve);
           this.moveOnAt = now + 50_000 + this.rng() * 70_000;
         };
         if (view.locked) rest();
@@ -454,7 +475,48 @@ class PropMind {
           && this.rng() < 0.012 * this.nerve) {
           this.send(actions, { t: 'taunt', id: Math.floor(this.rng() * TAUNT_COUNT) }, now, 3000);
         }
+        if (hunting && view.prop && view.errand && now >= this.errandAt && this.errandSafe(c, view.errand)) {
+          this.stage = 'errand';
+          this.errand = null;
+          this.freezeUntil = 0;
+          break;
+        }
         if (hunting && now >= this.moveOnAt && near > 18 && !this.watched(c, 40)) this.startSpot(c);
+        break;
+      }
+
+      case 'errand': {
+        const goal = view.errand;
+        // Done, or called off: hide again somewhere near.
+        const moved = goal && this.errand && hdist(this.errand, goal) > 0.1;
+        if (!goal || moved || !hunting || !this.errandSafe(c, goal, 6)) {
+          this.mover.stop();
+          this.startSpot(c);
+          break;
+        }
+        if (!this.errand) {
+          this.errand = goal;
+          if (!this.mover.setGoal([...goal], c)) {
+            this.errandAt = now + 5000;
+            this.startSpot(c);
+            break;
+          }
+        }
+        if (now >= this.senseAt) {
+          this.senseAt = now + 200;
+          // Furniture that walks is caught at once, so it stands still for as long as someone looks its way.
+          if (this.watched(c, 24)) this.freezeUntil = now + 700;
+        }
+        if (now < this.freezeUntil) break;
+        const step = this.mover.drive(c, 0.9);
+        if (step) {
+          out.dir = step.dir; out.jump = step.jump;
+          out.sprint = step.left > 5 && this.nearestHunter(c) > 15;
+          out.yaw = yawTo(step.dir[0], step.dir[1]);
+        } else if (this.mover.failed) {
+          this.errandAt = now + 5000;
+          this.startSpot(c);
+        }
         break;
       }
 

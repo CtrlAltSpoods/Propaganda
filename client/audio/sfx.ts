@@ -273,6 +273,17 @@ export const SFX: Record<Sfx, Sound> = {
       .filter({ kind: 'high', f: 450 }).drive(3).filter({ kind: 'low', f: 3400 }),
   }),
 
+  egg: sound({
+    // The Gander finds out: two honks over an alarm bell.
+    level: 0.24, near: 10, carries: true,
+    make: (rng) => {
+      const c = new Clip(1.7, rng);
+      for (const at of [0, 0.26]) c.brass({ at, dur: at ? 0.42 : 0.2, f: glide(midi(58), midi(53), 0.3), bright: 7, vib: [11, 0.015] });
+      for (let i = 0; i < 9; i++) bell(c, 0.1 + i * 0.11, midi(91), 0.06, 0.4 * (1 - i / 12));
+      return c;
+    },
+  }),
+
   // ----------------------------------------------------------------- movement
   footstep: sound({
     level: 0.09, near: 2, takes: 5, vary: 0.08, styled: true,

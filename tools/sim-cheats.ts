@@ -2,9 +2,9 @@
 // No browser and no network: each player is a small program that sends what a page would send, through a
 // connection with lag, jitter and stalls. The map, the physics and the room are the real ones.
 //
-//   npx tsx tools/sim-cheats.ts [matches] [seed]     (env MODE, a game mode such as hot_potato)
+//   npx tsx tools/sim-cheats.ts [matches] [seed] [mode]     (or env MODE; a game mode such as hot_potato)
 //
-// MODE=musical_chairs plays another game mode, with hunts long enough for its changes.
+// Other modes than classic have hunts long enough for what happens in them.
 //
 // Honest players differ in frame rate, lag, hitches and how fast their hand is. Cheats are:
 //   speed13, speed2  the page's clock runs 1.3 or 2 times too fast
@@ -18,14 +18,15 @@ import { Predictor } from '../client/net/predict.ts';
 import { DEFAULT_SETTINGS, DISGUISE_RANGE, EYE_HEIGHT, INTERP_MS, SHOT_COOLDOWN_MS, STEP, moveParams } from '../shared/constants.ts';
 import { forward } from '../shared/geometry.ts';
 import { activeProps, builtinMap } from '../shared/maps/index.ts';
-import { isBuiltMode, type ModeId } from '../shared/modes/index.ts';
+import { isBuiltMode } from '../shared/modes/index.ts';
 import { createCollisionWorld, type CollisionWorld } from '../shared/physics/index.ts';
 import { getProp } from '../shared/props/catalog.ts';
 import type { ClientMsg, PlayerSnap, SelfSnap, ServerMsg } from '../shared/protocol.ts';
 import { createRng } from '../shared/rng.ts';
 import type { ActiveProp, Ban, LoadedMap, Phase, Role, RoomSettings, Vec3 } from '../shared/types.ts';
 import type { MapStore } from '../server/contracts.ts';
-import { createBot } from '../server/game/bots.ts';
+import type { HeistView } from '../shared/modes/heist.ts';
+import { buildNav, createBot } from '../server/game/bots.ts';
 import { Room, type Link } from '../server/game/room.ts';
 import { parseClientMsg } from '../server/game/validate.ts';
 import type { Suspect } from '../server/game/watch.ts';
@@ -155,6 +156,7 @@ class Sim {
         if (msg.self && role && role !== this.role) this.swap(role, msg.players.find((p) => p.id === this.id)!.yaw);
         this.self = msg.self;
         this.players = msg.players;
+        if (msg.mode !== undefined) this.eggs = msg.mode?.id === 'heist' ? (msg.mode as HeistView).eggs.map((e) => e.p) : [];
         if (msg.self && this.world) this.predictor.reconcile(this.world, msg.self.move, msg.self.ack, this.params(msg.self));
         else this.predictor.reset();
         for (const ev of msg.events) {
@@ -255,7 +257,19 @@ class Sim {
 
   // ------------------------------------------------------------------ props
 
+  /** Where the golden eggs lie, in Prop Heist. */
+  private eggs: Vec3[] = [];
+
   private hide(now: number, dt: number, self: SelfSnap): number {
+    // Caught and put back at the start: all over again.
+    if (this.disguised && !self.prop && this.eggs.length) this.disguised = false;
+    if (this.disguised && this.eggs.length) {
+      const eye = this.eye();
+      const egg = [...this.eggs].sort((a, b) => len(sub(a, eye)) - len(sub(b, eye)))[0]!;
+      if (self.locked) this.say(now, { t: 'lock', locked: false });
+      this.look.yaw = this.toward(eye, egg).yaw + Math.sin(now / 900) * 0.6; // round whatever is in the way
+      return Math.hypot(egg[0] - eye[0], egg[2] - eye[2]) > 0.8 ? 1 : 0;
+    }
     if (!this.walkUntil) this.walkUntil = now + 1500 + this.rng() * 4000;
     if (now < this.walkUntil) {
       this.look.yaw += (this.rng() - 0.5) * 3 * dt;
@@ -458,14 +472,14 @@ export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: stri
   } as unknown as MapStore;
   let t = 1_000_000;
   const bans = new Map<string, Ban>();
-  const mode = isBuiltMode(process.env.MODE) ? process.env.MODE : 'classic';
+  const mode = opts.settings?.mode ?? 'classic';
   const settings = {
-    ...DEFAULT_SETTINGS, mode, mapId: def.id, maxPlayers: 16, rounds: opts.rounds ?? 6, hideSeconds: 10, huntSeconds: opts.huntSeconds ?? (mode === 'classic' ? 90 : 180),
+    ...DEFAULT_SETTINGS, mapId: def.id, maxPlayers: 16, rounds: opts.rounds ?? 6, hideSeconds: 10, huntSeconds: opts.huntSeconds ?? (mode === 'classic' ? 90 : 180),
     hunters: 8, caughtBecomeHunters: false, isPublic: false, ...opts.settings,
   };
   const room = new Room('SIMUL', settings, {
     maps, log: { info() {}, warn() {}, error(msg, extra) { console.error(msg, extra); } }, levels: createLevelBook({ now: () => t }),
-    now: () => t, rng, createWorld: createCollisionWorld, createBot, buildNav: () => null,
+    now: () => t, rng, createWorld: createCollisionWorld, createBot, buildNav: mode === 'heist' ? buildNav : () => null,
     onMemberGone() {}, onClosed() {}, onBan: (_, ban) => bans.set(ban.id, ban),
   }, settings);
 
@@ -504,15 +518,15 @@ export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: stri
 }
 
 if (process.argv[1]?.endsWith('sim-cheats.ts')) {
-  const MODE = process.env.MODE as ModeId | undefined;
-  const matches = Number(process.argv[2] ?? 6), seed = Number(process.argv[3] ?? 1);
+  const matches = Number(process.argv[2] ?? 6), seed = Number(process.argv[3] ?? 1), mode = process.argv[4] ?? process.env.MODE;
+  if (mode && !isBuiltMode(mode)) throw new Error(`No built mode is called ${mode}`);
   const cheats: Kind[] = ['speed13', 'speed2', 'silent', 'snap', 'esp', 'eased', 'smart'];
   const all: Outcome[] = [];
   const began = Date.now();
   for (let i = 0; i < matches; i++) {
     // Every other match has honest players only. In the others, cheats take the first places.
     const mapId = ['print_works', 'town', 'metro', 'showroom', 'harbour'][i % 5]!;
-    const out = await playMatch(seed * 1000 + i, i % 2 ? [] : cheats, { mapId, ...(MODE && { settings: { mode: MODE } }) });
+    const out = await playMatch(seed * 1000 + i, i % 2 ? [] : cheats, { mapId, ...(isBuiltMode(mode) && { settings: { mode } }) });
     all.push(...out);
     console.log(`match ${i + 1} on ${mapId}: ${out.filter((o) => o.banned).map((o) => o.kind).join(', ') || 'nobody'} banned (${Math.round((Date.now() - began) / 1000)} s)`);
   }
