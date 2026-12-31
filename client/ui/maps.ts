@@ -6,12 +6,14 @@ import { mapPicture } from './art.ts';
 import type { Ctx } from './context.ts';
 import { button, css, disable, flag, h, keyed, message, show, text } from './dom.ts';
 import { fileProblem, megabytes, nameFromFile, plural } from './format.ts';
+import { mapsIn, mapTabs } from './map-tabs.ts';
 import { propEditor } from './props.ts';
 
 const MAX_MAP_NAME = 40;
+/** Both the home screen and the lobby have a library, and their tabs need names of their own. */
+let libraries = 0;
 
 export function mapLibrary(ctx: Ctx, pickLabel: string, onPick: (map: MapSummary) => void) {
-  let filter: 'all' | 'ours' | 'imported' = 'all';
   let chosen: string | null = null;
   const editor = propEditor(ctx);
 
@@ -61,9 +63,12 @@ export function mapLibrary(ctx: Ctx, pickLabel: string, onPick: (map: MapSummary
   const draw = keyed<MapSummary>(grid, (m) => m.id, card);
   const none = h('p', { class: 'empty' });
 
-  const filters = (['all', 'ours', 'imported'] as const).map((id) => h('button', {
-    type: 'button', class: 'chip', onclick: () => { filter = id; update(); },
-  }, { all: 'All maps', ours: 'Built in', imported: 'Imported' }[id]));
+  const listed = h('div', { class: 'map-list' }, grid, none);
+  const tabs = mapTabs(`maps-${++libraries}`, listed, () => {
+    update();
+    // The tabs stay in view while the list scrolls, so another list has to begin at its top.
+    if (listed.getBoundingClientRect().top < tabs.el.getBoundingClientRect().bottom) listed.scrollIntoView();
+  });
 
   // ---- importing
   let file: File | null = null;
@@ -118,6 +123,7 @@ export function mapLibrary(ctx: Ctx, pickLabel: string, onPick: (map: MapSummary
         text(progress, f >= 1 ? 'Checking the map. Big ones take a moment.' : `Uploading, ${Math.floor(f * 100)}%`);
       });
       file = null;
+      if (tabs.current !== 'all') tabs.pick('imported');
       outcome.replaceChildren(h('p', { class: 'good' }, `${summary.name} is ready, with ${plural(summary.propCount, 'object')}.`));
       if (warnings.length) outcome.append(h('ul', {}, ...warnings.map((w) => h('li', {}, w))));
       outcome.append(button('Choose its props', () => void editor.open(ctx.state.maps.find((m) => m.id === summary.id) ?? summary), 'mustard'));
@@ -129,7 +135,7 @@ export function mapLibrary(ctx: Ctx, pickLabel: string, onPick: (map: MapSummary
     }
   }
   // Dropping a file anywhere on the panel works; missing it must not leave the game.
-  const el = h('div', { class: 'library' }, h('div', { class: 'chips', role: 'group', 'aria-label': 'Show' }, ...filters), grid, none, drop, editor.el);
+  const el = h('div', { class: 'library' }, tabs.el, listed, drop, editor.el);
   el.addEventListener('dragover', (e) => { e.preventDefault(); flag(drop, 'over', true); });
   el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget as Node)) flag(drop, 'over', false); });
   el.addEventListener('drop', (e) => {
@@ -139,11 +145,11 @@ export function mapLibrary(ctx: Ctx, pickLabel: string, onPick: (map: MapSummary
   });
 
   function update() {
-    const maps = ctx.state.maps.filter((m) => filter === 'all' || m.imported === (filter === 'imported'));
-    filters.forEach((b, i) => b.setAttribute('aria-pressed', String(['all', 'ours', 'imported'][i] === filter)));
+    const maps = mapsIn(tabs.current, ctx.state.maps);
+    tabs.count(ctx.state.maps);
     draw(maps);
     show(none, maps.length === 0);
-    text(none, filter === 'imported' ? 'Nobody has imported a map yet. Yours could be the first.' : 'The maps have not arrived yet.');
+    text(none, !ctx.state.maps.length ? 'The maps have not arrived yet.' : tabs.current === 'imported' ? 'Nobody has imported a map yet. Yours could be the first.' : 'This server has no maps of this kind.');
   }
   return { el, update, choose(id: string | null) { chosen = id; update(); } };
 }

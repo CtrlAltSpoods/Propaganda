@@ -68,8 +68,11 @@ export function voiceRoute(phase: Phase, speaker: VoiceParty, listener: VoicePar
   if (listener.watching && (!speaker.live || (phase === 'hiding' && speaker.role === 'prop'))) return null;
   // Those who are out talk among themselves, and the players never hear them.
   if (!speaker.live) return listener.live ? null : 'flat';
-  // While props hide, only props are shown where props are. The same goes for their voices.
-  if (phase === 'hiding' && speaker.role === 'prop' && !(listener.live && listener.role === 'prop')) return null;
+  // While props hide, nobody is shown where they are, not even other props, and props are shown nobody.
+  // So props hear each other the same from anywhere, which says nothing about where, and nobody else hears them.
+  if (phase === 'hiding' && (speaker.role === 'prop' || (listener.live && listener.role === 'prop'))) {
+    return listener.live && speaker.role === listener.role ? 'flat' : null;
+  }
   if (!listener.live && !listener.watching) {
     // A hunter who is out watches the other hunters only, and hears no more than that.
     if (listener.role === 'hunter' && speaker.role !== 'hunter') return null;

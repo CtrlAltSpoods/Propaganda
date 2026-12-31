@@ -381,7 +381,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     sky.mesh.position.copy(camera.position);
     sky.mesh.scale.setScalar(camera.far * 0.9);
     if (stage) {
-      stage.world.highlight(frame ? frame.highlightProp : -1);
+      stage.world.highlight(frame ? frame.highlightProp : -1, frame?.highlightAt);
       stage.world.update(dt, camera.position, time);
       const every = REAL[quality].sunEvery;
       if (stage.probes && every && ++frameNo % every === 0) sun.shadow.needsUpdate = true;

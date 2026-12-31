@@ -62,6 +62,8 @@ export interface Frame {
   eggs?: RenderEgg[];
   /** Real prop the player can turn into: outline it. -1 = none. */
   highlightProp: number;
+  /** Set when what is marked is a disguised player or a decoy, which must look the same as marking the object. */
+  highlightAt?: { prop: string; pos: Vec3; yaw: number };
   /** Draw the hunter's first-person stamp gun. */
   viewModel: boolean;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { showsName, type Viewer } from '../client/game/names.ts';
+import { namesSpeaker, showsName, type Viewer } from '../client/game/names.ts';
+import { pickTarget, type Standing } from '../client/game/target.ts';
 import { applyLook, aimOrigin, orbitCamera, ORBIT_PITCH } from '../client/game/camera.ts';
 import { DEFAULT_CLIENT_SETTINGS, sanitiseSettings } from '../client/game/settings.ts';
 import { ServerClock, StreamClock } from '../client/net/clock.ts';
@@ -9,7 +10,7 @@ import { PERSON, STEP, moveParams } from '../shared/constants.ts';
 import { forward } from '../shared/geometry.ts';
 import type { PlayerSnap } from '../shared/protocol.ts';
 import type { CollisionWorld } from '../shared/physics/contract.ts';
-import type { InputCmd, MoveParams, MoveState, RayHit, Vec3 } from '../shared/types.ts';
+import type { InputCmd, LoadedMap, MoveParams, MoveState, RayHit, Role, Vec3 } from '../shared/types.ts';
 
 /** Flat floor at y = 0, with an optional wall the camera ray can hit. Deterministic. */
 function fakeWorld(wallDistance?: number): CollisionWorld {
@@ -279,5 +280,34 @@ describe('name tags', () => {
 
   it('hides props from every player when the host turns their names off, but not from spectators', () => {
     expect([prop, hunter, caught, spectator].map((v) => sees({ ...v, propNames: false }))).toEqual([[false, false], [false, true], [false, true], [true, true]]);
+  });
+
+  it('says who is speaking only where that does not name an object', () => {
+    const near = (role: Role) => ({ role, flat: false });
+    for (const hide of [true, false]) {
+      expect(namesSpeaker('prop', false, hide, near('prop'))).toBe(!hide);
+      expect(namesSpeaker('prop', false, hide, { role: 'prop', flat: true })).toBe(true);
+      expect([namesSpeaker('hunter', false, hide, near('prop')), namesSpeaker('hunter', false, hide, near('hunter'))]).toEqual([false, true]);
+      expect([namesSpeaker(undefined, true, hide, near('prop')), namesSpeaker(undefined, true, hide, near('hunter'))]).toEqual([false, true]);
+    }
+  });
+});
+
+describe('what a prop can copy', () => {
+  const map = { def: { props: [{ prop: 'crate', pos: [0, 0, -20], yaw: 0 }, { prop: 'barrel', pos: [0, 0, -3], yaw: 0 }] } } as unknown as LoadedMap;
+  const active = map.def.props.map((p, index) => ({ ...p, index }));
+  const barrel = { distance: 3, point: [0, 1, -3] as Vec3, normal: [0, 0, 1] as Vec3, propIndex: 1 };
+  const pick = (standing: Standing[], hit: RayHit | null = barrel, wearing: string | null = null) =>
+    pickTarget([0, 0.5, 0], [0, 0, -1], hit, [0, 0, 0], wearing, map, active, standing);
+  const stands = (prop: string, z: number): Standing => ({ prop, pos: [0, 0, z], yaw: 0 });
+
+  it('treats a disguised player or a decoy like the object it poses as', () => {
+    expect(pick([])).toEqual({ index: 1 });
+    expect(pick([stands('crate', -2)])).toEqual({ index: 0, at: stands('crate', -2) });
+    expect(pick([stands('crate', -4.2)])).toEqual({ index: 1 }); // behind the barrel
+    expect(pick([stands('crate', -4)], null)).toMatchObject({ index: 0 });
+    expect(pick([stands('crate', -5.5)], null)).toBeNull(); // too far away
+    expect(pick([stands('crate', -2)], barrel, 'crate')).toBeNull(); // already one, as with the object itself
+    expect(pick([], { ...barrel, propIndex: -1 })).toBeNull();
   });
 });
