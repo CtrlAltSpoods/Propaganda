@@ -7,7 +7,7 @@ import './heist.css';
 /** An egg marker stands this far above the floor, over the egg. */
 const ABOVE = 0.95;
 const EGG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c4 0 7.2 6 7.2 11A7.2 7.2 0 0 1 12 21.2a7.2 7.2 0 0 1-7.2-7.7c0-5 3.2-11 7.2-11Z"/></svg>';
-const ALARM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 23 21H1Z"/><path class="ink" d="M10.9 8.5h2.200l-.4 6.300h-1.400Zm0 7.700h2.200v2.100h-2.200Z"/></svg>';
+const ALARM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 23 21H1Z"/><path class="ink" d="M10.9 8.5h2.2l-.4 6.3h-1.4Zm0 7.7h2.2v2.1h-2.2Z"/></svg>';
 
 function markRow() {
   const arrow = h('i', { class: 'way' }), note = h('span');
@@ -19,13 +19,13 @@ function markRow() {
       if (m.kind !== kind) {
         kind = m.kind;
         el.classList.add(kind);
-        el.prepend(svg(kind === 'alarm' ? ALARM : EGG));
+        el.prepend(svg(kind === 'theft' ? ALARM : EGG));
       }
       css(el, 'left', `${(m.x * 100).toFixed(2)}%`);
       css(el, 'top', `${(m.y * 100).toFixed(2)}%`);
       flag(el, 'edge', m.turn !== null);
       if (m.turn !== null) css(arrow, 'rotate', `${Math.round(m.turn)}deg`);
-      text(note, m.kind === 'alarm' ? `Egg stolen, ${Math.round(m.away)} m` : `${Math.round(m.away)} m`);
+      text(note, m.kind === 'theft' ? `Egg stolen, ${Math.round(m.away)} m` : `${Math.round(m.away)} m`);
     },
   };
 }
@@ -57,7 +57,7 @@ export const mode: ClientMode = {
   marks(hud, view, { now }) {
     const v = view as HeistView | null;
     if (!v || hud.phase !== 'hunting' || !hud.alive) return [];
-    if (hud.role === 'hunter') return v.alarm && now < v.alarm.until ? [{ id: 'alarm', kind: 'alarm', at: [v.alarm.p[0], v.alarm.p[1] + ABOVE, v.alarm.p[2]] }] : [];
+    if (hud.role === 'hunter') return v.alarm && now < v.alarm.until ? [{ id: 'theft', kind: 'theft', at: [v.alarm.p[0], v.alarm.p[1] + ABOVE, v.alarm.p[2]] }] : [];
     if (hud.role !== 'prop') return [];
     return v.eggs.map((e) => ({
       id: String(e.id), kind: 'egg', at: [e.p[0], e.p[1] + ABOVE, e.p[2]],

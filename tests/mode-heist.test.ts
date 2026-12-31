@@ -285,6 +285,10 @@ describe('markers', () => {
     expect(right.x).toBeGreaterThan(0.9);
     expect(left.x).toBeLessThan(0.1);
     expect(Math.abs(behind.turn!)).toBeCloseTo(180);
+    // On a phone held sideways, not over the buttons.
+    const phone = { ...view, aspect: 844 / 390, width: 844, height: 390 };
+    expect(project(phone, [10, -3, 0]).y).toBeLessThan(0.55);
+    expect(project(phone, [0, 0, 10])).toMatchObject({ x: expect.closeTo(0.5), y: expect.closeTo(0.65) });
     for (const s of [right, left, behind]) for (const v of [s.x, s.y]) expect(v > 0 && v < 1).toBe(true);
   });
 });

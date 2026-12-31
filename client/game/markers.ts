@@ -11,6 +11,8 @@ export interface View {
   aspect: number;
   /** Width in pixels, so that a marker at the edge of a narrow screen keeps clear of it. */
   width?: number;
+  /** Height in pixels. On a low screen, a phone held sideways, markers at the edge keep clear of the controls. */
+  height?: number;
 }
 
 export interface Spot {
@@ -25,6 +27,8 @@ export interface Spot {
 const REACH_X = 0.86, REACH_Y = 0.6;
 /** Room for a marker and its arrow, in pixels from the side of the screen to its middle. */
 const MARGIN = 42;
+/** What counts as a low screen, and how far down markers go there: above the buttons at the sides, above the card in the middle. */
+const LOW = 520, LOW_SIDE = 0.02, LOW_MIDDLE = 0.3;
 
 export function project(v: View, at: Vec3): Spot {
   const reachX = Math.min(REACH_X, 1 - (2 * MARGIN) / (v.width ?? Infinity));
@@ -45,5 +49,7 @@ export function project(v: View, at: Vec3): Spot {
   const k = Math.min(reachX / Math.max(1e-9, Math.abs(ex)), REACH_Y / Math.max(1e-9, Math.abs(ey)));
   ex *= k;
   ey *= k;
-  return { x: (1 + ex) / 2, y: (1 - ey) / 2, turn: (Math.atan2(ex * v.aspect, ey) * 180) / Math.PI };
+  const turn = (Math.atan2(ex * v.aspect, ey) * 180) / Math.PI;
+  if ((v.height ?? LOW) < LOW) ey = Math.max(ey, -(Math.abs(ex) > 0.5 ? LOW_SIDE : LOW_MIDDLE));
+  return { x: (1 + ex) / 2, y: (1 - ey) / 2, turn };
 }

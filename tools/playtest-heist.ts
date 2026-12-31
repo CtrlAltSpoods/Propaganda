@@ -150,7 +150,7 @@ try {
   check('the theft was shown while it went on', pictured);
   await page.waitForTimeout(300);
   await Promise.all([shot(thief, '5-stolen'), shot(hunter, '5-alarm')]);
-  check('the hunter is shown where', await hunter.page.locator('.heist-mark.alarm').isVisible());
+  check('the hunter is shown where', await hunter.page.locator('.heist-mark.theft').isVisible());
   while (!thief.result) await page.waitForTimeout(300);
   await page.waitForTimeout(900);
   await Promise.all([shot(thief, '6-result'), shot(phone, '6-result')]);
