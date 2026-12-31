@@ -23,7 +23,7 @@ Players hear each other by voice, louder the closer they are in the map.
 | When | Rule |
 | --- | --- |
 | Lobby, loading, round over, match over | Everyone in the room hears everyone, as in one room. |
-| Hiding | Props hear each other and the waiting hunters, by distance. Nobody else hears a prop: hunters are blindfolded and are sent no prop positions, so they are sent no prop voices either. |
+| Hiding | Nobody is shown where a prop is, not even other props. So props hear each other equally loud from anywhere, with no direction, and nobody else hears them. The waiting hunters hear each other by distance, and props do not hear them. |
 | Hunting | Everyone still in the round hears everyone within earshot, either side. A prop that talks can be found by its voice. |
 | Out of the round, or joined late | They talk among themselves and are never heard by those still playing. They hear the players near their camera; a hunter who is out hears hunters only, as that is all they can watch. |
 | A prop that is flying | Its voice comes from the prop, not the camera. It hears whoever is near the camera, by the rules above. |

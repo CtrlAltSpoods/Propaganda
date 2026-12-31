@@ -20,6 +20,7 @@ import type {
 import { packVoiceDown, voiceRoute, type VoiceParty } from '../../shared/voice.ts';
 import type { BotBrain, BotView, LevelBook, Logger, MapStore, NavGrid } from '../contracts.ts';
 import { History, PERSON_BOX, resolveShot, type ShotTarget } from './combat.ts';
+import { bodyOf, spread } from './crowd.ts';
 import { Bucket, cleanChat, mergeSettings, parseClientMsg, parseCmd, setsHunt } from './validate.ts';
 import { Suspect } from './watch.ts';
 
@@ -192,8 +193,6 @@ interface Queued {
   ev: GameEvent;
   /** Recipients; everyone when absent. */
   only?: string[];
-  /** Made by a prop while hunters are blindfolded. */
-  hidden: boolean;
 }
 
 type BotObject = BotView['objects'][number];
@@ -269,6 +268,8 @@ export class Room {
   private loadFailed = false;
   private decoys: Decoy[] = [];
   private decoySeq = 0;
+  /** Who put each decoy down. While players hide, nobody else is sent it. */
+  private readonly decoyBy = new Map<number, string>();
   private events: Queued[] = [];
   private snapAcc = 0;
   private lastTick: number;
@@ -747,8 +748,13 @@ export class Room {
     this.dirty = true;
   }
 
-  private emit(ev: GameEvent, only?: string[], fromProp = false): void {
-    this.events.push({ ev, ...(only && { only }), hidden: fromProp && this.phase === 'hiding' });
+  private emit(ev: GameEvent, only?: string[]): void {
+    this.events.push({ ev, ...(only && { only }) });
+  }
+
+  /** Something a prop did where it stands. While players hide, only that prop is told. */
+  private emitFrom(m: Member, ev: GameEvent): void {
+    this.emit(ev, this.phase === 'hiding' ? [m.id] : undefined);
   }
 
   /** A message from a member's socket, already parsed and validated. */
@@ -1091,6 +1097,7 @@ export class Room {
     const used = { prop: 0, hunter: 0 };
     this.decoys = [];
     this.decoySeq = 0;
+    this.decoyBy.clear();
     this.events = [];
     this.propsLeft = false;
     this.huntersLeft = false;
@@ -1129,12 +1136,22 @@ export class Room {
   private beginHunting(): void {
     const now = this.deps.now();
     this.huntingSince = now;
+    this.partCrowd();
     for (const m of this.members.values()) {
       if (m.inRound && m.role === 'prop') m.autoTauntAt = now + AUTO_TAUNT_MS;
       if (m.inRound && m.role === 'hunter') m.shootReadyAt = now;
     }
     this.layBait(now);
     this.setPhase('hunting', now + this.rules.huntSeconds * 1000);
+  }
+
+  /** Players could not see each other hide. Those who ended up in the same spot are moved apart before anyone sees them. */
+  private partCrowd(): void {
+    const hiders = [...this.members.values()].filter((m) => m.inRound && m.alive && m.role === 'prop').map((m) => ({
+      m, move: m.move, yaw: m.locked ? m.lockedYaw : m.yaw, prop: m.prop, params: moveParams('prop', m.prop, false),
+      avoid: this.decoys.filter((d) => this.decoyBy.get(d.id) !== m.id).map((d) => bodyOf(d.pos, d.yaw, getProp(this.map, d.prop))),
+    }));
+    for (const { m } of spread(this.world!, hiders)) m.history.clear();
   }
 
   private checkRoundEnd(now: number): void {
@@ -1417,24 +1434,25 @@ export class Room {
   }
 
   private botView(m: Member, now: number, objects: BotObject[]): BotView {
-    const blind = m.role === 'hunter' && (this.phase === 'hiding' || now < m.blindedUntil);
+    const hiding = this.phase === 'hiding';
+    const blind = m.role === 'hunter' && (hiding || now < m.blindedUntil);
     const people: BotView['people'] = [];
-    if (!blind) {
+    if (!blind && !hiding) {
       for (const o of this.members.values()) {
         if (o === m || !o.inRound || !o.alive || (o.role === 'prop' && o.prop)) continue;
         people.push({ id: o.id, role: o.role, pos: v3(o.move.pos), yaw: o.yaw });
       }
     }
     const ownKey = m.role === 'prop' && m.prop ? this.objectKey(`m${m.id}`) : null;
-    const sounds = this.phase === 'hiding' && m.role === 'hunter' ? [] : m.heard;
+    const sounds = hiding && m.role === 'hunter' ? [] : m.heard;
     m.heard = [];
     return {
       now, phase: this.phase, phaseEndsAt: this.phaseEndsAt, selfId: m.id, role: m.role,
       move: m.move, hp: m.hp, prop: m.prop?.id ?? null, locked: m.locked, decoysLeft: m.decoys,
       leafletsLeft: m.leaflets, tauntReadyAt: m.tauntReadyAt, megaphoneReadyAt: m.megaphoneReadyAt,
       shootReadyAt: m.shootReadyAt, blindedUntil: m.blindedUntil, people,
-      objects: blind ? [] : ownKey ? objects.filter((o) => o.key !== ownKey) : objects,
-      sounds, props: this.active, decoys: m.role === 'prop' ? this.decoys : [],
+      objects: blind ? [] : hiding ? this.staticObjects : ownKey ? objects.filter((o) => o.key !== ownKey) : objects,
+      sounds, props: this.active, decoys: m.role === 'prop' ? this.decoysFor(m) : [],
     };
   }
 
@@ -1484,7 +1502,7 @@ export class Room {
           m.hp = Math.max(1, Math.round(m.maxHp * share));
           if (spot !== pos) m.move.pos = v3(spot);
           if (m.locked) m.lockedYaw = m.yaw;
-          this.emit({ e: 'disguise', by: m.id, pos: v3(m.move.pos) }, undefined, true);
+          this.emitFrom(m, { e: 'disguise', by: m.id, pos: v3(m.move.pos) });
           return;
         }
         case 'lock':
@@ -1511,6 +1529,7 @@ export class Room {
           if (m.decoys <= 0 || !m.prop || this.decoys.length >= MAX_DECOYS) return;
           m.decoys--;
           this.decoys.push({ id: ++this.decoySeq, prop: m.prop.id, pos: v3(pos), yaw: m.locked ? m.lockedYaw : m.yaw });
+          this.decoyBy.set(this.decoySeq, m.id);
           return;
         case 'leaflets':
           if (!hunting || m.leaflets <= 0) return;
@@ -1547,7 +1566,7 @@ export class Room {
     m.tauntReadyAt = now + TAUNT_COOLDOWN_MS;
     if (this.phase === 'hunting') m.autoTauntAt = now + AUTO_TAUNT_MS;
     const pos = v3(m.move.pos);
-    this.emit({ e: 'taunt', by: m.id, id, pos, forced }, undefined, true);
+    this.emitFrom(m, { e: 'taunt', by: m.id, id, pos, forced });
     if (this.phase === 'hunting') {
       for (const o of this.members.values()) if (o.brain && o !== m && o.inRound) o.heard.push({ pos, at: now });
     }
@@ -1706,6 +1725,11 @@ export class Room {
 
   // ------------------------------------------------------------- snapshots
 
+  /** While players hide, each knows only of their own decoys. */
+  private decoysFor(m: Member): Decoy[] {
+    return this.phase === 'hiding' ? this.decoys.filter((d) => this.decoyBy.get(d.id) === m.id) : this.decoys;
+  }
+
   private sendSnaps(now: number): void {
     const hiding = this.phase === 'hiding';
     if (this.phase === 'hunting') this.tendBait(now);
@@ -1726,8 +1750,9 @@ export class Room {
     }
     // Props see every camera. Spectators and players who are out are not shown one that is still next to its prop.
     // Hunters are sent none at all, not even once they are out: they could tell the others.
+    // While players hide, the camera of a flying prop would show where it hides, so only spectators' cameras are sent.
     const cameras: CameraSnap[] = [], clear: CameraSnap[] = [];
-    for (const w of [...this.watchers.values(), ...this.members.values()]) {
+    for (const w of [...this.watchers.values(), ...(hiding ? [] : this.members.values())]) {
       if (!w.cam) continue;
       const cam = { id: w.id, ...w.cam };
       cameras.push(cam);
@@ -1735,20 +1760,21 @@ export class Room {
     }
     for (const m of this.members.values()) {
       if (!m.link || m.link.congested()) continue;
-      // While props hide, only props may see them. This covers late joiners too.
+      // While props hide, each of them is sent nobody but themself, and everyone else only the hunters.
+      // This covers late joiners too. A changed page can show no more than it is sent.
       // Under leaflets nothing is sent either, so that clearing them away in the page shows no one.
       const blind = hiding ? !(m.inRound && m.role === 'prop')
         : m.inRound && m.alive && m.role === 'hunter' && now < m.blindedUntil - LEAFLET_CLEAR_MS;
       const players: PlayerSnap[] = [];
       // The receiver is in the list too: the client reads its own facing and role from it.
-      for (const e of all) if (!blind || e.m.role === 'hunter') players.push(e.snap);
+      for (const e of all) if (e.m === m || (blind ? e.m.role === 'hunter' : !hiding)) players.push(e.snap);
       // Bait goes to hunters who are still in, and only while they are sent the props. One who is out is shown names.
       if (!blind && !m.brain && m.inRound && m.alive && m.role === 'hunter') {
         for (const b of this.baits) players.splice(b.slot % (players.length + 1), 0, b.snap);
       }
       const events: GameEvent[] = [];
       for (const q of this.events) {
-        if (q.only ? q.only.includes(m.id) : !(q.hidden && !(m.inRound && m.role === 'prop'))) events.push(q.ev);
+        if (!q.only || q.only.includes(m.id)) events.push(q.ev);
       }
       const self: SelfSnap | null = m.inRound && m.alive ? {
         move: m.move, ack: m.ack, hp: m.hp, maxHp: m.maxHp, prop: m.prop?.id ?? null, locked: m.locked,
@@ -1756,14 +1782,14 @@ export class Room {
         megaphoneReadyAt: m.megaphoneReadyAt, shootReadyAt: m.shootReadyAt, autoTauntAt: m.autoTauntAt,
         blindedUntil: m.blindedUntil,
       } : null;
-      m.link.send({ t: 'snap', now, self, players, decoys: blind ? [] : this.decoys, events, cameras: blind || m.role === 'hunter' ? [] : m.inRound && m.alive ? cameras : clear });
+      m.link.send({ t: 'snap', now, self, players, decoys: blind ? [] : this.decoysFor(m), events, cameras: blind || m.role === 'hunter' ? [] : m.inRound && m.alive ? cameras : clear });
     }
     if (this.watchers.size) {
       // Spectators are shown no props until the hunt, so they cannot tell a hunter where anyone hid. After that
       // their page draws a name over each one, so they do know which objects are players.
       const text = JSON.stringify({
         t: 'snap', now, self: null, players: all.filter((e) => !hiding || e.m.role === 'hunter').map((e) => e.snap),
-        decoys: hiding ? [] : this.decoys, events: this.events.filter((q) => !q.only && !q.hidden).map((q) => q.ev), cameras: clear,
+        decoys: hiding ? [] : this.decoys, events: this.events.filter((q) => !q.only).map((q) => q.ev), cameras: clear,
       } satisfies ServerMsg);
       for (const w of this.watchers.values()) if (w.link && !w.link.congested()) w.link.raw(text);
     }
