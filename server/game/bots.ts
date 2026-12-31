@@ -7,7 +7,7 @@ import {
   DISGUISE_RANGE, EYE_HEIGHT, LEAFLET_RADIUS, SHOT_COOLDOWN_MS, SHOT_RANGE, TAUNT_COUNT, WRONG_HIT_COST,
   colliderFor,
 } from '../../shared/constants.ts';
-import { CHANGE_DISTANCE, seatProgress } from '../../shared/musical-chairs.ts';
+import { CHANGE_COVER_MS, CHANGE_DISTANCE, CHANGE_MS, isChairsView, seatProgress, type Seat } from '../../shared/modes/musical_chairs.ts';
 import type { CollisionWorld } from '../../shared/physics/index.ts';
 import { getProp } from '../../shared/props/catalog.ts';
 import type { ClientMsg } from '../../shared/protocol.ts';
@@ -175,6 +175,12 @@ class Mover {
 
 type PropStage = 'choose' | 'toProp' | 'toSpot' | 'settle' | 'hidden' | 'flee';
 
+/** The change of Musical Chairs that this bot has to make, if music is playing. */
+function changeOf(view: BotView): { from: Seat; endsAt: number } | null {
+  const v = view.modeView;
+  return isChairsView(v) && v.endsAt && v.seat ? { from: v.seat, endsAt: v.endsAt } : null;
+}
+
 class PropMind {
   private stage: PropStage = 'choose';
   private want: ActiveProp | null = null;
@@ -228,15 +234,17 @@ class PropMind {
 
   private chooseProp(c: Ctx): void {
     const { view, map } = c;
+    const change = changeOf(view);
     const counts = new Map<string, number>();
     for (const p of view.props) counts.set(p.prop, (counts.get(p.prop) ?? 0) + 1);
     let total = 0;
     const weights = view.props.map((p) => {
       const def = getProp(map, p.prop);
-      if (!def || p.prop === view.change?.from.prop) return 0;
+      if (!def || p.prop === change?.from.prop) return 0;
       const far = hdist(p.pos, view.move.pos);
       // Common things blend in; huge or tiny ones are awkward to hide as.
-      let w = (1 + (counts.get(p.prop) ?? 1)) / (1 + far / 12);
+      // During a change there is no time for a long walk.
+      let w = (1 + (counts.get(p.prop) ?? 1)) / (1 + far / (change ? 4 : 12));
       const bulk = Math.max(def.size[0], def.size[2]);
       if (bulk > 1.4 || def.size[1] > 1.6) w *= 0.3;
       if (def.size[1] < 0.3) w *= 0.5;
@@ -266,11 +274,13 @@ class PropMind {
   private startSpot(c: Ctx): void {
     const { view, world, nav, map } = c;
     const me = view.move.pos;
+    const change = changeOf(view);
     const def = getProp(map, view.prop);
     const collider = colliderFor(def);
     const half = def ? Math.min(def.size[0], def.size[2]) / 2 : 0.35;
     const hiding = view.phase === 'hiding';
-    const reach = view.change ? Math.max(12, ((view.change.endsAt - c.now) / 1000 - 1.5) * 3.5)
+    // During a change, near enough to be there before the hunters can see again.
+    const reach = change ? Math.max(13, ((change.endsAt - (CHANGE_MS - CHANGE_COVER_MS) - c.now) / 1000) * 3)
       : hiding ? Math.max(8, ((view.phaseEndsAt - c.now) / 1000 - 4) * 3) : 60;
     const hunterSpawns = map.def.spawns.hunters;
     const threats = this.hunters(c);
@@ -280,7 +290,7 @@ class PropMind {
       const far = hdist(p, me);
       if (far > reach && s < 16) continue;
       let score = this.rng() * 1.5;
-      if (view.change && Math.hypot(p[0] - view.change.from.pos[0], p[1] - view.change.from.pos[1], p[2] - view.change.from.pos[2]) < CHANGE_DISTANCE + 1.2) score -= 20;
+      if (change && Math.hypot(p[0] - change.from.pos[0], p[1] - change.from.pos[1], p[2] - change.from.pos[2]) < CHANGE_DISTANCE + 1.2) score -= 20;
       // Walls close by.
       let wallD = Infinity, wallN: [number, number] = [0, 1], walls = 0;
       for (let k = 0; k < 8; k++) {
@@ -339,6 +349,7 @@ class PropMind {
   think(c: Ctx, actions: ClientMsg[], yaw: number): Intent {
     const { view, now } = c;
     this.yaw = yaw;
+    const change = changeOf(view);
     const me = view.move.pos;
     const out: Intent = { dir: null, speed: 1, sprint: false, jump: false, yaw, pitch: 0, turn: 5 };
     const hunting = view.phase === 'hunting';
@@ -346,13 +357,13 @@ class PropMind {
     this.lastHp = view.hp;
 
     if (hurt && this.stage !== 'flee') this.startFlee(c);
-    else if (view.change && this.changing !== view.change.endsAt) {
+    else if (change && this.changing !== change.endsAt) {
       // The music started: up, and be something else somewhere else.
       this.mover.stop();
       this.tries = 0;
       this.stage = 'choose';
     }
-    this.changing = view.change?.endsAt ?? 0;
+    this.changing = change?.endsAt ?? 0;
     const moving = this.stage === 'toProp' || this.stage === 'toSpot' || this.stage === 'flee';
     if (moving && view.locked) this.send(actions, { t: 'lock', locked: false }, now);
 
@@ -397,7 +408,7 @@ class PropMind {
           break;
         }
         out.dir = step.dir; out.jump = step.jump;
-        out.sprint = (!hunting || !!view.change) && step.left > 6;
+        out.sprint = (!hunting || !!change) && step.left > 6;
         out.speed = step.left < 0.7 ? Math.max(0.35, step.left / 0.7) : 1;
         out.yaw = yawTo(step.dir[0], step.dir[1]);
         if (view.prop && view.decoysLeft > 0 && now >= this.decoyAt && step.left > 5) {
@@ -430,8 +441,8 @@ class PropMind {
         }
         if (now < this.senseAt) break;
         this.senseAt = now + 200;
-        if (view.change && view.change.endsAt - now > 1500) {
-          const { changed, done } = seatProgress(view.change.from, me, view.prop);
+        if (change && change.endsAt - now > 1500) {
+          const { changed, done } = seatProgress(change.from, me, view.prop);
           if (!done) {
             if (changed) this.startSpot(c);
             else if (this.tries <= 6) this.stage = 'choose';

@@ -33,6 +33,69 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
   side in the lobby: preferring hunter makes their turn come round three times
   as often, preferring prop a third as often. It never changes how many hunt.
 
+## Game modes
+
+`RoomSettings.mode` is the room's game mode, one of `MODE_IDS` in `shared/modes/index.ts`. The host
+picks it in the lobby and the host menu, with a line that says what it is; during a match it counts
+from the next round, like the map, so `RoomState.mode` is the one being played. `classic` is the
+default and plays as the game always has. Only modes marked `built` are offered, and the server takes
+no other.
+
+A mode is three files with its id as their name, and the lists that join them already name all six:
+
+| File | Holds |
+| --- | --- |
+| `shared/modes/<id>.ts` | `info`: name, the host's one line, `built`, the rules it sets itself (`fixed`, which the lobby then hides) and `minPlayers`. Also the shape of its HUD state and any numbers both sides need. |
+| `server/game/modes/<id>.ts` | `mode.create(room)`, called at the start of every round. It returns the hooks, and keeps the round's state in its closure. |
+| `client/modes/<id>.ts` | What the HUD shows differently (`hud`), the wording and sounds of its events (`event`), and one panel of its own if it needs one (`panel`). |
+
+To build one, write those three files and set `built: true`. Nothing else has to change, so modes
+built side by side do not collide.
+
+`server/game/modes/api.ts` lists the hooks, all optional, with what each is told and may answer:
+
+| Hook | When `Room` calls it |
+| --- | --- |
+| `roles` | Sides are drawn: the mode may choose them itself, from the fair rotation it is handed. |
+| `hideSeconds`, `huntSeconds` | The length of each phase, in place of the settings. |
+| `roundStart`, `huntStart`, `tick` | Hiding begins, the hunt begins, and every tick of both. |
+| `mayFly` | A prop wants to pin itself and fly its camera; the mode may refuse. |
+| `mayShoot`, `hit`, `catch`, `caught`, `hunterDown`, `taunted`, `tauntFrom` | A stamp is fired, strikes a player, takes their last health (`catch` replaces the usual outcome and points, `caught` follows it), a hunter runs out of health, a prop taunts. |
+| `winCheck`, `roundEnd` | Whether the round is over, in place of the usual check, and the last word on a result however it was decided. |
+| `view` | The mode's state for one player's HUD, sent in `snap.mode` when it changes. |
+| `act` | A `mode` message from a player: `{ t: 'mode', kind, n?, id?, pos? }`, checked for shape in `validate.ts` and for sense by the mode. |
+| `bot` | A bot is about to act; the mode may have it do something else. `BotView` carries `mode` and `modeView`. |
+
+A mode touches the room only through `ModeRoom` (clock, players, `setClock`, `emit`, `setRole`,
+`respawn`, `endRound`; and for props `land`, `taunt`, `loseTrack` and `putOut`) and players through `ModePlayer`. A result may name its winners one by one
+(`RoundResult.winners`), for modes where players win and not sides, and bring its own `headline` and
+`text`; experience follows `winners`. Mode events travel as `{ e: 'mode', mode, kind, ... }`. If a mode
+needs more, add an optional hook or method there, call it from `room.ts`, and add it to this table.
+`tests/game-modes.test.ts` tries the hooks with a made-up mode.
+
+**Outbreak** (`outbreak`): one hunter starts and everyone caught joins the hunt. The clock counts
+its own seconds, which pass faster with every catch, up to three a second with one survivor left
+(`outbreakRate`); the server shortens the phase to match, so the time shown never jumps. Survivors
+win when it runs out, and a sole survivor is named the winner. If nobody survives, the first hunter
+and everyone who caught somebody win. A hunter who stamps away their health starts again at the
+hunters' spawn and cannot stamp for a few seconds, so the hunt cannot end by itself.
+
+**Musical Chairs** (`musical_chairs`): 45 seconds into the hunt, and every 45 after that, music plays
+for 15 seconds. When it stops, a prop must be another kind of object than when it began, and at least
+8 m from where it stood. Each prop is sent its own old place in the mode's `view`, and the page works out
+from that what is still to do. One that made it gets 20 points; one that did not loses half of full
+health and blurts out a taunt, so a second miss puts it out (`putOut`), with nobody credited. The
+numbers are in `shared/modes/musical_chairs.ts`.
+
+- For the first 10 seconds sheet music covers every hunter's view; bot rounds with 5 gave hunters nearly
+  every round, and 10 came near Classic. It is the same cover as leaflets
+  (`blindedUntil`), so the server sends hunters no props meanwhile and the check for a hidden cover holds.
+- When the music starts, flying props are put back in their bodies, and they cannot fly again until they
+  have done what they must. Taunts that would fall due while it plays wait until after it.
+- No music starts that would leave under 10 seconds after it, so a hunt under 70 seconds has none.
+- The page plays the tune (`ModeHud.tune`, sound `tune_change`) in place of the round's music. An admin
+  can replace it and the scratch that ends it (`music_stop`).
+
 ## Spectators
 
 The host turns on `RoomSettings.allowSpectators`, which is off by default and may be

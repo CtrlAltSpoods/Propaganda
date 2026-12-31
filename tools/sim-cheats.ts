@@ -4,6 +4,8 @@
 //
 //   npx tsx tools/sim-cheats.ts [matches] [seed]
 //
+// MODE=musical_chairs plays another game mode, with hunts long enough for its changes.
+//
 // Honest players differ in frame rate, lag, hitches and how fast their hand is. Cheats are:
 //   speed13, speed2  the page's clock runs 1.3 or 2 times too fast
 //   silent           shots are sent at the nearest player, while the view looks elsewhere
@@ -16,6 +18,7 @@ import { Predictor } from '../client/net/predict.ts';
 import { DEFAULT_SETTINGS, DISGUISE_RANGE, EYE_HEIGHT, INTERP_MS, SHOT_COOLDOWN_MS, STEP, moveParams } from '../shared/constants.ts';
 import { forward } from '../shared/geometry.ts';
 import { activeProps, builtinMap } from '../shared/maps/index.ts';
+import { isBuiltMode } from '../shared/modes/index.ts';
 import { createCollisionWorld, type CollisionWorld } from '../shared/physics/index.ts';
 import { getProp } from '../shared/props/catalog.ts';
 import type { ClientMsg, PlayerSnap, SelfSnap, ServerMsg } from '../shared/protocol.ts';
@@ -437,8 +440,9 @@ export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: stri
   } as unknown as MapStore;
   let t = 1_000_000;
   const bans = new Map<string, Ban>();
+  const mode = isBuiltMode(process.env.MODE) ? process.env.MODE : 'classic';
   const settings = {
-    ...DEFAULT_SETTINGS, mapId: def.id, maxPlayers: 16, rounds: opts.rounds ?? 6, hideSeconds: 10, huntSeconds: opts.huntSeconds ?? 90,
+    ...DEFAULT_SETTINGS, mode, mapId: def.id, maxPlayers: 16, rounds: opts.rounds ?? 6, hideSeconds: 10, huntSeconds: opts.huntSeconds ?? (mode === 'classic' ? 90 : 180),
     hunters: 8, caughtBecomeHunters: false, isPublic: false,
   };
   const room = new Room('SIMUL', settings, {

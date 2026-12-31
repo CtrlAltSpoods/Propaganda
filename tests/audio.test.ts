@@ -8,7 +8,7 @@ import {
 } from '../client/audio/space.ts';
 import { TAUNT_NAMES, type Sfx } from '../client/contracts.ts';
 import { TAUNT_COUNT } from '../shared/constants.ts';
-import { CHANGE_MS } from '../shared/musical-chairs.ts';
+import { CHANGE_MS } from '../shared/modes/musical_chairs.ts';
 import type { Vec3 } from '../shared/types.ts';
 
 const RATE = 44100;

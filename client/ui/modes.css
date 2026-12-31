@@ -1,0 +1,10 @@
+/* What game modes add to the lobby and the HUD. A mode's own panel brings its own file. */
+.ui .mode-row { display: grid; gap: 6px; padding: 4px 0 8px; }
+.ui .mode-row .field-row { grid-template-columns: 1fr auto; }
+.ui .mode-row select { min-width: 150px; }
+.ui .mode-row .mode-blurb { margin: 0; font-size: 14px; color: #5a4632; }
+
+.ui .mode-note { position: absolute; top: calc(var(--sat, 0px) + 66px); left: 50%; translate: -50% 0; margin: 0; padding: 4px 12px; max-width: min(92vw, 520px); background: var(--black); color: #fff6e2; font-size: 14px; font-weight: 700; text-align: center; }
+.ui .mode-note.alert { background: #b8271f; }
+.ui .mode-layer { position: absolute; inset: 0; pointer-events: none; }
+.ui .mode-layer > * { pointer-events: auto; }

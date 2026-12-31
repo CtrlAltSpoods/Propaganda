@@ -6,11 +6,13 @@ import {
   DISGUISE_RANGE, EYE_HEIGHT, INTERP_MS, SHOT_COOLDOWN_MS, STEP, TAUNT_COUNT, eyeHeight, moveParams,
 } from '../../shared/constants.ts';
 import { activeProps } from '../../shared/maps/index.ts';
+import type { ModeId, ModeView } from '../../shared/modes/index.ts';
 import { createCollisionWorld, type CollisionWorld } from '../../shared/physics/index.ts';
 import { getProp } from '../../shared/props/catalog.ts';
 import type { CameraSnap, ClientMsg, GameEvent, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
 import type { Decoy, LoadedMap, MoveParams, Phase, PropChoices, Role, RoomState, Vec3 } from '../../shared/types.ts';
 import type { AudioEngine, ClientSettings, GameRenderer, Hud, RenderPlayer, Ui } from '../contracts.ts';
+import { CLIENT_MODES } from '../modes/index.ts';
 import type { ServerClock } from '../net/clock.ts';
 import { StreamClock } from '../net/clock.ts';
 import { InterpBuffer } from '../net/interp.ts';
@@ -67,6 +69,10 @@ export class Game {
   private role: Role = 'spectator';
   private phase: Phase = 'lobby';
   private phaseEndsAt = 0;
+  /** The round's game mode, and its state as the server last sent it. */
+  private modeId: ModeId = 'classic';
+  private modeView: ModeView | null = null;
+  private tune: 'ready' | 'on' | 'off' = 'off';
 
   private readonly predictor = new Predictor();
   private readonly interp = new InterpBuffer();
@@ -130,6 +136,8 @@ export class Game {
   }
 
   private clearRound(): void {
+    this.modeView = null;
+    this.playTune('off');
     this.self = null;
     this.decoys = [];
     this.interp.clear();
@@ -160,6 +168,7 @@ export class Game {
     const token = ++this.loadToken;
     this.loaded = false;
     this.role = msg.role;
+    this.modeId = msg.mode;
     this.clearRound();
     try {
       const map = await this.deps.loadMap(msg.mapId, msg.propChoices);
@@ -200,6 +209,7 @@ export class Game {
     this.interp.push(msg.now, msg.players);
     this.decoys = msg.decoys;
     this.cameras = msg.cameras;
+    if (msg.mode !== undefined) this.modeView = msg.mode;
 
     const mine = msg.players.find((p) => p.id === selfId);
     const role = mine?.role ?? this.deps.room()?.players.find((p) => p.id === selfId)?.role ?? this.role;
@@ -284,6 +294,12 @@ export class Game {
         break;
       case 'megaphone':
         audio.play('megaphone', ev.pos);
+        break;
+      case 'mode':
+        CLIENT_MODES[ev.mode]?.event?.(ev, {
+          selfId, nameOf: (id) => this.nameOf(id), feed: (text) => ui.feed(text), toast: (text, kind) => ui.toast(text, kind),
+          play: (name, pos) => audio.play(name, pos),
+        });
         break;
     }
   }
@@ -470,11 +486,10 @@ export class Game {
 
     // Interface.
     const secondsLeft = this.phaseEndsAt > 0 ? Math.max(0, Math.ceil((this.phaseEndsAt - now) / 1000)) : 0;
-    this.countdown(secondsLeft);
     const disguise = self && this.role === 'prop' ? getProp(map, self.prop) : null;
     const target = highlight >= 0 ? getProp(map, map.def.props[highlight]?.prop ?? null) : null;
     const blindMs = self ? self.blindedUntil - now : 0;
-    return {
+    const hud: Hud = {
       role: this.role,
       alive: me?.alive ?? self !== null,
       phase: this.phase,
@@ -501,7 +516,15 @@ export class Game {
       pointerLocked: input.locked,
       fps: renderer.stats().fps,
       ping: Math.round(clock.rtt),
+      mode: this.modeId,
+      modeView: this.modeView,
+      now,
+      pos: self ? selfPos : null,
     };
+    hud.modeHud = CLIENT_MODES[this.modeId]?.hud?.(hud, this.modeView, { selfId, room, now, phaseEndsAt: this.phaseEndsAt }) ?? null;
+    this.playTune(hud.modeHud?.tune ?? 'off');
+    this.countdown(hud.modeHud?.secondsLeft ?? secondsLeft);
+    return hud;
   }
 
   // ----------------------------------------------------------------- flying
@@ -655,6 +678,13 @@ export class Game {
         this.strides.set(p.id, t);
       }
     }
+  }
+
+  /** The tune of a game mode. It ends with the round, and when the player leaves. */
+  private playTune(state: 'ready' | 'on' | 'off'): void {
+    if (state === this.tune) return;
+    this.tune = state;
+    this.deps.audio.tune(state);
   }
 
   /** Ticks down the last seconds of hiding and of the hunt. */

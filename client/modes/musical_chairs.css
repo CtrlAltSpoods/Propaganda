@@ -1,0 +1,23 @@
+/* The card of Musical Chairs, under the clock. */
+.ui .chairs { position: absolute; top: 92px; left: 50%; translate: -50% 0; margin-top: var(--sat); background: var(--black); padding: 5px 14px 6px; font-size: 14px; text-align: center; white-space: nowrap; overflow: hidden; }
+.ui .chairs.playing { padding: 9px 18px 14px; font-size: 16px; border-top: 6px solid var(--mustard); min-width: 270px; }
+.ui .chairs.playing.late { border-color: #ff4b38; }
+.ui .chairs.playing.done { border-color: #6fa67c; }
+.ui .chairs-head { display: flex; justify-content: center; align-items: baseline; gap: 14px; }
+.ui .chairs.playing .chairs-head { font-size: 21px; }
+.ui .chairs-time { min-width: 1.4em; font-size: 1.3em; color: var(--mustard); font-variant-numeric: tabular-nums; }
+.ui .chairs.late .chairs-time { color: #ff7a6b; }
+.ui .chairs ul { list-style: none; display: flex; justify-content: center; gap: 18px; margin: 4px 0 0; padding: 0; font-weight: 700; }
+.ui .chairs li::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 7px; border: 2px solid var(--mustard); }
+.ui .chairs li.ok { color: #a9d3b2; }
+.ui .chairs li.ok::before { background: #6fa67c; border-color: #6fa67c; }
+.ui .chairs p { margin: 4px 0 0; font-size: 14px; }
+.ui .chairs-bar { position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: var(--mustard); transform: scaleX(var(--left, 0)); transform-origin: 0 50%; }
+.ui.touch .chairs { top: 88px; z-index: 1; }
+.ui.touch .chairs.playing { padding: 5px 12px 10px; font-size: 14px; min-width: 0; }
+.ui.touch .chairs.playing .chairs-head { font-size: 17px; }
+.ui.touch .chairs p { display: none; }
+.ui.touch .game:has(.chairs:not([hidden])) .corner { top: 122px; }
+.ui.touch .game:has(.chairs.playing:not([hidden])) .corner { top: 172px; }
+/* It is only to read: a tap on it belongs to the game underneath. */
+.ui .mode-layer > .chairs-layer { pointer-events: none; }

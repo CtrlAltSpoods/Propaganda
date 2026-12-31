@@ -239,7 +239,7 @@ export function createSim(
       now: sim.now, phase: sim.phase, phaseEndsAt, selfId: a.id, role: a.role, move: a.move, hp: a.hp,
       prop: a.prop, locked: a.locked, decoysLeft: a.decoys, leafletsLeft: a.leaflets,
       tauntReadyAt: a.tauntReadyAt, megaphoneReadyAt: a.megaphoneReadyAt, shootReadyAt: a.shootReadyAt,
-      blindedUntil: a.blindedUntil,
+      blindedUntil: a.blindedUntil, mode: 'classic', modeView: null,
       people: others.filter((o) => !o.prop && !(hiddenFromMe && o.role === 'prop'))
         .map((o) => ({ id: o.id, role: o.role, pos: [...o.move.pos] as Vec3, yaw: o.yaw })),
       objects: hiddenFromMe ? [] : [

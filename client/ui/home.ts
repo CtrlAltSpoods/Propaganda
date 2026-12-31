@@ -1,4 +1,5 @@
 import { MAX_WATCHERS } from '../../shared/constants.ts';
+import { modeInfo } from '../../shared/modes/index.ts';
 import type { RoomSummary } from '../../shared/types.ts';
 import { POSTERS } from '../../shared/posters.ts';
 import { motif } from './art.ts';
@@ -91,7 +92,7 @@ export function homeScreen(ctx: Ctx): View {
         text(watch, signedIn() ? 'Watch' : 'Sign in to watch');
         disable(watch, n.watchers >= MAX_WATCHERS || ctx.state.connection !== 'online');
         text(map, n.mapName);
-        text(detail, `Hosted by ${n.hostName}. ${PHASE_TEXT[n.phase]}.`);
+        text(detail, `Hosted by ${n.hostName}. ${n.mode === 'classic' ? '' : `. `}${PHASE_TEXT[n.phase]}.`);
         text(count, `${n.players}/${n.maxPlayers}`);
         attr(count, 'aria-label', `${n.players} of ${plural(n.maxPlayers, 'player')}`);
         disable(join, n.players >= n.maxPlayers || ctx.state.connection !== 'online');

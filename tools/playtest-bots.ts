@@ -4,11 +4,14 @@
  * most 12 bots; an idle player, there to open the room, comes on top.
  *
  *   npx tsx tools/playtest-bots.ts [map id] [rounds] [bots]
+ *
+ * MODE=musical_chairs plays another game mode, and SEED=7 other rounds.
  */
 import { EventEmitter } from 'node:events';
 import type { WebSocket } from 'ws';
 import { DISGUISE_RANGE, PERSON, SETTING_LIMITS } from '../shared/constants.ts';
 import { activeProps } from '../shared/maps/index.ts';
+import { isBuiltMode } from '../shared/modes/index.ts';
 import { createCollisionWorld } from '../shared/physics/index.ts';
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '../shared/protocol.ts';
 import type { LoadedMap, Vec3 } from '../shared/types.ts';
@@ -21,6 +24,7 @@ const [only, roundsArg, botsArg] = process.argv.slice(2);
 /** A match has at most SETTING_LIMITS.rounds; more would never be played. */
 const ROUNDS = Math.min(SETTING_LIMITS.rounds[1], Number(roundsArg ?? 4));
 const BOTS = Math.min(SETTING_LIMITS.bots[1], Number(botsArg ?? 11));
+const MODE = isBuiltMode(process.env.MODE) ? process.env.MODE : 'classic';
 const problems: string[] = [];
 const log: Logger = {
   info() {},
@@ -77,7 +81,7 @@ function audit(loaded: LoadedMap): void {
 
 async function play({ def: map }: LoadedMap): Promise<void> {
   let now = 1_000_000;
-  let seed = 12345;
+  let seed = Number(process.env.SEED ?? 12345);
   const rng = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -109,6 +113,7 @@ async function play({ def: map }: LoadedMap): Promise<void> {
       winners.push(`${m.winner} (${m.reason}, ${m.survivors.length} left, ${Math.round((now - started) / 1000)} s)`);
     }
     if (m.t === 'snap') {
+      for (const e of m.events) if (e.e === 'mode') tally[`${e.kind}`] = (tally[`${e.kind}`] ?? 0) + (e.kind === 'stop' ? e.n ?? 0 : 1);
       for (const e of m.events) tally[e.e === 'shot' ? `shot:${e.hit}` : e.e] = (tally[e.e === 'shot' ? `shot:${e.hit}` : e.e] ?? 0) + 1;
       for (const p of m.players) {
         if (p.id === 'g_probe') continue;
@@ -130,7 +135,7 @@ async function play({ def: map }: LoadedMap): Promise<void> {
 
   hub.attach(ws as unknown as WebSocket, { id: 'g_probe', name: 'Probe', avatarUrl: null, kind: 'guest' });
   say({ t: 'hello', v: PROTOCOL_VERSION });
-  say({ t: 'create', settings: { mapId: map.id, rounds: ROUNDS, bots: BOTS, maxPlayers: BOTS + 1, hideSeconds: 30 } });
+  say({ t: 'create', settings: { mode: MODE, mapId: map.id, rounds: ROUNDS, bots: BOTS, maxPlayers: BOTS + 1, hideSeconds: 30 } });
   hub.tick();
   say({ t: 'start' });
 
