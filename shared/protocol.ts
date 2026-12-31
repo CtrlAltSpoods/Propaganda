@@ -5,11 +5,12 @@
  * the Discord callback. The server owns all state: clients send intent only.
  */
 import type { Progress } from './levels.ts';
+import type { ModeData, ModeId, ModeView } from './modes/index.ts';
 import type {
   Ban, Decoy, InputCmd, MoveState, Phase, PropChoices, Role, RolePreference, RoomSettings, RoomState, Vec3,
 } from './types.ts';
 
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 /** What must block a hunter's view: the blindfold while props hide, and a prop's leaflets. */
 export type Cover = 'blindfold' | 'leaflets';
@@ -67,6 +68,8 @@ export type ClientMsg =
   /** `at` is the server time (ms) the shooter was viewing, for lag compensation. */
   | { t: 'shoot'; yaw: number; pitch: number; at: number }
   | { t: 'megaphone' }
+  /** Something only the room's game mode understands. Ignored by a mode that does not know the `kind`. */
+  | { t: 'mode'; kind: string; n?: number; id?: string; pos?: Vec3 }
   /** This page found one of its own covers hidden. It speaks only for the player who sends it. */
   | { t: 'tampered'; what: Cover };
 
@@ -131,7 +134,24 @@ export type GameEvent =
   | { e: 'disguise'; by: string; pos: Vec3 }
   | { e: 'decoyBroken'; id: number; pos: Vec3 }
   | { e: 'leaflets'; by: string; pos: Vec3 }
-  | { e: 'megaphone'; by: string; pos: Vec3 };
+  | { e: 'megaphone'; by: string; pos: Vec3 }
+  /** From the game mode, for its own file in client/modes to word and sound. */
+  | ({ e: 'mode'; mode: ModeId; kind: string } & ModeData);
+
+/** How a round ended. The first four are the usual endings; `mode` is one the game mode decided, worded in `text`. */
+export type RoundReason = 'time' | 'allCaught' | 'huntersOut' | 'left' | 'mode';
+
+export interface RoundResult {
+  /** The side that won. `nobody` when the mode has no sides, or neither won. */
+  winner: 'props' | 'hunters' | 'nobody';
+  reason: RoundReason;
+  /** Set by modes where players win, not sides: exactly these ids won, whatever their side. */
+  winners?: string[];
+  /** In place of "Props win" or "Hunters win". */
+  headline?: string;
+  /** In place of the usual sentence for `reason`. */
+  text?: string;
+}
 
 export type ErrorCode =
   | 'bad_request' | 'not_signed_in' | 'no_room' | 'room_full' | 'locked' | 'not_host'
@@ -156,11 +176,12 @@ export type ServerMsg =
    * must be read with exactly these `propChoices`, because its uploader may
    * change them at any time.
    */
-  | { t: 'round'; round: number; mapId: string; layoutSeed: number; role: Role; propChoices?: PropChoices }
+  | { t: 'round'; round: number; mapId: string; mode: ModeId; layoutSeed: number; role: Role; propChoices?: PropChoices }
   | { t: 'phase'; phase: Phase; endsAt: number }
   /** 20 per second during hiding/hunting/roundEnd. Hunters are not sent props while they are blindfolded or under leaflets, and spectators are not while props hide. */
-  | { t: 'snap'; now: number; self: SelfSnap | null; players: PlayerSnap[]; decoys: Decoy[]; events: GameEvent[]; cameras: CameraSnap[] }
-  | { t: 'roundEnd'; winner: 'props' | 'hunters'; survivors: string[]; reason: 'time' | 'allCaught' | 'huntersOut' | 'left' }
+  /** `mode` is the game mode's state for the receiver. It is only there when it changed; null means the mode has nothing to show. */
+  | { t: 'snap'; now: number; self: SelfSnap | null; players: PlayerSnap[]; decoys: Decoy[]; events: GameEvent[]; cameras: CameraSnap[]; mode?: ModeView | null }
+  | ({ t: 'roundEnd'; survivors: string[] } & RoundResult)
   /** `aside`: between spectators, and sent to nobody else. */
   | { t: 'chat'; from: string | null; name: string; text: string; aside?: true }
   | { t: 'error'; code: ErrorCode; message: string };

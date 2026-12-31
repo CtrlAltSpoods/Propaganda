@@ -10,9 +10,10 @@ import { DEFAULT_HUNTER } from '../../shared/hunters.ts';
 import { levelFor, roundXp, type RoundTally } from '../../shared/levels.ts';
 import { choicesKey } from '../../shared/maps/glb-assets.ts';
 import { activeProps } from '../../shared/maps/index.ts';
+import { modeInfo, modeRules, type ModeData, type ModeId } from '../../shared/modes/index.ts';
 import type { CollisionWorld } from '../../shared/physics/index.ts';
 import { getProp } from '../../shared/props/catalog.ts';
-import type { CameraSnap, ClientMsg, Cover, ErrorCode, GameEvent, PlayerSnap, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
+import type { CameraSnap, ClientMsg, Cover, ErrorCode, GameEvent, PlayerSnap, RoundResult, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
 import type {
   ActiveProp, Ban, Decoy, Identity, InputCmd, LoadedMap, MoveState, Phase, PropChoices, PropDef, Role, RolePreference,
   RoomPlayer, RoomSettings, RoomState, RoomSummary, RoomWatcher, Spawn, Vec3,
@@ -20,6 +21,8 @@ import type {
 import { packVoiceDown, voiceRoute, type VoiceParty } from '../../shared/voice.ts';
 import type { BotBrain, BotView, LevelBook, Logger, MapStore, NavGrid } from '../contracts.ts';
 import { History, PERSON_BOX, resolveShot, type ShotTarget } from './combat.ts';
+import type { GameMode, ModePlayer, ModeRoom, Verdict } from './modes/api.ts';
+import { SERVER_MODES } from './modes/index.ts';
 import { Bucket, cleanChat, mergeSettings, parseClientMsg, parseCmd, setsHunt } from './validate.ts';
 import { Suspect } from './watch.ts';
 
@@ -94,7 +97,8 @@ interface Camera {
   pitch: number;
 }
 
-interface Member {
+/** Game modes see a member as a ModePlayer. */
+interface Member extends ModePlayer {
   id: string;
   name: string;
   avatarUrl: string | null;
@@ -245,6 +249,12 @@ export class Room {
   private readonly controls = new Bucket(0.4, 3);
   /** The settings this round is played by. Changes made meanwhile are for the next one. */
   private rules: RoomSettings;
+  /** The mode this round is played in, and its hooks. Both are set anew with every round. */
+  private modeId: ModeId = 'classic';
+  private mode: GameMode = {};
+  private readonly api: ModeRoom = this.modeRoom();
+  /** The mode's state as each player was last sent it, so that it is only sent again when it changes. */
+  private readonly modeSent = new Map<string, string>();
   /** Everyone banned from this room, by player id, with the browser they played in. It lasts as long as the room. */
   private readonly banned = new Map<string, Ban & { device: string | null }>();
   private baits: Bait[] = [];
@@ -319,6 +329,7 @@ export class Room {
       code: this.code,
       hostName: this.members.get(this.hostId)?.name ?? '',
       mapName: this.phase === 'lobby' ? this.mapName : this.roundMapName,
+      mode: this.phase === 'lobby' ? this.settings.mode : this.modeId,
       players: this.members.size,
       maxPlayers: this.settings.maxPlayers,
       phase: this.phase,
@@ -712,6 +723,7 @@ export class Room {
       code: this.code, hostId: this.hostId, settings: this.settings, phase: this.phase,
       mapId: this.phase === 'lobby' ? this.settings.mapId : this.roundMapId,
       mapName: this.phase === 'lobby' ? this.mapName : this.roundMapName,
+      mode: this.phase === 'lobby' ? this.settings.mode : this.modeId,
       phaseEndsAt: this.phaseEndsAt, round: this.round, players, watchers,
     };
   }
@@ -737,8 +749,9 @@ export class Room {
 
   private sendRoundTo(m: Member | Watcher): void {
     if (!m.link) return;
+    this.modeSent.delete(m.id);
     m.link.send({
-      t: 'round', round: this.round, mapId: this.roundMapId, layoutSeed: this.layoutSeed, role: m.role,
+      t: 'round', round: this.round, mapId: this.roundMapId, mode: this.modeId, layoutSeed: this.layoutSeed, role: m.role,
       ...(this.roundProps && { propChoices: this.roundProps }),
     });
     m.link.send({ t: 'phase', phase: this.phase, endsAt: this.phaseEndsAt });
@@ -797,6 +810,7 @@ export class Room {
         if (!lobby) return this.fail(m, 'wrong_phase', 'A match is already under way.');
         this.syncBots();
         if (this.members.size < 2) return this.fail(m, 'need_players', 'It takes at least two to play. Invite someone or add a bot.');
+        if (this.tooFew()) return this.fail(m, 'need_players', this.tooFew()!);
         if (!this.deps.maps.has(this.settings.mapId)) return this.fail(m, 'bad_map', 'That map is no longer on file. Pick another.');
         this.startMatch();
         return;
@@ -872,7 +886,7 @@ export class Room {
       case 'camera':
         if (m.flying) this.moveCamera(m, msg);
         return;
-      case 'disguise': case 'lock': case 'fly': case 'taunt': case 'decoy': case 'leaflets': case 'shoot': case 'megaphone':
+      case 'disguise': case 'lock': case 'fly': case 'taunt': case 'decoy': case 'leaflets': case 'shoot': case 'megaphone': case 'mode':
         this.act(m, msg);
         return;
       case 'tampered':
@@ -932,6 +946,73 @@ export class Room {
     return this.ban(m.id, 'cheating', detail);
   }
 
+  // ------------------------------------------------------------ game modes
+
+  /** Why the chosen mode cannot start with the players there are, or null. */
+  private tooFew(): string | null {
+    const { name, minPlayers = 2 } = modeInfo(this.settings.mode);
+    return this.members.size < minPlayers ? `${name} takes at least ${minPlayers} players. Invite someone or add a bot.` : null;
+  }
+
+  /** All that a game mode may see and do of this room: see server/game/modes/api.ts. */
+  private modeRoom(): ModeRoom {
+    const room = this;
+    const live = (role?: 'prop' | 'hunter') => [...room.members.values()]
+      .filter((m) => m.inRound && m.alive && (role ? m.role === role : m.role !== 'spectator'));
+    return {
+      code: room.code,
+      now: () => room.deps.now(),
+      rng: () => room.deps.rng(),
+      get phase() { return room.phase; },
+      get phaseEndsAt() { return room.phaseEndsAt; },
+      get round() { return room.round; },
+      get rules() { return room.rules; },
+      get huntingSince() { return room.huntingSince; },
+      get map() { return room.map; },
+      get world() { return room.world; },
+      get nav() { return room.nav; },
+      get props() { return room.active; },
+      players: () => [...room.members.values()],
+      live,
+      player: (id) => room.members.get(id),
+      setClock(endsAt) {
+        if (room.phase === 'hiding' || room.phase === 'hunting') room.setPhase(room.phase, endsAt);
+      },
+      emit: (kind, data, only) => room.emit({ ...data, e: 'mode', mode: room.modeId, kind }, only),
+      say: (text) => room.system(text),
+      setRole: (p, role, stay) => room.setRole(p as Member, role, stay),
+      respawn(p, spawn) {
+        if (!room.world || !p.inRound) return;
+        if (spawn) room.place(p as Member, spawn);
+        else room.respawn(p as Member);
+      },
+      endRound: (result) => room.endRound(result),
+      changed() { room.dirty = true; },
+    };
+  }
+
+  /** A mode moves a player to the other side in the middle of a round. */
+  private setRole(m: Member, role: 'prop' | 'hunter', stay = false): void {
+    if (!this.world || !m.inRound) return;
+    const now = this.deps.now();
+    this.land(m);
+    m.role = role;
+    m.alive = true;
+    m.prop = null;
+    m.locked = false;
+    m.maxHp = role === 'hunter' ? HUNTER_HP : propMaxHp(null);
+    m.hp = m.maxHp;
+    m.decoys = role === 'prop' ? DECOYS_PER_ROUND : 0;
+    m.leaflets = role === 'prop' ? LEAFLETS_PER_ROUND : 0;
+    m.autoTauntAt = role === 'prop' && this.phase === 'hunting' ? now + AUTO_TAUNT_MS : 0;
+    m.megaphoneReadyAt = 0;
+    m.shootReadyAt = now + 1000;
+    m.blindedUntil = 0;
+    if (stay) this.place(m, { pos: v3(m.move.pos), yaw: m.yaw });
+    else this.respawn(m);
+    this.dirty = true;
+  }
+
   // ------------------------------------------------------------ round flow
 
   private startMatch(): void {
@@ -976,7 +1057,10 @@ export class Room {
     this.round++;
     this.disposeWorld();
     this.syncBots();
-    this.rules = this.settings;
+    this.rules = modeRules(this.settings);
+    this.modeId = modeInfo(this.rules.mode).id;
+    this.modeSent.clear();
+    this.mode = SERVER_MODES[this.modeId].create(this.api);
     for (const m of this.members.values()) m.before = { score: m.score, catches: m.catches, hunterTurns: m.hunterTurns };
     this.assignRoles();
     this.layoutSeed = (this.deps.rng() * 0x100000000) >>> 0;
@@ -1049,12 +1133,15 @@ export class Room {
     const all = [...this.members.values()];
     const n = all.length;
     const auto = Math.max(1, Math.round(n / 4));
-    const hunters = Math.max(1, Math.min(this.settings.hunters > 0 ? this.settings.hunters : auto, n - 1));
+    const hunters = Math.max(1, Math.min(this.rules.hunters > 0 ? this.rules.hunters : auto, n - 1));
     const order = all.map((m) => ({ m, due: (m.hunterTurns + this.deps.rng()) / HUNTER_SHARE[m.prefers] }))
       .sort((a, b) => a.due - b.due);
-    order.forEach(({ m }, i) => {
-      m.role = i < hunters ? 'hunter' : 'prop';
-      if (i < hunters) m.hunterTurns++;
+    order.forEach(({ m }, i) => { m.role = i < hunters ? 'hunter' : 'prop'; });
+    this.mode.roles?.(order.map((o) => o.m), hunters);
+    order.forEach(({ m }) => {
+      // Whatever a mode left undecided hides.
+      if (m.role !== 'hunter') m.role = 'prop';
+      else m.hunterTurns++;
       m.alive = true;
       m.inRound = false;
       m.loadedRound = 0;
@@ -1128,7 +1215,9 @@ export class Room {
     this.staticObjects = this.active.map((a) => ({
       key: this.objectKey(`p${a.index}`), prop: a.prop, pos: v3(a.pos), yaw: a.yaw, moving: false,
     }));
-    this.setPhase('hiding', now + this.rules.hideSeconds * 1000);
+    this.huntingSince = 0;
+    this.setPhase('hiding', now + Math.max(0, this.mode.hideSeconds?.() ?? this.rules.hideSeconds) * 1000);
+    this.mode.roundStart?.();
     this.flushRoom();
   }
 
@@ -1140,7 +1229,8 @@ export class Room {
       if (m.inRound && m.role === 'hunter') m.shootReadyAt = now;
     }
     this.layBait(now);
-    this.setPhase('hunting', now + this.rules.huntSeconds * 1000);
+    this.setPhase('hunting', now + Math.max(1, this.mode.huntSeconds?.() ?? this.rules.huntSeconds) * 1000);
+    this.mode.huntStart?.();
   }
 
   private checkRoundEnd(now: number): void {
@@ -1150,16 +1240,23 @@ export class Room {
       if (m.role === 'prop') props++;
       else if (m.role === 'hunter') hunters++;
     }
-    if (props === 0) this.endRound('hunters', this.propsLeft ? 'left' : 'allCaught');
-    else if (hunters === 0) this.endRound('props', this.huntersLeft ? 'left' : 'huntersOut');
-    else if (this.phase === 'hunting' && now >= this.phaseEndsAt) this.endRound('props', 'time');
+    const timeUp = this.phase === 'hunting' && now >= this.phaseEndsAt;
+    const verdict = this.mode.winCheck?.({ props, hunters, timeUp, propsLeft: this.propsLeft, huntersLeft: this.huntersLeft });
+    if (verdict !== undefined) {
+      if (verdict) this.endRound(verdict);
+    } else if (props === 0) this.endRound({ winner: 'hunters', reason: this.propsLeft ? 'left' : 'allCaught' });
+    else if (hunters === 0) this.endRound({ winner: 'props', reason: this.huntersLeft ? 'left' : 'huntersOut' });
+    else if (timeUp) this.endRound({ winner: 'props', reason: 'time' });
     this.propsLeft = false;
     this.huntersLeft = false;
   }
 
-  private endRound(winner: 'props' | 'hunters', reason: 'time' | 'allCaught' | 'huntersOut' | 'left'): void {
+  private endRound(first: Verdict): void {
+    if (this.phase !== 'hiding' && this.phase !== 'hunting') return;
     const now = this.deps.now();
     const hunted = this.phase === 'hunting' ? (now - this.huntingSince) / 1000 : 0;
+    const { scored, ...result }: Verdict = this.mode.roundEnd?.(first) ?? first;
+    const { winner } = result;
     const survivors: string[] = [];
     this.baits = [];
     this.baitDue = [];
@@ -1167,7 +1264,7 @@ export class Room {
       this.land(m);
       if (m.inRound && m.alive && m.role === 'prop') {
         survivors.push(m.id);
-        if (winner === 'props') m.score += SCORE_SURVIVE;
+        if (winner === 'props' && !scored) m.score += SCORE_SURVIVE;
       }
     }
     // Near misses go in the log, so that whoever runs the server can see how close an honest player came.
@@ -1179,17 +1276,17 @@ export class Room {
       });
     }
     this.setPhase('roundEnd', now + ROUND_END_MS);
-    this.broadcast({ t: 'roundEnd', winner, survivors, reason });
-    this.giveXp(winner, hunted);
+    this.broadcast({ t: 'roundEnd', survivors, ...result });
+    this.giveXp(result, hunted);
     this.flushRoom();
   }
 
   /** Experience goes to those who were there to the end and did something. */
-  private giveXp(winner: 'props' | 'hunters', hunted: number): void {
+  private giveXp({ winner, winners }: RoundResult, hunted: number): void {
     const people = [...this.members.values()].filter((m) => !m.brain && m.link && m.inRound && m.tally.acted);
     for (const m of people) {
       const t = m.tally;
-      t.won = m.role === (winner === 'props' ? 'prop' : 'hunter');
+      t.won = winners ? winners.includes(m.id) : winner !== 'nobody' && m.role === (winner === 'props' ? 'prop' : 'hunter');
       // Caught props who did not join the hunters keep their role, but are out.
       t.survived = m.role === 'prop' && m.alive && winner === 'props';
       if (m.role === 'prop' && m.alive) t.hid = 1;
@@ -1280,6 +1377,7 @@ export class Room {
         this.simulate(dt, now);
         if (this.phase === 'hiding' && now >= this.phaseEndsAt) this.beginHunting();
         if (this.phase === 'hunting') this.autoTaunts(now);
+        if (this.phase !== 'roundEnd') this.mode.tick?.(dt);
         if (this.phase !== 'roundEnd') this.checkRoundEnd(now);
         this.snapAcc += dt * 1000;
         if (this.snapAcc >= SNAP_MS) {
@@ -1455,13 +1553,16 @@ export class Room {
       shootReadyAt: m.shootReadyAt, blindedUntil: Math.max(m.blindedUntil, folded ? m.foldedUntil : 0), people,
       objects: blind ? [] : ownKey ? objects.filter((o) => o.key !== ownKey) : objects,
       sounds, props: this.active, decoys: m.role === 'prop' ? this.decoys : [],
+      mode: this.modeId, modeView: this.mode.view?.(m) ?? null,
     };
   }
 
   private botStep(m: Member, now: number, objects: BotObject[]): void {
     let cmd: InputCmd | null = null;
     try {
-      const out = m.brain!.think(this.botView(m, now, objects), this.world!, this.nav!, this.map!);
+      const view = this.botView(m, now, objects);
+      const usual = m.brain!.think(view, this.world!, this.nav!, this.map!);
+      const out = this.mode.bot?.(m, view, usual) ?? usual;
       cmd = parseCmd({ ...out.cmd, seq: ++m.botSeq });
       for (const action of out.actions.slice(0, 4)) {
         const clean = parseClientMsg(JSON.stringify(action));
@@ -1479,10 +1580,13 @@ export class Room {
   // --------------------------------------------------------------- actions
 
   private act(m: Member, msg: ClientMsg): void {
-    if (!this.world || !m.inRound || !m.alive) return;
+    if (!this.world || !m.inRound) return;
     const now = this.deps.now();
     const hiding = this.phase === 'hiding', hunting = this.phase === 'hunting';
     if (!hiding && !hunting) return;
+    // A mode's own message may come from someone who is out, too. The mode decides what it is worth.
+    if (msg.t === 'mode') return this.mode.act?.(m, msg);
+    if (!m.alive) return;
     m.tally.acted = true;
     const pos = m.move.pos;
 
@@ -1520,7 +1624,7 @@ export class Room {
           return;
         case 'taunt':
           if (now < m.tauntReadyAt - COOLDOWN_SLACK_MS) return;
-          if (hunting) {
+          if (hunting && !this.mode.taunted?.(m)) {
             m.score += SCORE_TAUNT;
             m.tally.taunts++;
             this.dirty = true;
@@ -1566,7 +1670,7 @@ export class Room {
   private taunt(m: Member, id: number, forced: boolean, now: number): void {
     m.tauntReadyAt = now + TAUNT_COOLDOWN_MS;
     if (this.phase === 'hunting') m.autoTauntAt = now + AUTO_TAUNT_MS;
-    const pos = v3(m.move.pos);
+    const pos = v3(this.mode.tauntFrom?.(m) ?? m.move.pos);
     this.emit({ e: 'taunt', by: m.id, id, pos, forced }, undefined, true);
     if (this.phase === 'hunting') {
       for (const o of this.members.values()) if (o.brain && o !== m && o.inRound) o.heard.push({ pos, at: now });
@@ -1583,7 +1687,7 @@ export class Room {
 
   /** `at` is the server time the shooter was looking at; targets are rewound to it. */
   private shoot(m: Member, yaw: number, pitch: number, at: number, now: number): void {
-    if (now < m.shootReadyAt - COOLDOWN_SLACK_MS) return;
+    if (now < m.shootReadyAt - COOLDOWN_SLACK_MS || this.mode.mayShoot?.(m) === false) return;
     m.shootReadyAt = now + SHOT_COOLDOWN_MS;
     if (m.brain) return this.fire(m, yaw, pitch, at, now, now, null);
     // A person's shot waits for their next move, a sixtieth of a second away, which shows where they were looking.
@@ -1626,6 +1730,7 @@ export class Room {
         const size = prop ? prop.size : PERSON_BOX;
         verdict ??= m.suspect.struck(origin, yaw, pitch, [pos[0], pos[1] + size[1] / 2, pos[2]], Math.min(size[0], size[1], size[2]) / 2);
       }
+      if (this.mode.hit?.(m, victim)) return void this.judge(m, verdict);
       victim.hp -= SHOT_DAMAGE;
       this.land(victim); // so that they can run
       this.emit({ e: 'damage', victim: victim.id, amount: SHOT_DAMAGE }, [m.id, victim.id]);
@@ -1638,7 +1743,7 @@ export class Room {
       if (result.hit === 'prop' && !m.brain) verdict ??= this.stamped(m, result.propIndex, origin, yaw, pitch, now);
       m.hp -= WRONG_HIT_COST;
       this.emit({ e: 'damage', victim: m.id, amount: WRONG_HIT_COST }, [m.id]);
-      if (m.hp <= 0) {
+      if (m.hp <= 0 && !this.mode.hunterDown?.(m)) {
         m.hp = 0;
         m.alive = false;
         this.emit({ e: 'hunterDown', victim: m.id, pos: v3(m.move.pos) });
@@ -1698,6 +1803,8 @@ export class Room {
 
   private caught(victim: Member, by: Member): void {
     this.emit({ e: 'caught', victim: victim.id, by: by.id, pos: v3(victim.move.pos), prop: victim.prop?.id ?? null });
+    this.dirty = true;
+    if (this.mode.catch?.(victim, by)) return;
     by.score += SCORE_CATCH;
     by.catches++;
     if (victim.brain) by.tally.bots++;
@@ -1722,6 +1829,7 @@ export class Room {
       this.respawn(victim);
     }
     this.dirty = true;
+    this.mode.caught?.(victim, by);
   }
 
   // ------------------------------------------------------------- snapshots
@@ -1777,12 +1885,21 @@ export class Room {
         megaphoneReadyAt: m.megaphoneReadyAt, shootReadyAt: m.shootReadyAt, autoTauntAt: m.autoTauntAt,
         blindedUntil: m.blindedUntil, foldedUntil: m.foldedUntil,
       } : null;
-      m.link.send({ t: 'snap', now, self, players, decoys: blind ? [] : this.decoys, events, cameras: blind || m.role === 'hunter' ? [] : m.inRound && m.alive ? cameras : clear });
+      const mode = this.mode.view ? this.mode.view(m) : null;
+      const modeText = JSON.stringify(mode);
+      const tell = this.modeSent.get(m.id) !== modeText;
+      if (tell) this.modeSent.set(m.id, modeText);
+      m.link.send({
+        t: 'snap', now, self, players, decoys: blind ? [] : this.decoys, events,
+        cameras: blind || m.role === 'hunter' ? [] : m.inRound && m.alive ? cameras : clear, ...(tell && { mode }),
+      });
     }
     if (this.watchers.size) {
       // Spectators are shown no props until the hunt, so they cannot tell a hunter where anyone hid. After that
       // their page draws a name over each one, so they do know which objects are players.
+      const mode = this.mode.view?.(null);
       const text = JSON.stringify({
+        ...(mode && { mode }),
         t: 'snap', now, self: null, players: all.filter((e) => !hiding || e.m.role === 'hunter').map((e) => e.snap),
         decoys: hiding ? [] : this.decoys, events: this.events.filter((q) => !q.only && !q.hidden).map((q) => q.ev), cameras: clear,
       } satisfies ServerMsg);

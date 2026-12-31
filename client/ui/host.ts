@@ -116,9 +116,9 @@ export function hostDialog(ctx: Ctx) {
   const match = h('section', {}, h('h3', {}, 'This match'), matchButtons, matchAsk.el, ...rules.rows('propNames'));
   const map = h('select', { id: 'host-map', onchange: () => rules.change({ mapId: map.value }) });
   const next = h('section', {}, h('h3', {}, 'From the next round'),
-    h('p', { class: 'hint' }, 'The round being played keeps its own map and rules.'),
+    h('p', { class: 'hint' }, 'The round being played keeps its own map, mode and rules.'),
     h('div', { class: 'field-row host-map' }, h('label', { for: 'host-map' }, 'Map'), map),
-    ...rules.rows('bots', 'hunters', 'rounds', 'hideSeconds', 'huntSeconds', 'caughtBecomeHunters'));
+    ...rules.rows('mode', 'bots', 'hunters', 'rounds', 'hideSeconds', 'huntSeconds', 'caughtBecomeHunters'));
   const room = h('section', {}, h('h3', {}, 'Who can come in'), ...rules.rows('locked', 'isPublic', 'allowSpectators', 'maxPlayers'));
 
   let listed = '';

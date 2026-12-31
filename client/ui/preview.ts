@@ -46,7 +46,7 @@ const imported = (id: string, name: string, more: Partial<MapSummary> = {}): Map
 });
 const maps = [...BUILTIN_MAPS.map((m) => summarise(m)), imported('m_1', 'Abandoned hospital (photoscanned)', { propCount: 212, suggestedPlayers: [6, 14] }), imported('m_2', 'Bubblegum Bay', { ownerId: 'g_x' })];
 const room: RoomState = {
-  code: 'K7PQ', hostId: q.has('guest') ? 'g_2' : 'g_me', settings: { ...DEFAULT_SETTINGS, bots: 2, mapId: q.get('map') ?? 'print_works' }, mapId: 'print_works', mapName: 'The Print Works', phase: 'lobby', phaseEndsAt: 0, round: 2,
+  code: 'K7PQ', hostId: q.has('guest') ? 'g_2' : 'g_me', settings: { ...DEFAULT_SETTINGS, bots: 2, mapId: q.get('map') ?? 'print_works' }, mapId: 'print_works', mapName: 'The Print Works', mode: 'classic', phase: 'lobby', phaseEndsAt: 0, round: 2,
   players: [
     person('g_me', 'Robin', { score: 260, role: scene.startsWith('hunt') || scene === 'blindfold' ? 'hunter' : 'prop' }), person('g_2', 'Sideboard Sid', { ready: false, score: 410, role: 'hunter', catches: 3 }),
     person('d_3', 'WWWWWWWWWWWWWWWWWWWW', { kind: 'discord', alive: false, score: 80 }), person('b_1', 'Comrade Cushion', { kind: 'bot' }), person('b_2', 'Ottoman', { kind: 'bot', role: 'hunter' }),
@@ -139,7 +139,7 @@ const actions: UiActions = {
   prefer: (role) => { log('prefer')(role); const now = { ...current.room!, players: current.room!.players.map((p) => (p.id === 'g_me' ? { ...p, prefers: role } : p)) }; current.room = now; ui.set({ room: now }); },
   toggleMic: log('toggleMic'),
   pickHunter: (id) => { log('pickHunter')(id); current.progress = { ...current.progress!, hunter: id }; ui.set({ progress: current.progress }); },
-  setReady: log('setReady'), startMatch: () => ui.set({ screen: 'loading' }), kick: log('kick'), ban: log('ban'), unban: log('unban'), makeHost: log('makeHost'), matchControl: log('matchControl'),
+  setReady: log('setReady'), startMatch: () => ui.set({ screen: 'loading' }), kick: log('kick'), ban: log('ban'), unban: log('unban'), makeHost: log('makeHost'), matchControl: log('matchControl'), modeAction: log('modeAction'),
   mute: (id, muted) => { log('mute')(id, muted); const now = { ...current.room!, players: current.room!.players.map((p) => (p.id === id ? { ...p, muted } : p)) }; current.room = now; ui.set({ room: now }); },
   chat: (t) => { log('chat')(t); ui.chat('g_me', 'Robin', t); },
   importMap: async (file, name, progress) => {
@@ -186,8 +186,8 @@ const current: Partial<UiState> = {
   },
   connection: 'online', me: { id: 'g_me', name: 'Robin', avatarUrl: null, kind: q.has('guest') ? 'guest' : 'discord' }, discordEnabled: !q.has('nodiscord'), guestsOff: q.has('guestsoff'), admin: q.has('admin'), maps, room,
   rooms: [
-    { code: 'K7PQ', hostName: 'Sideboard Sid', mapName: 'The Print Works', players: 5, maxPlayers: 12, phase: 'lobby', allowSpectators: false, watchers: 0 },
-    { code: 'M2XA', hostName: 'Ottoman', mapName: 'Abandoned hospital (photoscanned)', players: 12, maxPlayers: 12, phase: 'hunting', allowSpectators: true, watchers: 2 },
+    { code: 'K7PQ', hostName: 'Sideboard Sid', mapName: 'The Print Works', players: 5, maxPlayers: 12, phase: 'lobby', allowSpectators: false, watchers: 0, mode: 'classic' },
+    { code: 'M2XA', hostName: 'Ottoman', mapName: 'Abandoned hospital (photoscanned)', players: 12, maxPlayers: 12, phase: 'hunting', allowSpectators: true, watchers: 2, mode: 'outbreak' },
   ],
   settings: { sensitivity: 1, invertY: false, fov: 75, quality: 'medium', master: 0.8, sfx: 0.8, music: 0.5, showFps: true, voice: 1, voiceMode: 'push', voiceMic: false },
   voice: { support: 'yes', mic: 'on', talking: false, hold: true, speakers: ['Sideboard Sid'], heard: 1, sent: 0, played: 0, peak: 0 },

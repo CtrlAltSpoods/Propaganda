@@ -7,6 +7,8 @@ import { WRONG_HIT_COST } from '../../shared/constants.ts';
 import type { RoomPlayer } from '../../shared/types.ts';
 import { needCover } from '../anticheat/covers.ts';
 import type { Hud } from '../contracts.ts';
+import type { ModePanel } from '../modes/api.ts';
+import { CLIENT_MODES } from '../modes/index.ts';
 import { leaflets } from './art.ts';
 import type { chatLog } from './chat.ts';
 import { isHost, self, type Ctx, type Slice } from './context.ts';
@@ -16,6 +18,7 @@ import { clock, reasonText } from './format.ts';
 import { avatar, helpText } from './home.ts';
 import { propIcon } from './icons.ts';
 import { KEYS } from './keys.ts';
+import './modes.css';
 
 const FEED_MS = 6000;
 
@@ -27,6 +30,10 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     h('div', { class: 'tally side-prop' }, props, propsWord),
     h('div', { class: 'time-box' }, phase, time, round),
     h('div', { class: 'tally side-hunter' }, hunters, huntersWord));
+  // ---- the game mode's line under the clock, and its own panel
+  const modeNote = h('p', { class: 'mode-note', role: 'status' });
+  const modeLayer = h('div', { class: 'mode-layer' });
+  const panels = new Map<string, ModePanel | null>();
 
   // ---- health and disguise
   const icon = h('img', { alt: '' }), what = h('strong'), detail = h('span');
@@ -119,7 +126,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
       h('p', { class: 'hint' }, 'The round carries on while this is open.')),
     pauseHelp));
 
-  const el = h('main', { class: 'screen game' }, paper, blindfold, flash, cross, mark, wrong, prompt, watching, flying, board, status, h('div', { class: 'corner' }, soon, actions),
+  const el = h('main', { class: 'screen game' }, modeLayer, paper, blindfold, flash, cross, mark, wrong, prompt, watching, flying, board, modeNote, status, h('div', { class: 'corner' }, soon, actions),
     chat.game.el, feed, meters, lost, result, scores, focus, pause);
 
   const replay = (node: HTMLElement) => { node.classList.remove('go'); void node.offsetWidth; node.classList.add('go'); };
@@ -132,20 +139,38 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     const active = playing && (v.phase === 'hiding' || v.phase === 'hunting');
     const waiting = v.waiting && playing;
 
-    text(phase, v.phase === 'hiding' ? 'Hiding' : v.phase === 'hunting' ? 'Hunting' : v.phase === 'matchEnd' ? 'Finished' : 'Round over');
-    text(time, clock(v.secondsLeft));
-    flag(time, 'late', v.secondsLeft <= 10 && (v.phase === 'hiding' || v.phase === 'hunting'));
+    const inPlay = v.phase === 'hiding' || v.phase === 'hunting';
+    // A game mode may show its own words and numbers, but only while the round is being played.
+    const m = inPlay ? v.modeHud ?? null : null;
+    const seconds = m?.secondsLeft ?? v.secondsLeft;
+    text(phase, m?.phase ?? (v.phase === 'hiding' ? 'Hiding' : v.phase === 'hunting' ? 'Hunting' : v.phase === 'matchEnd' ? 'Finished' : 'Round over'));
+    text(time, clock(seconds));
+    flag(time, 'late', seconds <= 10 && inPlay);
     text(round, `Round ${v.round} of ${v.rounds}`);
-    text(props, v.propsLeft);
-    text(propsWord, v.propsLeft === 1 ? 'prop left' : 'props left');
-    text(hunters, v.huntersLeft);
-    text(huntersWord, v.huntersLeft === 1 ? 'hunter' : 'hunters');
+    text(props, m?.left?.n ?? v.propsLeft);
+    text(propsWord, m?.left?.word ?? (v.propsLeft === 1 ? 'prop left' : 'props left'));
+    text(hunters, m?.right?.n ?? v.huntersLeft);
+    text(huntersWord, m?.right?.word ?? (v.huntersLeft === 1 ? 'hunter' : 'hunters'));
+    show(modeNote, !!m?.note && !over && !waiting);
+    if (m?.note) text(modeNote, m.note);
+    flag(modeNote, 'alert', !!m?.alert);
+    const modeId = v.mode ?? 'classic';
+    if (!panels.has(modeId)) {
+      const panel = CLIENT_MODES[modeId]?.panel?.(ctx.actions.modeAction) ?? null;
+      panels.set(modeId, panel);
+      if (panel) modeLayer.append(panel.el);
+    }
+    for (const [id, panel] of panels) {
+      if (!panel) continue;
+      show(panel.el, id === modeId && v.phase !== 'matchEnd');
+      if (id === modeId) panel.update(v, v.modeView ?? null);
+    }
 
     show(status, playing && v.phase !== 'matchEnd');
     attr(status, 'data-role', v.role);
     if (playing) {
-      text(what, v.role === 'hunter' ? 'Hunter' : v.prop?.name ?? 'No disguise');
-      text(detail, v.role === 'hunter' ? 'Stamp the impostors' : !v.prop ? 'Look at an object to copy it' : v.flying ? 'Pinned, and can be found' : v.locked ? 'Holding this angle' : 'Keep still');
+      text(what, m?.title ?? (v.role === 'hunter' ? 'Hunter' : v.prop?.name ?? 'No disguise'));
+      text(detail, m?.detail ?? (v.role === 'hunter' ? 'Stamp the impostors' : !v.prop ? 'Look at an object to copy it' : v.flying ? 'Pinned, and can be found' : v.locked ? 'Holding this angle' : 'Keep still'));
       const id = v.role === 'prop' && v.prop ? v.prop.id : '';
       const src = id && propIcon(id);
       show(icon, !!src);
@@ -219,12 +244,13 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
       if (r) {
         const neutral = (self(s)?.role ?? 'spectator') === 'spectator' && !r.youWon;
         attr(result, 'data-winner', r.winner);
-        text(winner, r.winner === 'props' ? 'Props win' : 'Hunters win');
+        text(winner, r.headline ?? (r.winner === 'props' ? 'Props win' : r.winner === 'hunters' ? 'Hunters win' : 'Round over'));
         text(verdict, r.youWon ? 'Your side won' : neutral ? '' : 'Your side lost');
         text(reason, reasonText(r.reason, r.survivors.length));
         const names = r.survivors.map((id) => s.room?.players.find((p) => p.id === id)?.name ?? id);
         show(survivors, names.length > 0);
         text(survivors, `Never found: ${names.join(', ')}.`);
+        show(reason, r.reason !== '');
       }
     }
     if (changed.has('menuOpen')) show(pause, s.menuOpen);
@@ -236,10 +262,13 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     }
     if (changed.has('connection')) show(lost, s.connection !== 'online');
     if (!s.hud) {
-      [board, status, actions, soon, cross, prompt, watching, flying, blindfold, paper, focus, meters].forEach((e) => show(e, false));
+      [board, modeNote, modeLayer, status, actions, soon, cross, prompt, watching, flying, blindfold, paper, focus, meters].forEach((e) => show(e, false));
       needCover('blindfold', false, blindfold);
       needCover('leaflets', false, paper);
-    } else show(board, true);
+    } else {
+      show(board, true);
+      show(modeLayer, true);
+    }
     if (s.hud) hud(s.hud);
   }
 
