@@ -110,6 +110,13 @@ const SCENES: Record<string, string> = {
     <path fill="${INK.red}" d="M42 48h11v36H42z"/><path fill="${INK.navy}" d="M42 48h11v7H42z"/>
     <path fill="${INK.orange}" d="M110 16h96v10h-96zM118 26h7v124h-7zM190 26h7v124h-7z"/><path fill="none" stroke="${INK.darkBrown}" stroke-width="2" d="M150 26v30M150 56l-9 12M150 56l9 12"/><path fill="${INK.darkRed}" d="M136 68h28v22h-24z"/>
     <path fill="${INK.green}" d="M254 132h58v22h-58z"/><path fill="${INK.red}" d="M262 154h58v22h-58z"/><path fill="none" stroke="${INK.darkBrown}" stroke-width="2" d="M264 134v18M274 134v18M284 134v18M294 134v18M304 134v18M272 156v18M282 156v18M292 156v18M302 156v18M312 156v18"/>`,
+  hospital: `<path fill="${INK.navy}" d="M0 0h320v180H0z"/><circle cx="52" cy="38" r="18" fill="${INK.cream}"/><path fill="${INK.teal}" d="M0 96h320v44H0z"/><path fill="${INK.steel}" d="M0 140h320v40H0z"/>
+    <path fill="${INK.charcoal}" d="M24 72h56v44H24zM240 72h56v44h-56z"/><path fill="none" stroke="${INK.steel}" stroke-width="3" d="M24 72h56v44H24zM43 72v44M61 72v44M24 94h56M240 72h56v44h-56zM259 72v44M277 72v44M240 94h56"/>
+    <path fill="${INK.tan}" d="M118 78 58 180h204L202 78z" opacity=".55"/><path fill="${INK.cream}" d="M157 0h6v34h-6z"/><path fill="${INK.cream}" d="M104 66c4-44 108-44 112 0z"/><path fill="${INK.steel}" d="M100 66h120v8H100z"/>
+    <g fill="${INK.mustard}"><circle cx="124" cy="76" r="8"/><circle cx="148" cy="78" r="8"/><circle cx="172" cy="78" r="8"/><circle cx="196" cy="76" r="8"/></g>
+    <path fill="${INK.green}" d="M104 116h112v10H104z"/><path fill="${INK.cream}" d="M104 110h30v7h-30z"/><path fill="${INK.charcoal}" d="M104 126h112v5H104zM150 131h20v26h-20zM136 157h48v7h-48z"/>
+    <path fill="none" stroke="${INK.cream}" stroke-width="4" d="M246 60v104M234 60h24M232 166h28"/><path fill="${INK.sky}" d="M230 64h10v18h-10z"/>
+    <path fill="none" stroke="${INK.charcoal}" stroke-width="4" d="M44 122v22h32M48 144l-6 14M76 144v14"/><circle cx="58" cy="156" r="14" fill="none" stroke="${INK.charcoal}" stroke-width="4"/><circle cx="82" cy="164" r="6" fill="${INK.charcoal}"/><path fill="${INK.darkRed}" d="M46 124h5v18h-5zM48 138h28v6H48z"/>`,
   castle: `<path fill="${INK.navy}" d="M0 0h320v180H0z"/><circle cx="250" cy="42" r="22" fill="${INK.cream}"/><circle cx="259" cy="36" r="19" fill="${INK.navy}"/>
     <path fill="${INK.steel}" d="M0 78h12V68h14v10h14V68h14v10h14V68h14v10h152V68h14v10h14V68h14v10h14V68h14v10h30v102H0z"/>
     <path fill="${INK.charcoal}" d="M52 44h10V32h14v12h12V32h14v12h12V32h14v12h10v136H52zM182 44h10V32h14v12h12V32h14v12h12V32h14v12h10v136h-86z"/>

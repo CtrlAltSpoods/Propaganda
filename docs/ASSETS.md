@@ -30,6 +30,7 @@ the bake tools fetch them from their source.
 | [Security_Male_01](https://github.com/microsoft/Microsoft-Rocketbox) | person | Microsoft Rocketbox | Microsoft | MIT | 60.6 MB |
 | [kloofendal_overcast_puresky](https://polyhaven.com/a/kloofendal_overcast_puresky) | hdri | Poly Haven | Greg Zaal | CC0-1.0 | 1.1 MB |
 | [qwantani_sunset_puresky](https://polyhaven.com/a/qwantani_sunset_puresky) | hdri | Poly Haven | Greg Zaal, Jarod Guest | CC0-1.0 | 4.0 MB |
+| [alarm_clock_01](https://polyhaven.com/a/alarm_clock_01) | model | Poly Haven | Yann Kervran, James Ray Cock | CC0-1.0 | 1.6 MB |
 | [antique_ceramic_vase_01](https://polyhaven.com/a/antique_ceramic_vase_01) | model | Poly Haven | James Ray Cock | CC0-1.0 | 0.5 MB |
 | [antique_estoc](https://polyhaven.com/a/antique_estoc) | model | Poly Haven | James Ray Cock, Ulan Cabanilla | CC0-1.0 | 2.4 MB |
 | [ArmChair_01](https://polyhaven.com/a/ArmChair_01) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 0.7 MB |
@@ -87,6 +88,7 @@ the bake tools fetch them from their source.
 | [croissant](https://polyhaven.com/a/croissant) | model | Poly Haven | Greg Zaal, Dario Barresi | CC0-1.0 | 2.0 MB |
 | [dartboard](https://polyhaven.com/a/dartboard) | model | Poly Haven | Satyaki Mandal | CC0-1.0 | 2.9 MB |
 | [dead_quiver_trunk](https://polyhaven.com/a/dead_quiver_trunk) | model | Poly Haven | James Ray Cock, Dario Barresi, Rico Cilliers | CC0-1.0 | 2.2 MB |
+| [desk_lamp_arm_01](https://polyhaven.com/a/desk_lamp_arm_01) | model | Poly Haven | Yann Kervran, Kuutti Siitonen | CC0-1.0 | 2.7 MB |
 | [dining_chair_02](https://polyhaven.com/a/dining_chair_02) | model | Poly Haven | James Ray Cock | CC0-1.0 | 0.9 MB |
 | [drawer_cabinet](https://polyhaven.com/a/drawer_cabinet) | model | Poly Haven | Ulan Cabanilla | CC0-1.0 | 1.1 MB |
 | [drill_press_01](https://polyhaven.com/a/drill_press_01) | model | Poly Haven | Viktor | CC0-1.0 | 3.8 MB |
@@ -98,6 +100,7 @@ the bake tools fetch them from their source.
 | [fancy_picture_frame_02](https://polyhaven.com/a/fancy_picture_frame_02) | model | Poly Haven | Rob Tuytel, Rico Cilliers | CC0-1.0 | 1.6 MB |
 | [fern_02](https://polyhaven.com/a/fern_02) | model | Poly Haven | Rob Tuytel, Rico Cilliers | CC0-1.0 | 1.1 MB |
 | [fern_02](https://polyhaven.com/a/fern_02) | model | Poly Haven | Rob Tuytel, Rico Cilliers | CC0-1.0 | 0.1 MB |
+| [filmstrip_projector_8mm](https://polyhaven.com/a/filmstrip_projector_8mm) | model | Poly Haven | PeterM | CC0-1.0 | 3.0 MB |
 | [fire_alarm](https://polyhaven.com/a/fire_alarm) | model | Poly Haven | Slinc | CC0-1.0 | 1.9 MB |
 | [fire_hydrant](https://polyhaven.com/a/fire_hydrant) | model | Poly Haven | Gonçalo Felício | CC0-1.0 | 5.3 MB |
 | [folding_wooden_stool](https://polyhaven.com/a/folding_wooden_stool) | model | Poly Haven | Ulan Cabanilla | CC0-1.0 | 2.2 MB |
@@ -183,6 +186,7 @@ the bake tools fetch them from their source.
 | [painted_wooden_table](https://polyhaven.com/a/painted_wooden_table) | model | Poly Haven | Kirill Sannikov | CC0-1.0 | 1.7 MB |
 | [planter_box_01](https://polyhaven.com/a/planter_box_01) | model | Poly Haven | James Ray Cock | CC0-1.0 | 2.2 MB |
 | [planter_pot_clay](https://polyhaven.com/a/planter_pot_clay) | model | Poly Haven | Amal Kumar | CC0-1.0 | 1.7 MB |
+| [plastic_bottle_gallon](https://polyhaven.com/a/plastic_bottle_gallon) | model | Poly Haven | Rahul Chaudhary | CC0-1.0 | 1.3 MB |
 | [plastic_container](https://polyhaven.com/a/plastic_container) | model | Poly Haven | PierreB3D | CC0-1.0 | 1.3 MB |
 | [plastic_crate_01](https://polyhaven.com/a/plastic_crate_01) | model | Poly Haven | PierreB3D | CC0-1.0 | 3.0 MB |
 | [plastic_crate_02](https://polyhaven.com/a/plastic_crate_02) | model | Poly Haven | Fabi_G | CC0-1.0 | 1.8 MB |
@@ -209,6 +213,7 @@ the bake tools fetch them from their source.
 | [russian_food_cans_01](https://polyhaven.com/a/russian_food_cans_01) | model | Poly Haven | Kosan Aziz | CC0-1.0 | 1.4 MB |
 | [rusted_spade_01](https://polyhaven.com/a/rusted_spade_01) | model | Poly Haven | Blemonade | CC0-1.0 | 2.3 MB |
 | [rusted_wheel_rim_01](https://polyhaven.com/a/rusted_wheel_rim_01) | model | Poly Haven | John Hutcheson | CC0-1.0 | 2.5 MB |
+| [SchoolChair_01](https://polyhaven.com/a/SchoolChair_01) | model | Poly Haven | Ethan Place | CC0-1.0 | 0.5 MB |
 | [searsia_lucida](https://polyhaven.com/a/searsia_lucida) | model | Poly Haven | James Ray Cock, Jenelle van Heerden | CC0-1.0 | 18.9 MB |
 | [searsia_lucida](https://polyhaven.com/a/searsia_lucida) | model | Poly Haven | James Ray Cock, Jenelle van Heerden | CC0-1.0 | 0.1 MB |
 | [security_camera_01](https://polyhaven.com/a/security_camera_01) | model | Poly Haven | Alexander Otterbeck, Yann Kervran | CC0-1.0 | 1.7 MB |
@@ -239,9 +244,11 @@ the bake tools fetch them from their source.
 | [utility_box_01](https://polyhaven.com/a/utility_box_01) | model | Poly Haven | James Ray Cock | CC0-1.0 | 1.9 MB |
 | [utility_box_02](https://polyhaven.com/a/utility_box_02) | model | Poly Haven | James Ray Cock | CC0-1.0 | 1.9 MB |
 | [vintage_cabinet_01](https://polyhaven.com/a/vintage_cabinet_01) | model | Poly Haven | Rico Cilliers | CC0-1.0 | 2.7 MB |
+| [vintage_crutches_01](https://polyhaven.com/a/vintage_crutches_01) | model | Poly Haven | James Ray Cock | CC0-1.0 | 0.8 MB |
 | [vintage_day_bed](https://polyhaven.com/a/vintage_day_bed) | model | Poly Haven | Aron Łyczek | CC0-1.0 | 2.3 MB |
 | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle) | model | Poly Haven | SV Garip | CC0-1.0 | 2.3 MB |
 | [vintage_grandfather_clock_01](https://polyhaven.com/a/vintage_grandfather_clock_01) | model | Poly Haven | Yann Kervran, James Ray Cock | CC0-1.0 | 2.3 MB |
+| [vintage_microscope](https://polyhaven.com/a/vintage_microscope) | model | Poly Haven | Luis José Fernández Rodríguez | CC0-1.0 | 2.2 MB |
 | [vintage_microwave](https://polyhaven.com/a/vintage_microwave) | model | Poly Haven | Adam Nekola | CC0-1.0 | 1.6 MB |
 | [vintage_oil_lamp](https://polyhaven.com/a/vintage_oil_lamp) | model | Poly Haven | Monsta3D | CC0-1.0 | 2.0 MB |
 | [vintage_radio_transceiver](https://polyhaven.com/a/vintage_radio_transceiver) | model | Poly Haven | Mateusz Sadek | CC0-1.0 | 6.0 MB |
@@ -290,21 +297,27 @@ the bake tools fetch them from their source.
 | [cliff_side](https://polyhaven.com/a/cliff_side) | texture | Poly Haven | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0-1.0 | 8.7 MB |
 | [coast_sand_05](https://polyhaven.com/a/coast_sand_05) | texture | Poly Haven | Rob Tuytel, Dario Barresi | CC0-1.0 | 10.9 MB |
 | [cobblestone_floor_08](https://polyhaven.com/a/cobblestone_floor_08) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 6.7 MB |
+| [concrete_debris](https://polyhaven.com/a/concrete_debris) | texture | Poly Haven | Amal Kumar | CC0-1.0 | 11.8 MB |
 | [concrete_floor](https://polyhaven.com/a/concrete_floor) | texture | Poly Haven | eye-candy.xyz | CC0-1.0 | 10.5 MB |
 | [concrete_floor_damaged_01](https://polyhaven.com/a/concrete_floor_damaged_01) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 8.1 MB |
 | [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | texture | Poly Haven | Dimitrios Savva, Rico Cilliers | CC0-1.0 | 1.9 MB |
 | [concrete_tiles_02](https://polyhaven.com/a/concrete_tiles_02) | texture | Poly Haven | Charlotte Baglioni | CC0-1.0 | 6.9 MB |
+| [concrete_wall_006](https://polyhaven.com/a/concrete_wall_006) | texture | Poly Haven | Dario Barresi, Charlotte Baglioni | CC0-1.0 | 11.5 MB |
 | [concrete_wall_008](https://polyhaven.com/a/concrete_wall_008) | texture | Poly Haven | Dario Barresi, Charlotte Baglioni | CC0-1.0 | 7.2 MB |
 | [container_side](https://polyhaven.com/a/container_side) | texture | Poly Haven | Dimitrios Savva | CC0-1.0 | 6.0 MB |
 | [corrugated_iron](https://polyhaven.com/a/corrugated_iron) | texture | Poly Haven | Jenelle van Heerden, Dimitrios Savva | CC0-1.0 | 7.6 MB |
 | [corrugated_iron_02](https://polyhaven.com/a/corrugated_iron_02) | texture | Poly Haven | Jenelle van Heerden, Sergej Majboroda | CC0-1.0 | 8.1 MB |
 | [cracked_concrete](https://polyhaven.com/a/cracked_concrete) | texture | Poly Haven | Dimitrios Savva | CC0-1.0 | 2.2 MB |
+| [damaged_concrete_floor_02](https://polyhaven.com/a/damaged_concrete_floor_02) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 6.0 MB |
 | [dark_wood](https://polyhaven.com/a/dark_wood) | texture | Poly Haven | Dario Barresi, Dimitrios Savva, Rico Cilliers | CC0-1.0 | 6.8 MB |
 | [dark_wooden_planks](https://polyhaven.com/a/dark_wooden_planks) | texture | Poly Haven | Amal Kumar | CC0-1.0 | 8.6 MB |
 | [decrepit_wallpaper](https://polyhaven.com/a/decrepit_wallpaper) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 1.9 MB |
 | [farm_soil](https://polyhaven.com/a/farm_soil) | texture | Poly Haven | Amal Kumar | CC0-1.0 | 12.0 MB |
+| [floor_tiles_06](https://polyhaven.com/a/floor_tiles_06) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 2.5 MB |
 | [floral_jacquard](https://polyhaven.com/a/floral_jacquard) | texture | Poly Haven | colormass, Rico Cilliers | CC0-1.0 | 18.6 MB |
+| [green_metal_rust](https://polyhaven.com/a/green_metal_rust) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 1.5 MB |
 | [herringbone_parquet](https://polyhaven.com/a/herringbone_parquet) | texture | Poly Haven | Jenelle van Heerden, Sergej Majboroda | CC0-1.0 | 7.5 MB |
+| [large_floor_tiles_02](https://polyhaven.com/a/large_floor_tiles_02) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 4.4 MB |
 | [large_sandstone_blocks](https://polyhaven.com/a/large_sandstone_blocks) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 7.4 MB |
 | [leafy_grass](https://polyhaven.com/a/leafy_grass) | texture | Poly Haven | Charlotte Baglioni | CC0-1.0 | 3.5 MB |
 | [leaves_forest_ground](https://polyhaven.com/a/leaves_forest_ground) | texture | Poly Haven | Dario Barresi, Dimitrios Savva | CC0-1.0 | 3.3 MB |
@@ -321,6 +334,7 @@ the bake tools fetch them from their source.
 | [old_linoleum_flooring_01](https://polyhaven.com/a/old_linoleum_flooring_01) | texture | Poly Haven | Charlotte Baglioni | CC0-1.0 | 6.3 MB |
 | [old_wood_floor](https://polyhaven.com/a/old_wood_floor) | texture | Poly Haven | Guillaume Monsergent | CC0-1.0 | 8.4 MB |
 | [painted_plaster_wall](https://polyhaven.com/a/painted_plaster_wall) | texture | Poly Haven | Amal Kumar | CC0-1.0 | 8.9 MB |
+| [peeling_painted_wall](https://polyhaven.com/a/peeling_painted_wall) | texture | Poly Haven | Dimitrios Savva | CC0-1.0 | 8.8 MB |
 | [plywood](https://polyhaven.com/a/plywood) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 10.4 MB |
 | [polar_fleece](https://polyhaven.com/a/polar_fleece) | texture | Poly Haven | colormass, Rico Cilliers | CC0-1.0 | 8.9 MB |
 | [quatrefoil_jacquard_fabric](https://polyhaven.com/a/quatrefoil_jacquard_fabric) | texture | Poly Haven | colormass, Rico Cilliers | CC0-1.0 | 10.7 MB |
@@ -343,7 +357,9 @@ the bake tools fetch them from their source.
 | [weathered_peeling_timber](https://polyhaven.com/a/weathered_peeling_timber) | texture | Poly Haven | Dimitrios Savva | CC0-1.0 | 2.2 MB |
 | [weathered_plank_siding](https://polyhaven.com/a/weathered_plank_siding) | texture | Poly Haven | Dimitrios Savva | CC0-1.0 | 6.4 MB |
 | [weathered_planks](https://polyhaven.com/a/weathered_planks) | texture | Poly Haven | Dario Barresi, Dimitrios Savva | CC0-1.0 | 7.5 MB |
+| [wet_mossy_concrete_wall](https://polyhaven.com/a/wet_mossy_concrete_wall) | texture | Poly Haven | Dario Barresi | CC0-1.0 | 12.6 MB |
 | [white_planks_clean](https://polyhaven.com/a/white_planks_clean) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 6.3 MB |
+| [white_rough_plaster](https://polyhaven.com/a/white_rough_plaster) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 5.7 MB |
 | [whitewashed_brick](https://polyhaven.com/a/whitewashed_brick) | texture | Poly Haven | Charlotte Baglioni | CC0-1.0 | 8.8 MB |
 | [wood_planks_grey](https://polyhaven.com/a/wood_planks_grey) | texture | Poly Haven | Rob Tuytel | CC0-1.0 | 0.5 MB |
 | [worn_corrugated_iron](https://polyhaven.com/a/worn_corrugated_iron) | texture | Poly Haven | Jenelle van Heerden, Dimitrios Savva | CC0-1.0 | 2.5 MB |
