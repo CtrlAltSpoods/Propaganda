@@ -39,6 +39,14 @@ export interface RenderCamera {
   pitch: number;
 }
 
+/** Prop Heist: a golden egg on its cushion. */
+export interface RenderEgg {
+  id: number;
+  pos: Vec3;
+  /** It rocks: someone near by is stealing it. */
+  busy: boolean;
+}
+
 export interface Frame {
   /** Seconds since the previous frame. */
   dt: number;
@@ -48,6 +56,8 @@ export interface Frame {
   decoys: Decoy[];
   /** Flying cameras other than the viewer's own. Hunters get none. */
   cameras?: RenderCamera[];
+  /** Prop Heist only. */
+  eggs?: RenderEgg[];
   /** Real prop the player can turn into: outline it. -1 = none. */
   highlightProp: number;
   /** Draw the hunter's first-person stamp gun. */
