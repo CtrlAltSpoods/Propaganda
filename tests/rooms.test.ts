@@ -589,7 +589,7 @@ describe('rounds', () => {
     expect(prop.self.ack).toBe(30);
     expect(prop.self.move.pos[0]).toBeGreaterThan(2);
     expect(prop.events().map((e) => e.e)).toEqual(['disguise', 'taunt']);
-    expect(prop.last('snap')!.players.map((p) => p.id).sort()).toEqual([hunter.id, prop.id].sort());
+    expect(prop.last('snap')!.players.map((p) => p.id)).toEqual([prop.id]);
 
     // The hunter learns nothing and cannot move.
     for (const snap of hunter.all('snap')) {
@@ -887,7 +887,7 @@ describe('rounds', () => {
       expect(hunting).toMatchObject({ role: 'hunter', phase: 'hunting', people: 1, objects: 2, decoys: 0 });
     } else {
       h.run(500);
-      expect(views.at(-1)).toMatchObject({ role: 'prop', people: 1, objects: 2 });
+      expect(views.at(-1)).toMatchObject({ role: 'prop', people: 0, objects: 2 });
     }
   });
 });

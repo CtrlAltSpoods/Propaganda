@@ -305,6 +305,24 @@ describe('hot potato', () => {
     g.room.close();
   });
 
+  it('tells nobody where anyone hides, not even when the stamp changes hands while they do', async () => {
+    const g = await potato(['ann', 'bob', 'cat', 'dan']);
+    const first = g.hunter();
+    g.run(500);
+    g.room.remove(first, 'left');
+    const ids = g.ids.filter((id) => id !== first);
+    for (let i = 0; i < 40; i++) {
+      g.run(50);
+      expect(g.room.phase).toBe('hiding');
+      for (const id of ids) {
+        // Everyone is sent only themself, whoever has the stamp.
+        expect(g.snap(id).players.map((p) => p.id)).toEqual([id]);
+        expect(JSON.stringify(g.view(id))).not.toMatch(/pos|"p"/);
+      }
+    }
+    expect(g.hunter()).not.toBe(first);
+  });
+
   it('passes it on from a hunter who drops out or falls asleep, and that costs them', async () => {
     const g = await potato(['ann', 'bob', 'cat'], { huntSeconds: 120 });
     g.run(10_500);

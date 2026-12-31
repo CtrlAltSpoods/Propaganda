@@ -27,6 +27,11 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
 
 - **loading**: server sends `round`; clients load the map and answer `loaded`.
 - **hiding**: props pick disguises; hunters are frozen, blindfolded, and are sent no prop data.
+  Props are sent nobody either: no players, no one else's decoys, taunts or disguises, and no flying
+  props' cameras. So a changed page cannot show where the others hide, and a caught prop who joins
+  the hunters does not know it. As two may pick the same spot, `server/game/crowd.ts` moves them
+  apart at the end. It walks one of them aside, so never into or through a wall; with no room
+  within about four metres they stay.
 - **hunting**: props win if any survive the clock; hunters win by catching all.
 - Hitting an innocent object costs a hunter health. A hunter at zero health is out for the round.
 - Hunters rotate between rounds so everyone gets a turn. A player may prefer a
@@ -212,10 +217,16 @@ The server takes each of these only from the current host (`Room.handle`):
 | `ban`, `unban` | Out until lifted. The host cannot lift a ban for cheating. Only the host is sent the list (`bans`), without anything about browsers. |
 | `mute` | Nobody is sent that player's voice. It outlasts leaving and coming back. |
 | `makeHost` | Hands over to a person who is connected. |
-| `settings` | Also during a match, for the next round: the current one keeps its map, times and rules (`Room.rules`), so `RoomState.mapId` may differ from `settings.mapId`. `locked`, `maxPlayers`, `allowSpectators` and `propNames` count at once. |
+| `settings` | Also during a match, for the next round: the current one keeps its map, times and rules (`Room.rules`), so `RoomState.mapId` may differ from `settings.mapId`. `locked`, `maxPlayers`, `allowSpectators`, `hideProps` and `propNames` count at once. |
 | `matchControl` | `end` skips to the next round with no winner, `restart` plays the round again with its points taken back, `lobby` stops the match. It names the round, so a late or doubled press cannot hit the next one, and it is rate limited. |
 
-With `propNames` off, no player sees name tags on other props, not even once they are
+With `hideProps` on, as it is by default, a prop in the hunt knows no more about the others than a hunter
+does: they look like furniture, without name tags, their flying cameras are not sent, and a voice
+nearby is not named. A prop can copy a disguised player or a decoy like any object (`client/game/target.ts`),
+or pointing at things would show which are real. As with hunters, the page is sent where they are,
+because it draws them, so a changed page could mark them in the hunt, though not while they hide.
+
+`propNames` matters only with `hideProps` off, and the menus grey it out otherwise. With `propNames` off, no player sees name tags on other props, not even once they are
 out; spectators still do (`client/game/names.ts`). The tags on flying cameras stay, and a flying prop
 still sees its own name over its disguise. This only changes what the page draws:
 props are sent each other's places and names as before.

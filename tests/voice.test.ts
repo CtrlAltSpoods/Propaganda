@@ -240,11 +240,11 @@ describe('who hears whom', () => {
     expect(voiceRoute('hunting', at('hunter', true), at('hunter', true, VOICE_RANGE + 5))).toBeNull();
   });
 
-  it('keeps hiding props from being heard by anyone who is not shown them', () => {
+  it('lets hiding props hear each other the same from anywhere, and nobody else hear them', () => {
     expect(voiceRoute('hiding', at('prop', true), at('hunter', true, 1))).toBeNull();
     expect(voiceRoute('hiding', at('prop', true), at('spectator', false, 1))).toBeNull();
-    expect(voiceRoute('hiding', at('prop', true), at('prop', true, 5))).toBe('near');
-    expect(voiceRoute('hiding', at('hunter', true), at('prop', true, 5))).toBe('near');
+    for (const z of [0, 5, 900]) expect(voiceRoute('hiding', at('prop', true), at('prop', true, z))).toBe('flat');
+    expect(voiceRoute('hiding', at('hunter', true), at('prop', true, 5))).toBeNull();
     expect(voiceRoute('hiding', at('hunter', true), at('hunter', true, 5))).toBe('near');
   });
 
@@ -329,8 +329,9 @@ describe('voice through the server', () => {
     // Hiding: the hunter is blindfolded and is shown no props.
     prop.speak();
     expect(hunter.heard()).toEqual([]);
-    const said = hunter.speak();
-    expect(prop.heard()).toEqual([{ flat: false, id: hunter.id, packets: said }]);
+    // Nor is the prop shown the hunter, so it could not tell where the voice came from.
+    hunter.speak();
+    expect(prop.heard()).toEqual([]);
 
     // The hunt: they stand 20 m apart.
     h.run(10_500);
