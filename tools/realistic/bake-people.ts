@@ -53,6 +53,8 @@ interface Person {
   out?: string;
   /** A costume: the body's picture is redrawn as one cloth all over. */
   dye?: Dye;
+  /** Another colour for the body's cloth, as red, green and blue parts of its brightness. Skin keeps its own. */
+  cloth?: [number, number, number];
   /** Places on a part's pictures to paint over with plain cloth. */
   plain?: Record<string, Patch[]>;
 }
@@ -64,7 +66,9 @@ export const PEOPLE: Person[] = [
   { id: 'guest_m3', role: 'prop', sex: 'm', folder: 'Adults/Male_Adult_08', code: 'm014', parts: GUEST },
   { id: 'guest_f1', role: 'prop', sex: 'f', folder: 'Adults/Female_Adult_02', code: 'f002', parts: GUEST },
   { id: 'guest_f2', role: 'prop', sex: 'f', folder: 'Adults/Female_Adult_09', code: 'f009', parts: GUEST },
-  { id: 'guest_f3', role: 'prop', sex: 'f', folder: 'Professions/Business_Female_03', code: 'f016', parts: GUEST },
+  { id: 'guest_f3', role: 'prop', sex: 'f', folder: 'Professions/Business_Female_03', code: 'f016', parts: GUEST,
+    // Her suit is scanned in the brown of skin, and in bright sun she looked undressed.
+    cloth: [0.5, 0.72, 0.98] },
   { id: 'hunter_m1', role: 'hunter', sex: 'm', folder: 'Professions/Security_Male_01', code: 'm171', parts: ['body', 'head', 'equipment'] },
   { id: 'hunter_f1', role: 'hunter', sex: 'f', folder: 'Professions/Security_Female_01', code: 'f170', parts: ['body', 'head', 'hat'], drop: ['pistol'] },
 ];
@@ -167,6 +171,19 @@ function tga(path: string): Picture {
   const bytes = readFileSync(path);
   const t = new TGALoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer) as unknown as { data: Uint8Array; width: number; height: number };
   return { data: t.data, width: t.width, height: t.height };
+}
+
+/** Gives cloth another colour. Skin is redder or brighter than the cloth here, which tells them apart. */
+function recolour(p: Picture, [r, g, b]: [number, number, number]): Picture {
+  const data = new Uint8Array(p.data);
+  for (let i = 0; i < data.length; i += 4) {
+    const red = data[i]!, green = data[i + 1]!, blue = data[i + 2]!;
+    // Pale skin is no redder, but brighter than her suit ever is.
+    const cloth = Math.min(1, Math.max(0, (0.38 - (red - blue) / Math.max(red, 1)) / 0.08)) * Math.min(1, Math.max(0, (185 - red) / 15));
+    const light = 0.3 * red + 0.59 * green + 0.11 * blue;
+    for (const [k, part] of [r, g, b].entries()) data[i + k] = Math.min(255, data[i + k]! * (1 - cloth) + light * part * cloth);
+  }
+  return { ...p, data };
 }
 
 const raw = (p: Picture) => sharp(p.data, { raw: { width: p.width, height: p.height, channels: 4 } });
@@ -276,7 +293,7 @@ for (const p of [...PEOPLE, ...HUNTER_BODIES]) {
   for (const part of p.parts) {
     const plain = p.plain?.[part] ?? [];
     const scanned = paintOver(tga(join(textures, `${p.code}_${part}_color.tga`)), plain);
-    const colour = p.dye && part === 'body' ? dye(scanned, p.dye) : scanned;
+    const colour = part !== 'body' ? scanned : p.dye ? dye(scanned, p.dye) : p.cloth ? recolour(scanned, p.cloth) : scanned;
     if (part === 'opacity') {
       pictures.set(part, { colour });
       continue;

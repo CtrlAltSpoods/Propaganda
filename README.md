@@ -29,6 +29,8 @@ friends open a link. Players install nothing and need no account.
 
 Turns at hunting go round between rounds. By default, a caught prop joins the hunters.
 
+That is the classic game. The host can pick [five other modes](#six-game-modes).
+
 | Hide in plain sight | Stamp the impostors |
 | --- | --- |
 | ![A player disguised as a stool at the night market](docs/images/prop.webp) | ![A hunter catches a player who was disguised as a dustbin](docs/images/caught.webp) |
@@ -81,6 +83,19 @@ On a touch screen everything has a button.
 - **Say which side you would rather play.** It makes that side more likely, but not certain.
 - Text chat, and **voice chat** where the nearer someone stands, the louder they are. Walls muffle voices, and
   hunters cannot hear props while they hide. [More about voice chat](docs/VOICE.md).
+
+### Six game modes
+
+![Prop Heist: an alarm shows the hunter where a golden egg was stolen](docs/images/heist.webp)
+
+| Mode | How it goes |
+| --- | --- |
+| **Classic** | Props hide and the hunters stamp them all before time runs out. |
+| **Hide and Hunt** | Everyone hides a prop at the same time, leaves it there, and then hunts for everyone else's. The last prop standing wins. |
+| **Outbreak** | One hunter starts. Everyone they catch joins the hunt, and the clock runs faster with each catch. The last survivor wins. |
+| **Hot Potato** | One player hunts. Catch someone and you swap places. Whoever spends the least time hunting wins. |
+| **Prop Heist** | Props win by stealing golden eggs, so nobody can sit still all round. |
+| **Musical Chairs** | Music plays every 45 seconds. Before it stops, every prop must become a different object somewhere else, or lose half its health. |
 
 ### More to do than sit still
 
@@ -148,7 +163,7 @@ On a touch screen everything has a button.
 
 ## Maps
 
-Sixteen maps come with the game, and the host picks one for the room.
+Twenty maps come with the game, and the host picks one for the room. Tabs sort them into poster, realistic and imported maps.
 
 **Poster style:** bold colours and ink outlines, straight from the Ministry of Furniture.
 
@@ -168,7 +183,8 @@ first needed. Phones and the Low quality setting get a smaller version.
 | ![Antarctic Station](docs/images/maps/antarctic.webp)<br>**Antarctic Station** | ![Night Market](docs/images/maps/nightmarket.webp)<br>**Night Market** |
 | ![Halcyon Station](docs/images/maps/spacestation.webp)<br>**Halcyon Station** | ![Red Dirt Roadhouse](docs/images/maps/roadhouse.webp)<br>**Red Dirt Roadhouse** |
 | ![Everjoy Park](docs/images/maps/themepark.webp)<br>**Everjoy Park** | ![Breaker's Yard](docs/images/maps/salvage.webp)<br>**Breaker's Yard** |
-| ![Mercy Junction](docs/images/maps/wildwest.webp)<br>**Mercy Junction** | |
+| ![Mercy Junction](docs/images/maps/wildwest.webp)<br>**Mercy Junction** | ![Moonglow Mall](docs/images/maps/mall.webp)<br>**Moonglow Mall** |
+| ![Abandoned Hospital](docs/images/maps/hospital.webp)<br>**Abandoned Hospital** | ![The Sunken Tomb](docs/images/maps/tomb.webp)<br>**The Sunken Tomb** |
 
 ## Install
 

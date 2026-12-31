@@ -347,6 +347,8 @@
 .ui .tally { display: grid; align-content: center; justify-items: center; min-width: 88px; padding: 4px 10px; font-size: 14px; line-height: 1.1; font-weight: 700; align-self: start; height: 62px; }
 .ui .tally strong { font: 28px/1 Ministry, sans-serif; }
 .ui .tally.side-prop { background: var(--mustard); color: var(--black); clip-path: polygon(0 0, 100% 0, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
+/* A mode with nothing to count there, as while everyone hides. */
+.ui .tally:has(strong:empty) { visibility: hidden; }
 .ui .tally.side-hunter { background: #b8271f; color: #fff6e2; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%); }
 
 .ui .status-card { position: absolute; left: 20px; bottom: 20px; width: 270px; background: var(--black); padding: 12px 14px; border-left: 8px solid var(--mustard); }
