@@ -35,7 +35,7 @@ function shots(): Shot[] {
     add(`natural-${id}-fp`, `map=${id}&style=natural&q=medium&fp=1`);
   }
   // The realistic maps that are baked on this computer.
-  for (const id of ['hotel', 'castle', 'antarctic', 'nightmarket', 'spacestation', 'roadhouse', 'themepark', 'salvage', 'hospital', 'tomb', 'wildwest'].filter((m) => existsSync(`packs/${m}/map.glb`))) {
+  for (const id of ['hotel', 'castle', 'antarctic', 'nightmarket', 'spacestation', 'roadhouse', 'themepark', 'salvage', 'hospital', 'tomb', 'wildwest', 'mall'].filter((m) => existsSync(`packs/${m}/map.glb`))) {
     const map = `glb=/packs/${id}/map.glb&people=0&fp=1`;
     for (const q of ['low', 'medium', 'high']) add(`real-${id}-${q}`, `${map}&q=${q}`);
     add(`real-${id}-phone`, `${map}&q=low`, 844, 390, 3);

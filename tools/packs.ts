@@ -64,7 +64,7 @@ async function download(): Promise<void> {
 }
 
 /** The script that bakes each pack. */
-const BAKES: Record<string, string> = { people: 'bake-people.ts', hotel: 'hotel.ts', castle: 'castle.ts', antarctic: 'antarctic.ts', nightmarket: 'nightmarket.ts', spacestation: 'spacestation.ts', roadhouse: 'roadhouse.ts', themepark: 'themepark.ts', salvage: 'salvage.ts', hospital: 'hospital.ts', tomb: 'tomb.ts', wildwest: 'wildwest.ts', room: 'bake-room.ts' };
+const BAKES: Record<string, string> = { people: 'bake-people.ts', hotel: 'hotel.ts', castle: 'castle.ts', antarctic: 'antarctic.ts', nightmarket: 'nightmarket.ts', spacestation: 'spacestation.ts', roadhouse: 'roadhouse.ts', themepark: 'themepark.ts', salvage: 'salvage.ts', hospital: 'hospital.ts', tomb: 'tomb.ts', wildwest: 'wildwest.ts', mall: 'mall.ts', room: 'bake-room.ts' };
 /** Where bake scripts wrote before packs/ existed. Files left there would be used instead of fresh ones, and built into the client. */
 const OLD = join(ROOT, 'client', 'public', 'packs');
 
@@ -75,7 +75,7 @@ async function bake(names: string[]): Promise<void> {
   if (unknown) throw new Error(`There is no pack called ${unknown}. Choose from ${Object.keys(BAKES).join(', ')} and index.`);
   if (existsSync(OLD) && readdirSync(OLD).length) throw new Error('client/public/packs holds files from an older bake, which would hide the new ones. Move or delete that folder first.');
   mkdirSync(PACKS, { recursive: true });
-  for (const name of names.length ? names.filter((n) => n !== 'index') : ['people', 'hotel', 'castle', 'antarctic', 'nightmarket', 'spacestation', 'roadhouse', 'themepark', 'salvage', 'hospital', 'tomb', 'wildwest']) {
+  for (const name of names.length ? names.filter((n) => n !== 'index') : ['people', 'hotel', 'castle', 'antarctic', 'nightmarket', 'spacestation', 'roadhouse', 'themepark', 'salvage', 'hospital', 'tomb', 'wildwest', 'mall']) {
     if (!existsSync(script(name))) {
       console.log(`${name}: left out, because tools/realistic/${BAKES[name]} is not written yet`);
       continue;
