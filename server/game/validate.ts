@@ -149,6 +149,7 @@ export function mergeSettings(
     if (typeof partial.isPublic === 'boolean') s.isPublic = partial.isPublic;
     if (typeof partial.locked === 'boolean') s.locked = partial.locked;
     if (typeof partial.allowSpectators === 'boolean') s.allowSpectators = partial.allowSpectators;
+    if (typeof partial.hideProps === 'boolean') s.hideProps = partial.hideProps;
     if (typeof partial.propNames === 'boolean') s.propNames = partial.propNames;
     if (typeof partial.caughtBecomeHunters === 'boolean') s.caughtBecomeHunters = partial.caughtBecomeHunters;
     for (const key of Object.keys(SETTING_LIMITS) as (keyof typeof SETTING_LIMITS)[]) {

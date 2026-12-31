@@ -78,6 +78,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   bots: 0,
   locked: false,
   allowSpectators: false,
+  hideProps: true,
   propNames: true,
 };
 

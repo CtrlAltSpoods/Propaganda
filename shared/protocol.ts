@@ -29,7 +29,7 @@ export type ClientMsg =
   /** Join any open public room, or create one. */
   | { t: 'quick' }
   | { t: 'leave' }
-  /** From the host. During a match the rules change from the next round on; `locked`, `maxPlayers`, `allowSpectators` and `propNames` count at once. */
+  /** From the host. During a match the rules change from the next round on; `locked`, `maxPlayers`, `allowSpectators`, `hideProps` and `propNames` count at once. */
   | { t: 'settings'; settings: Partial<RoomSettings> }
   | { t: 'ready'; ready: boolean } // lobby
   | { t: 'prefer'; role: RolePreference } // lobby
@@ -56,6 +56,7 @@ export type ClientMsg =
   | { t: 'loaded'; round: number }
   | { t: 'input'; cmds: InputCmd[] }
   // Prop actions
+  /** `propIndex` is an object in the map: one within reach, or of the same kind as a disguised player or decoy within reach. */
   | { t: 'disguise'; propIndex: number }
   /** Locks the disguise's facing (and lets the camera orbit freely). */
   | { t: 'lock'; locked: boolean }
@@ -90,7 +91,7 @@ export interface PlayerSnap {
   grounded: boolean;
 }
 
-/** The camera of a spectator, or of a prop that is flying. Hunters are never sent any. */
+/** The camera of a spectator, or of a prop that is flying. Hunters are never sent any, and props no flying props' with `hideProps` on. */
 export interface CameraSnap {
   id: string;
   p: Vec3;
@@ -176,8 +177,11 @@ export type ServerMsg =
    */
   | { t: 'round'; round: number; mapId: string; mode: ModeId; layoutSeed: number; role: Role; propChoices?: PropChoices }
   | { t: 'phase'; phase: Phase; endsAt: number }
-  /** 20 per second during hiding/hunting/roundEnd. Hunters are not sent props while they are blindfolded or under leaflets, and spectators are not while props hide. */
-  /** `mode` is the game mode's state for the receiver. It is only there when it changed; null means the mode has nothing to show. */
+  /**
+   * 20 per second during hiding/hunting/roundEnd. During hiding, props are sent only themselves and their own decoys,
+   * and nobody else is sent any prop. Hunters are not sent props under leaflets either.
+   * `mode` is the game mode's state for the receiver. It is only there when it changed; null means the mode has nothing to show.
+   */
   | { t: 'snap'; now: number; self: SelfSnap | null; players: PlayerSnap[]; decoys: Decoy[]; events: GameEvent[]; cameras: CameraSnap[]; mode?: ModeView | null }
   | ({ t: 'roundEnd'; survivors: string[] } & RoundResult)
   /** `aside`: between spectators, and sent to nobody else. */
