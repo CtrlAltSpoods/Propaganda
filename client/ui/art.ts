@@ -110,6 +110,14 @@ const SCENES: Record<string, string> = {
     <path fill="${INK.red}" d="M42 48h11v36H42z"/><path fill="${INK.navy}" d="M42 48h11v7H42z"/>
     <path fill="${INK.orange}" d="M110 16h96v10h-96zM118 26h7v124h-7zM190 26h7v124h-7z"/><path fill="none" stroke="${INK.darkBrown}" stroke-width="2" d="M150 26v30M150 56l-9 12M150 56l9 12"/><path fill="${INK.darkRed}" d="M136 68h28v22h-24z"/>
     <path fill="${INK.green}" d="M254 132h58v22h-58z"/><path fill="${INK.red}" d="M262 154h58v22h-58z"/><path fill="none" stroke="${INK.darkBrown}" stroke-width="2" d="M264 134v18M274 134v18M284 134v18M294 134v18M304 134v18M272 156v18M282 156v18M292 156v18M302 156v18M312 156v18"/>`,
+  wildwest: `<path fill="${INK.orange}" d="M0 0h320v180H0z"/><path fill="${INK.mustard}" d="M0 62h320v60H0z"/><circle cx="160" cy="98" r="36" fill="${INK.cream}"/>
+    <path fill="${INK.darkRed}" d="M0 112V78l12-34h44l10 34 20 34zM212 112l16-52h12l6 52zM258 112l10-66h46l6 20v46z"/><path fill="${INK.tan}" d="M0 112h320v68H0z"/><path fill="${INK.brown}" d="M126 112h68l66 68H60z" opacity=".35"/>
+    <path fill="${INK.red}" d="M0 54h104v98H0z"/><path fill="${INK.cream}" d="M0 46h108v9H0zM0 92h118v5H0zM30 97h5v55h-5zM70 97h5v55h-5zM112 97h5v55h-5z"/><path fill="none" stroke="${INK.cream}" stroke-width="2" d="M0 80h118M10 80v12M22 80v12M34 80v12M46 80v12M58 80v12M70 80v12M82 80v12M94 80v12M106 80v12"/>
+    <path fill="${INK.darkBrown}" d="M8 59h88v15H8zM40 106h26v46H40zM8 108h18v22H8zM80 108h18v22H80z"/><path fill="${INK.mustard}" d="M42 118h10v20H42zM54 118h10v20H54zM16 64h72v5H16z"/>
+    <path fill="${INK.brown}" d="M220 72h100v80H220z"/><path fill="${INK.darkBrown}" d="M214 66h106v8H214zM250 106h26v46h-26zM290 104h20v22h-20zM226 104h14v22h-14z"/><path fill="${INK.mustard}" d="M236 82h70v12h-70z"/><path fill="${INK.darkBrown}" d="M244 87h54v3h-54z"/>
+    <path fill="${INK.tan}" d="M0 150h124v6H0zM208 150h112v6H208z"/>
+    <path fill="${INK.brown}" d="M146 138q-8 17 0 34h28q8-17 0-34z"/><path fill="none" stroke="${INK.darkBrown}" stroke-width="3" d="M143 146h34M143 164h34"/>
+    <path fill="${INK.darkBrown}" d="M136 137q6 3 13 0l3-13q8-5 16 0l3 13q7 3 13 0-6 8-24 8t-24-8z"/><path fill="${INK.red}" d="M150 132h20l1 4h-22z"/>`,
   castle: `<path fill="${INK.navy}" d="M0 0h320v180H0z"/><circle cx="250" cy="42" r="22" fill="${INK.cream}"/><circle cx="259" cy="36" r="19" fill="${INK.navy}"/>
     <path fill="${INK.steel}" d="M0 78h12V68h14v10h14V68h14v10h14V68h14v10h152V68h14v10h14V68h14v10h14V68h14v10h30v102H0z"/>
     <path fill="${INK.charcoal}" d="M52 44h10V32h14v12h12V32h14v12h12V32h14v12h10v136H52zM182 44h10V32h14v12h12V32h14v12h12V32h14v12h10v136h-86z"/>

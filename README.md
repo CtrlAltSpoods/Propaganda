@@ -167,6 +167,7 @@ first needed. Phones and the Low quality setting get a smaller version.
 | ![Antarctic Station](docs/images/maps/antarctic.webp)<br>**Antarctic Station** | ![Night Market](docs/images/maps/nightmarket.webp)<br>**Night Market** |
 | ![Halcyon Station](docs/images/maps/spacestation.webp)<br>**Halcyon Station** | ![Red Dirt Roadhouse](docs/images/maps/roadhouse.webp)<br>**Red Dirt Roadhouse** |
 | ![Everjoy Park](docs/images/maps/themepark.webp)<br>**Everjoy Park** | ![Breaker's Yard](docs/images/maps/salvage.webp)<br>**Breaker's Yard** |
+| ![Mercy Junction](docs/images/maps/wildwest.webp)<br>**Mercy Junction** | |
 
 ## Install
 

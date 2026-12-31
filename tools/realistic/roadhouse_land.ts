@@ -157,7 +157,7 @@ function hills(b: Builder, rock: Material): void {
 // --------------------------------------------------------------------- sky
 
 /** Reads a Radiance picture: colours as numbers without an upper limit. */
-function radiance(path: string): { width: number; height: number; data: Float32Array } {
+export function radiance(path: string): { width: number; height: number; data: Float32Array } {
   const file = readFileSync(path);
   const text = file.toString('latin1', 0, 2048), size = /-Y (\d+) \+X (\d+)\n/.exec(text)!;
   const height = Number(size[1]), width = Number(size[2]), data = new Float32Array(width * height * 3);
