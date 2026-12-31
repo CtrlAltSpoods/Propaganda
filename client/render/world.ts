@@ -119,6 +119,7 @@ export class World {
   private readonly lights: THREE.PointLight[] = [];
   private lampTimer = 0;
   private flames: Flames | null = null;
+  private readonly moving: { maps: THREE.Texture[]; frames: number; fps: number; scroll: [number, number] }[] = [];
   private clock = 0;
   /** Lamps found in a realistic map's file, lit by a few lights that move between them. */
   readonly spots: LampSpot[] = [];
@@ -159,6 +160,7 @@ export class World {
         this.group.add(this.flames.mesh);
       }
       for (const root of [glb.scenery, ...glb.props.values()]) this.glaze(root);
+      this.findMoving([glb.scenery, ...glb.props.values()]);
       this.bareLamps(glb.scenery);
     }
     if (glb) {
@@ -418,6 +420,36 @@ export class World {
     }
   }
 
+  /**
+   * Pictures that move, in a realistic map: a material whose extras hold `anim`.
+   * `{ frames, fps }` steps down a strip of frames laid one under the other, as a
+   * game's screen does; `{ scroll: [u, v] }` slides the picture that many times
+   * its own size each second, as running lights do. Everything that shares the
+   * picture moves with it. They stay still for people who ask for less motion.
+   */
+  private findMoving(roots: readonly THREE.Object3D[]): void {
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const seen = new Set<THREE.Material>();
+    for (const root of roots) root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      for (const mat of [mesh.material].flat()) {
+        const a = (mat.userData as { anim?: { frames?: number; fps?: number; scroll?: number[] } }).anim;
+        if (!a || seen.has(mat)) continue;
+        seen.add(mat);
+        const s = mat as THREE.MeshStandardMaterial, maps = [...new Set([s.map, s.emissiveMap])].filter((t): t is THREE.Texture => !!t);
+        const frames = Math.max(0, Math.floor(Number(a.frames) || 0)), scroll: [number, number] = [Number(a.scroll?.[0]) || 0, Number(a.scroll?.[1]) || 0];
+        if (!maps.length || (frames < 2 && !scroll[0] && !scroll[1])) continue;
+        for (const t of maps) {
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.needsUpdate = true;
+        }
+        // Never faster than four changes a second: flashing pictures can hurt people.
+        this.moving.push({ maps, frames: frames < 2 ? 0 : frames, fps: Math.min(4, Math.max(0.1, Number(a.fps) || 2)), scroll });
+      }
+    });
+  }
+
   /** Window panes of a realistic map: materials with "glass" in their name. */
   private glaze(root: THREE.Object3D): void {
     root.traverse((o) => {
@@ -653,6 +685,10 @@ export class World {
   update(dt: number, cam: THREE.Vector3, time: number): void {
     this.clock = time;
     this.flames?.update(time);
+    for (const m of this.moving) {
+      const u = m.scroll[0] * time, v = m.frames ? (Math.floor(time * m.fps) % m.frames) / m.frames : m.scroll[1] * time;
+      for (const t of m.maps) t.offset.set(u - Math.floor(u), v - Math.floor(v));
+    }
     if (this.realistic) this.aimLamps(cam.toArray() as Vec3, dt);
     else this.lampTimer -= dt;
     if (this.lights.length && this.lampTimer <= 0) {

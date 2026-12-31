@@ -13,7 +13,7 @@ import { random } from './sculpt.ts';
 
 type P = [number, number];
 
-class Make {
+export class Make {
   constructor(private readonly b: Builder, private readonly material: (id: Look) => ReturnType<Builder['plain']>) {}
 
   add(look: Look, g: Geometry, tint: V3 = [1, 1, 1], at: V3 = [0, 0, 0], yaw = 0): void {
@@ -45,11 +45,11 @@ class Make {
   }
 }
 
-const ringOf = (r: number, y: number, t: number, sides = 6): Geometry => pipe(Array.from({ length: 29 }, (_, i): V3 => [Math.cos((i / 28) * Math.PI * 2) * r, y, Math.sin((i / 28) * Math.PI * 2) * r]), t, sides, false);
+export const ringOf = (r: number, y: number, t: number, sides = 6): Geometry => pipe(Array.from({ length: 29 }, (_, i): V3 => [Math.cos((i / 28) * Math.PI * 2) * r, y, Math.sin((i / 28) * Math.PI * 2) * r]), t, sides, false);
 /** An outline seen from the side (z forward, y up) pulled across from x0 to x1. */
-const across = (outline: P[], x0: number, x1: number): Geometry => put({ ...plate(outline.map(([z, y]): P => [-z, y]).reverse(), 0, x1 - x0) }, [x0, 0, 0], Math.PI / 2);
+export const across = (outline: P[], x0: number, x1: number): Geometry => put({ ...plate(outline.map(([z, y]): P => [-z, y]).reverse(), 0, x1 - x0) }, [x0, 0, 0], Math.PI / 2);
 /** Rolls a thing onto its side about Z. */
-const roll = (g: Geometry, a: number): Geometry => {
+export const roll = (g: Geometry, a: number): Geometry => {
   const k = Math.cos(a), s = Math.sin(a), spin = (l: number[]) => l.map((v, i) => (i % 3 === 0 ? v * k - l[i + 1]! * s : i % 3 === 1 ? l[i - 1]! * s + v * k : v));
   return { ...g, pos: spin(g.pos), nor: spin(g.nor) };
 };
