@@ -19,7 +19,7 @@ import { Builder, createIo, type V3 } from './kit.ts';
 import { dice, panel, put, SHEET, signSheet, tube } from './market_art.ts';
 import type { Area, Market, PlanFitting } from './market_shell.ts';
 
-interface Part {
+export interface Part {
   asset: string;
   /** Keep only the pieces of the scan whose names match. */
   pick?: RegExp;
@@ -212,9 +212,9 @@ const quat = (yaw: number, tilt = 0): [number, number, number, number] => {
   return [c * a, s * b, -s * a, c * b];
 };
 
-const trianglesOf = (doc: Document): number => doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives()).reduce((n, p) => n + (p.getIndices() ?? p.getAttribute('POSITION')!).getCount() / 3, 0);
+export const trianglesOf = (doc: Document): number => doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives()).reduce((n, p) => n + (p.getIndices() ?? p.getAttribute('POSITION')!).getCount() / 3, 0);
 
-async function shrink(doc: Document, side: number): Promise<void> {
+export async function shrink(doc: Document, side: number): Promise<void> {
   for (const mat of doc.getRoot().listMaterials()) {
     const detail = side === 1024 ? 1024 : side / 2;
     for (const [t, most] of [[mat.getBaseColorTexture(), side], [mat.getEmissiveTexture(), side], [mat.getNormalTexture(), detail], [mat.getMetallicRoughnessTexture(), detail], [mat.getOcclusionTexture(), detail]] as const) {
@@ -227,7 +227,7 @@ async function shrink(doc: Document, side: number): Promise<void> {
 }
 
 /** One scan, cut down, standing at the origin of its own document. */
-async function cut(io: NodeIO, part: Part, side: number, noGlass: boolean): Promise<Document> {
+export async function cut(io: NodeIO, part: Part, side: number, noGlass: boolean): Promise<Document> {
   const doc = await io.read(await model(part.asset));
   doc.setLogger(new Logger(Logger.Verbosity.ERROR));
   const root = doc.getRoot(), scene = root.getDefaultScene() ?? root.listScenes()[0]!;
