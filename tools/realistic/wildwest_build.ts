@@ -44,12 +44,12 @@ export const ZONES: Zone[] = [
   room('sheriff', 1.6, 8.9, -11.3, -7.1, 0.1, 3.7), room('cells', 1.6, 8.9, -15.9, -11.4, 0.1, 3.7),
   room('bank_hall', 11.1, 20.9, -14.25, -7.1, 0.1, 3.7), room('bank_office', 16.2, 20.9, -17.9, -14.35, 0.1, 3.7), room('bank_vault', 11.1, 16, -17.9, -14.35, 0.1, 3.7),
   open('roofs', -10.5, 21, -18, -7, 3.75, 14),
-  room('stable', -27.9, -14.1, 7.1, 18.9, -0.1, 3.18), room('loft', -27.9, -14.1, 7.1, 18.9, 3.2, 8.2),
+  room('stable', -27.9, -14.1, 7.1, 17.7, -0.1, 3.18), room('loft', -27.9, -14.1, 7.1, 17.7, 3.2, 8.2),
   open('smithy', -11.2, -2.8, 7, 14.1, -0.1, 4),
   room('waiting', 9.1, 15.9, 8.3, 14.9, 0.5, 4.2), room('tickets', 4.1, 8.9, 8.3, 14.9, 0.5, 4.2), room('freight', 16.1, 19.9, 8.3, 14.9, 0.5, 4.2),
   open('platform', 1, 24, 15.05, 18.4, 0.2, 3.5), room('coach', -5, 6.5, 18.6, 21.2, 0.9, 3.4), room('boxcar', 8.2, 16.4, 18.6, 21.2, 0.9, 3.5),
-  open('smithy_back', -11.2, -2.8, 14.2, 18.5), open('tower', -2.7, 3.9, 7, 14.95), open('yard_south_east', 20.2, 31, 7, 14.95), open('boot_hill', 22.9, 31, -18.2, -4.9),
-  open('track_west', -31, -5.1, 19.05, 24), open('track_east', -5, 31, 21.35, 24),
+  open('smithy_back', -11.2, -2.8, 14.2, 17.9), open('tower', -2.7, 3.9, 7, 14.95), open('yard_south_east', 20.2, 31, 7, 14.95), open('boot_hill', 22.9, 31, -18.2, -4.9),
+  open('track_west', -31, -5.1, 17.95, 24), open('track_east', -5, 31, 21.35, 24),
 ];
 
 const FIRE: V3 = [1, 0.58, 0.26], OIL: V3 = [1, 0.76, 0.5];
@@ -454,7 +454,7 @@ export function buildTown(p: Mesher, spots: Record<SignId, [number, number, numb
 
   // ---------------------------------------------------------- the livery stable
   p.inZone('stable', () => {
-    const x0 = -28, x1 = -14, z0 = 7, z1 = 19, eave = 5.7, ridge = 8.5, mid = -21, out: Skin = { mat: 'barn', c: BARN }, inside: Skin = { mat: 'barn', c: [0.95, 0.85, 0.72] }, trim = WHITE;
+    const x0 = -28, x1 = -14, z0 = 7, z1 = 17.8, eave = 5.7, ridge = 8.5, mid = -21, out: Skin = { mat: 'barn', c: BARN }, inside: Skin = { mat: 'barn', c: [0.95, 0.85, 0.72] }, trim = WHITE;
     const front = door('stable front', 0, z0, -22.6, -19.4, 0, 2.9), back = door('stable back', 0, z1, -22.3, -19.7, 0, 2.7), hatch = door('hay door', 0, z0, -21.9, -20.1, LOFT, 2.3);
     k.wall({ ax: 0, at: z0, a: x0, b: x1, y0: 0, y1: 3.2, face: -1, out, in: inside, trim, holes: [front, window(-25.4, 0.9, 1.4, 2.3), window(-16.6, 0.9, 1.4, 2.3)] });
     k.wall({ ax: 0, at: z0, a: x0, b: x1, y0: 3.2, y1: eave, face: -1, out, in: inside, trim, holes: [hatch] });
@@ -484,7 +484,7 @@ export function buildTown(p: Mesher, spots: Record<SignId, [number, number, numb
     corners([[x0, z1], [x1, z1]], 0, eave, trim);
     sign('livery', -21, 3.08, z0 - 0.17, Math.PI, 3.2);
     // The ground inside, trodden earth with straw over it.
-    k.face('hay', [x0, 0.012, z1], [1, 0, 0], [0, 0, -1], 14, 12, [0.62, 0.52, 0.4]);
+    k.face('hay', [x0, 0.012, z1], [1, 0, 0], [0, 0, -1], 14, z1 - z0, [0.62, 0.52, 0.4]);
     // Loft: along the front, down the west side, across the back and into the south-east corner.
     k.floor({ x: [x0 + 0.09, x1 - 0.09], z: [z0 + 0.09, z1 - 0.09], y: LOFT, t: 0.2, top: { mat: 'deck', c: [0.9, 0.78, 0.62] }, under: { mat: 'barn', c: [0.9, 0.76, 0.6] }, edge: { mat: 'timber' },
       holes: [{ x: [-23, -19], z: [9.4, 15.4] }, { x: [-19, x1 - 0.09], z: [9.4, 13.9] }] });
@@ -503,13 +503,13 @@ export function buildTown(p: Mesher, spots: Record<SignId, [number, number, numb
     partition([-18.9, 0, 13.9], [x1 - 0.1, 0, 13.9]);
     for (const [z, x, d] of [[9.4, -23, 1], [12.4, -23, 1.1], [15.4, -23, 1.1]] as const) partition([x, 0, z], [x, 0, z + d]);
     partition([-19, 0, 13.9], [-19, 0, 15.1]);
-    for (const z of [10.9, 13.8, 17.2]) { p.box('timber', [x0 + 0.1, 0.75, z - 0.6], [x0 + 0.5, 0.8, z + 0.6], { c: rail.c }); p.box('timber', [x0 + 0.46, 0.8, z - 0.6], [x0 + 0.5, 1.05, z + 0.6], { c: rail.c }); for (const e of [-0.6, 0.57]) p.box('timber', [x0 + 0.1, 0.8, z + e], [x0 + 0.5, 1.05, z + e + 0.03], { c: rail.c }); p.box('hay', [x0 + 0.1, 0.8, z - 0.57], [x0 + 0.46, 0.98, z + 0.57]); p.solid([x0 + 0.1, 0.7, z - 0.6], [x0 + 0.5, 1.05, z + 0.6]); }
+    for (const z of [10.9, 13.8, 16.7]) { p.box('timber', [x0 + 0.1, 0.75, z - 0.6], [x0 + 0.5, 0.8, z + 0.6], { c: rail.c }); p.box('timber', [x0 + 0.46, 0.8, z - 0.6], [x0 + 0.5, 1.05, z + 0.6], { c: rail.c }); for (const e of [-0.6, 0.57]) p.box('timber', [x0 + 0.1, 0.8, z + e], [x0 + 0.5, 1.05, z + e + 0.03], { c: rail.c }); p.box('hay', [x0 + 0.1, 0.8, z - 0.57], [x0 + 0.46, 0.98, z + 0.57]); p.solid([x0 + 0.1, 0.7, z - 0.6], [x0 + 0.5, 1.05, z + 0.6]); }
     // Tack on the wall.
-    for (let i = 0; i < 4; i++) { const z = 14.6 + i * 1.05, x = x1 - 0.12; p.beam('timber', [x, 1.75, z], [x - 0.2, 1.8, z], 0.05); p.tube(i % 2 ? 'sack' : 'leather', Array.from({ length: 15 }, (_, q): V3 => { const a = (q / 15) * TAU; return [x - 0.1 - 0.03 * Math.sin(q * 2), 1.5 - Math.cos(a) * 0.3, z + Math.sin(a) * 0.16]; }), i % 2 ? 0.026 : 0.016, 5, { closed: true, c: [0.7, 0.5, 0.36] }); }
+    for (let i = 0; i < 4; i++) { const z = 14.5 + i * 0.85, x = x1 - 0.12; p.beam('timber', [x, 1.75, z], [x - 0.2, 1.8, z], 0.05); p.tube(i % 2 ? 'sack' : 'leather', Array.from({ length: 15 }, (_, q): V3 => { const a = (q / 15) * TAU; return [x - 0.1 - 0.03 * Math.sin(q * 2), 1.5 - Math.cos(a) * 0.3, z + Math.sin(a) * 0.16]; }), i % 2 ? 0.026 : 0.016, 5, { closed: true, c: [0.7, 0.5, 0.36] }); }
     lantern(-21, 2.75, 11.5, 16, 11, { hook: [-21, 5.5, 11.5] });
     lantern(-25.4, 2.5, 13.9, 10, 8, { hook: [-25.4, 3.2, 13.9] });
     lantern(-16.6, 2.5, 16.4, 10, 8, { hook: [-16.6, 3.2, 16.4] });
-    lantern(-21, 5.1, 17.2, 13, 10, { hook: [-21, 6.4, 17.2] });
+    lantern(-21, 5.1, 16.6, 13, 10, { hook: [-21, 6.4, 16.6] });
     for (const x of [-23.2, -18.8]) { p.beam('timber', [x, 2.85, z0 - 0.1], [x, 2.95, z0 - 0.5], 0.05); lantern(x, 2.6, z0 - 0.5, 8, 8); }
   });
 

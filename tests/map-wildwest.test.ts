@@ -48,6 +48,14 @@ describe('Mercy Junction as the game reads it', () => {
     expect(clashes((await townForTests()).built).filter((c) => !/^Luggage_Trolley .* meets Travelled_Suitcase/.test(c))).toEqual([]);
   });
 
+  it('keeps the train clear of the buildings beside the track', async () => {
+    const { solids } = (await townForTests()).built.mesher, train = solids.filter((s) => s.zone === 'engine');
+    expect(train.length).toBeGreaterThan(3);
+    const near = Math.min(...train.map((s) => s.min[2])), wall = Math.max(...solids.filter((s) => s.zone === 'stable').map((s) => s.max[2]));
+    // Rods, steps and cylinders stand out further than what a player bumps into.
+    expect(near - wall).toBeGreaterThan(0.3);
+  });
+
   it('gives no two rooms the same space, and no more rooms than the renderer has', () => {
     const over = ZONES.flatMap((a, i) => ZONES.slice(i + 1).filter((b) => [0, 1, 2].every((k) => a.min[k]! < b.max[k]! - 1e-6 && b.min[k]! < a.max[k]! - 1e-6)).map((b) => `${a.id} and ${b.id}`));
     expect(over).toEqual([]);
