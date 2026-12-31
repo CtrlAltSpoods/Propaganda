@@ -5,7 +5,9 @@ import type {
 } from '../shared/types.ts';
 import type { CollisionWorld } from '../shared/physics/contract.ts';
 import type { Progress } from '../shared/levels.ts';
-import type { GameEvent } from '../shared/protocol.ts';
+import type { ModeId, ModeView } from '../shared/modes/index.ts';
+import type { ClientMsg, GameEvent } from '../shared/protocol.ts';
+import type { ModeHud } from './modes/api.ts';
 import type { CustomSounds, SoundId } from '../shared/sounds.ts';
 
 // ------------------------------------------------------------------ render
@@ -206,6 +208,12 @@ export interface Hud {
   pointerLocked: boolean;
   fps: number;
   ping: number;
+  /** The game mode being played. Absent means classic. */
+  mode?: ModeId;
+  /** What the mode shows in place of the usual, from its file in client/modes. */
+  modeHud?: ModeHud | null;
+  /** What the server last sent this player of the mode's state. */
+  modeView?: ModeView | null;
 }
 
 export interface UiState {
@@ -230,7 +238,8 @@ export interface UiState {
   chatOpen: boolean;
   settings: ClientSettings;
   voice?: VoiceView;
-  result: { winner: 'props' | 'hunters'; survivors: string[]; reason: string; youWon: boolean } | null;
+  /** `headline` is a game mode's own, in place of which side won. */
+  result: { winner: 'props' | 'hunters' | 'nobody'; survivors: string[]; reason: string; youWon: boolean; headline?: string } | null;
   /** This player's level and hunter; null until the server has said. `gain` is set after a round, until the next. */
   progress?: Progress | null;
 }
@@ -283,6 +292,8 @@ export interface UiActions {
   makeHost(id: string): void;
   /** `round` is the one the host was looking at when asked. */
   matchControl(what: 'end' | 'restart' | 'lobby', round: number): void;
+  /** A game mode's own message, from its panel. */
+  modeAction(msg: Omit<Extract<ClientMsg, { t: 'mode' }>, 't'>): void;
   chat(text: string): void;
   /** Rejects with an Error whose message can be shown as is. */
   importMap(file: File, name: string, onProgress: (fraction: number) => void): Promise<{ summary: MapSummary; warnings: string[] }>;
