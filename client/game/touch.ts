@@ -384,12 +384,13 @@ export function createTouchControls(opts: TouchOptions): TouchControls {
       flag(fly.el, 'on', v.flying);
       hold.draw(prop && !!v.prop && !v.flying, true, '', v.locked ? 'Let go' : 'Hold angle');
       flag(hold.el, 'on', v.locked);
-      taunt.draw(prop, v.tauntIn <= 0, wait(v.tauntIn));
+      const taunts = prop || (hunter && v.modeHud?.taunt !== undefined);
+      taunt.draw(taunts, v.tauntIn <= 0, wait(v.tauntIn));
       decoy.draw(prop && !!v.prop, v.decoys > 0, `${v.decoys} left`);
       leaflet.draw(prop, v.leaflets > 0, `${v.leaflets} left`);
       stamp.draw(hunter);
       megaphone.draw(hunter, v.megaphoneIn <= 0, wait(v.megaphoneIn));
-      if (!prop) show(tauntTray, false);
+      if (!taunts) show(tauntTray, false);
       flag(scores, 'on', ui.scoreboardOpen);
     },
   };

@@ -1,5 +1,8 @@
 /** Physics interface. CONTRACT FILE. Implemented in ./index.ts. */
 import type { Collider, InputCmd, MoveParams, MoveState, RayHit, Vec3 } from '../types.ts';
+import type { Solid } from './soup.ts';
+
+export type { Solid } from './soup.ts';
 
 export interface CollisionWorld {
   /**
@@ -13,5 +16,11 @@ export interface CollisionWorld {
   fits(pos: Vec3, collider: Collider): boolean;
   /** Nearest free spot close to `pos` for this collider, or null. */
   unstick(pos: Vec3, collider: Collider): Vec3 | null;
+  /**
+   * Boxes that are solid from now on, in place of any set before: disguises left standing, which players
+   * must bump into as they bump into furniture. Rays pass through them, as they do through any player.
+   * The server and the page must be given the same numbers, or prediction is corrected near the boxes.
+   */
+  setSolids?(solids: readonly Solid[]): void;
   dispose(): void;
 }
