@@ -21,13 +21,15 @@ export const OUTBREAK_HELD_OUT = 75;
 export const OUTBREAK_BENCH_MS = 8000;
 
 /**
- * How many clock seconds pass in a real one. It rises evenly from 1, with
- * everyone still hiding, to the top rate with one survivor left.
+ * How many clock seconds pass in a real one: 1 with everyone still hiding, the top rate with one
+ * survivor left. It rises slowly at first and steeply at the end, because the first catches are the
+ * slow ones, made by one hunter alone. Measured with tools/playtest-bots.ts (10 players, 210 s):
+ * rising evenly, 3 to 5 survived most rounds; this way 1 to 3 do, and now and then nobody.
  */
 export function outbreakRate(start: number, left: number): number {
   if (start <= 1) return 1;
   const fallen = Math.min(start - 1, Math.max(0, start - left));
-  return 1 + (OUTBREAK_TOP_RATE - 1) * (fallen / (start - 1));
+  return 1 + (OUTBREAK_TOP_RATE - 1) * (fallen / (start - 1)) ** 2;
 }
 
 export interface OutbreakView extends ModeView {
