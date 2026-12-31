@@ -523,7 +523,7 @@ export class Game {
     const ctx = { selfId, room, now, phaseEndsAt: this.phaseEndsAt };
     hud.modeHud = mode?.hud?.(hud, this.modeView, ctx) ?? null;
     if (mode?.marks) {
-      const view = { pos: camera, yaw: this.look.yaw, pitch: this.look.pitch, fov: settings.fov, aspect: innerWidth / Math.max(1, innerHeight) };
+      const view = { pos: camera, yaw: this.look.yaw, pitch: this.look.pitch, fov: settings.fov, aspect: innerWidth / Math.max(1, innerHeight), width: innerWidth };
       const from = selfPos ?? camera;
       hud.modeMarks = mode.marks(hud, this.modeView, ctx)
         .map((m) => ({ ...m, ...project(view, m.at), away: Math.hypot(m.at[0] - from[0], m.at[1] - from[1], m.at[2] - from[2]) }));

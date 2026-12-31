@@ -176,6 +176,8 @@ export interface GameMode {
    * It must hold nothing that this viewer may not know.
    */
   view?(viewer: ModePlayer | null): ModeView | null;
+  /** Stamps do nothing to this player just now (see `hit`), so bots that hunt take no notice of them. */
+  spared?(p: ModePlayer): boolean;
   /**
    * Where a bot prop has business (`BotView.errand`): it sneaks there, stays while it is unwatched, and hides in
    * between. Null: nowhere just now. Asked before the bot thinks.

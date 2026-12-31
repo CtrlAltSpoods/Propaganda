@@ -7,9 +7,15 @@ import { project } from '../client/game/markers.ts';
 import { buildNav } from '../server/game/bots.ts';
 import { eggSpots, Heist, type EggSpot, type Thief } from '../server/game/heist.ts';
 import { createMapStore } from '../server/maps/store.ts';
-import { EGG_BACK_MS, eggGoal, eggsOut, GUARD_MS, ROCK_RANGE, STEAL_MS } from '../shared/modes/heist.ts';
+import type { ModePlayer, ModeRoom } from '../server/game/modes/api.ts';
+import { mode } from '../server/game/modes/heist.ts';
+import { SCORE_CATCH } from '../shared/constants.ts';
+import {
+  ALARM_MS, EGG_BACK_MS, eggGoal, eggsOut, GUARD_MS, ROCK_RANGE, SAFE_MS, SCORE_EGG, STEAL_MS, type HeistView,
+} from '../shared/modes/heist.ts';
 import { activeProps, BUILTIN_MAPS } from '../shared/maps/index.ts';
 import { createCollisionWorld, type CollisionWorld } from '../shared/physics/index.ts';
+import { getProp } from '../shared/props/catalog.ts';
 import { createRng } from '../shared/rng.ts';
 import type { LoadedMap, Vec3 } from '../shared/types.ts';
 import { hall } from '../tools/sample-bsp.ts';
@@ -113,9 +119,110 @@ describe('hunters', () => {
 });
 
 it('asks more of more props and of longer hunts, and keeps more eggs out than hunters can guard', () => {
-  expect(eggGoal(1, 60)).toBe(3);
-  expect(eggGoal(6, 420)).toBe(eggGoal(12, 210));
+  expect(eggGoal(1, 1, 60)).toBe(3);
+  expect(eggGoal(8, 2, 420)).toBe(2 * eggGoal(8, 2, 210));
+  expect(eggGoal(8, 2, 210)).toBeGreaterThan(eggGoal(6, 2, 210));
+  expect(eggGoal(8, 3, 210)).toBeLessThan(eggGoal(8, 2, 210));
   for (let n = 2; n <= 16; n++) expect(eggsOut(n - Math.max(1, Math.round(n / 4)))).toBeGreaterThan(Math.max(1, Math.round(n / 4)));
+});
+
+// ----------------------------------------------------------------- in a room
+
+/** The mode in a made-up room on a real map, one hunter and three props. */
+function room() {
+  const map: LoadedMap = { def: BUILTIN_MAPS.find((m) => m.id === 'town')! };
+  const props = activeProps(map.def, 5);
+  const physics = createCollisionWorld(map, props);
+  let now = 1_000_000;
+  const events: { kind: string; only?: string[] }[] = [];
+  const player = (id: string, role: 'prop' | 'hunter', i: number) => ({
+    id, name: id, brain: null, link: {}, role, alive: true, inRound: true, flying: false, score: 0, catches: 0, hp: 50, maxHp: 100, yaw: 0,
+    move: { pos: [...map.def.spawns[role === 'prop' ? 'props' : 'hunters'][i]!.pos] as Vec3, vel: [0, 0, 0], grounded: true },
+    prop: getProp(null, 'crate'), decoys: 1, leaflets: 0, blindedUntil: 0, tally: { people: 0, bots: 0 },
+  }) as unknown as ModePlayer & { score: number };
+  const all = [player('h', 'hunter', 0), player('a', 'prop', 0), player('b', 'prop', 1), player('c', 'prop', 2)];
+  const api = {
+    phase: 'hiding', phaseEndsAt: 0, rules: { huntSeconds: 210 }, map, world: physics, nav: buildNav(physics, map), props,
+    now: () => now, rng: createRng(4), players: () => all, player: (id: string) => all.find((p) => p.id === id),
+    live: (role?: string) => all.filter((p) => p.alive && (!role || p.role === role)),
+    emit: (kind: string, _data: object, only?: string[]) => events.push({ kind, only }),
+    setRole: (p: ModePlayer) => { p.prop = null; p.decoys = 3; p.leaflets = 3; p.hp = 100; },
+    respawn: (p: ModePlayer, s: { pos: Vec3 }) => { p.move.pos = [...s.pos]; },
+    noise() {}, say() {}, changed() {},
+  };
+  const game = mode.create(api as unknown as ModeRoom);
+  const run = (ms: number) => { for (let t = 0; t < ms; t += TICK * 1000) { now += TICK * 1000; game.tick!(TICK); } };
+  game.roundStart!();
+  run(1000);
+  api.phase = 'hunting';
+  game.huntStart!();
+  run(50);
+  const [h, a, b, c] = all as [ModePlayer, ModePlayer, ModePlayer, ModePlayer];
+  const view = (p: ModePlayer | null) => game.view!(p) as HeistView;
+  const count = { props: 3, hunters: 1, timeUp: false, propsLeft: false, huntersLeft: false };
+  const steal = (p: ModePlayer) => { p.move.pos = [...view(p).eggs[0]!.p]; run(STEAL_MS + 100); };
+  return { game, h, a, b, c, run, view, count, steal, events, now: () => now };
+}
+
+describe('the heist in a room', () => {
+  it('pays the thief, tells everyone of the theft and only the thief whose it was, and marks the place for hunters', () => {
+    const r = room();
+    const before = r.view(r.h).eggs.map((e) => e.id);
+    r.steal(r.a);
+    expect(r.a).toMatchObject({ score: SCORE_EGG, tally: { eggs: 1 } });
+    expect(r.view(null).stolen).toBe(1);
+    expect(before).toContain(r.view(r.a).eggs[0]!.id);
+    expect(r.events).toEqual([{ kind: 'stolen', only: undefined }, { kind: 'yours', only: ['a'] }]);
+    expect(r.view(r.h).alarm).toBeDefined();
+    expect(r.view(r.b).alarm).toBeUndefined();
+    r.run(ALARM_MS + 100);
+    expect(r.view(r.h).alarm).toBeUndefined();
+  });
+
+  it('puts a caught thief back as a prop, safe for a while but unable to steal, without refilling tricks', () => {
+    const r = room();
+    expect(r.game.hit!(r.h, r.a)).toBe(false);
+    expect(r.game.catch!(r.a, r.h)).toBe(true);
+    expect(r.h).toMatchObject({ score: SCORE_CATCH, catches: 1, tally: { people: 1 } });
+    expect(r.a).toMatchObject({ role: 'prop', alive: true, prop: null, decoys: 1, leaflets: 0 });
+    expect(r.game.hit!(r.h, r.a)).toBe(true);
+    expect(r.view(r.a).safe).toBeGreaterThan(r.now());
+    expect(r.view(r.h).safe).toBeUndefined();
+    expect(r.game.errand!(r.a)).toBeNull();
+    r.steal(r.a);
+    expect(r.a.score).toBe(0);
+    r.run(SAFE_MS);
+    expect(r.game.hit!(r.h, r.a)).toBe(false);
+    expect(r.a.score).toBe(SCORE_EGG);
+    const end = r.game.roundEnd!({ winner: 'props', reason: 'mode' });
+    expect(end).toMatchObject({ survivors: ['b', 'c'] });
+  });
+
+  it('ends when the last egg is stolen, or when time is up', () => {
+    const r = room();
+    expect(r.game.winCheck!(r.count)).toBeUndefined();
+    expect(r.game.winCheck!({ ...r.count, timeUp: true })).toMatchObject({ winner: 'hunters' });
+    for (let i = 0; i < 40 && !r.game.winCheck!(r.count); i++) r.steal([r.a, r.b, r.c][i % 3]!);
+    expect(r.game.winCheck!(r.count)).toMatchObject({ winner: 'props', reason: 'mode' });
+    expect(r.view(null).stolen).toBe(r.view(null).goal);
+  });
+
+  it('sends each bot after an egg of its own', () => {
+    const r = room();
+    const goals = [r.a, r.b, r.c].map((p) => String(r.game.errand!(p)));
+    expect(new Set(goals).size).toBe(3);
+    expect(String(r.game.errand!(r.a))).toBe(goals[0]);
+  });
+
+  it('says nothing of thefts under way to a hunter under leaflets', () => {
+    const r = room();
+    r.a.move.pos = [...r.view(r.a).eggs[0]!.p];
+    r.h.move.pos = [...r.a.move.pos];
+    r.run(200);
+    expect(r.view(r.h).eggs.some((e) => e.busy)).toBe(true);
+    r.h.blindedUntil = r.now() + 1000;
+    expect(r.view(r.h).eggs.some((e) => e.busy)).toBe(false);
+  });
 });
 
 // ------------------------------------------------------------------- places

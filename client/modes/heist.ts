@@ -33,15 +33,17 @@ function markRow() {
 export const mode: ClientMode = {
   id: 'heist',
 
-  hud(hud, view) {
+  hud(hud, view, { now }) {
     const v = view as HeistView | null;
     if (!v) return null;
     const mine = v.eggs.some((e) => e.mine);
     if (hud.phase === 'hiding') return { note: `When the hunt starts, the props must steal ${v.goal} golden eggs.` };
     const left = v.goal - v.stolen;
+    const safe = v.safe ? Math.ceil((v.safe - now) / 1000) : 0;
     return {
-      left: { n: `${v.stolen}/${v.goal}`, word: 'eggs stolen' },
+      left: { n: `${v.stolen}/${v.goal}`, word: 'eggs' },
       ...(left <= 1 && { note: 'One more egg and the props win.', alert: true }),
+      ...(safe > 0 && { note: `You were caught. Hunters cannot stamp you for ${safe} s. Find a new disguise.`, alert: false }),
       ...(hud.role === 'hunter' && { detail: 'Stop the egg thieves' }),
       ...(hud.role === 'prop' && !!hud.prop && !hud.flying && { detail: mine ? 'Stealing. Stay here' : 'Sneak to a golden egg' }),
     };
@@ -68,7 +70,7 @@ export const mode: ClientMode = {
       ctx.play('egg', ev.pos);
       ctx.feed('A golden egg was stolen');
     } else if (ev.kind === 'yours') ctx.toast('You stole a golden egg.', 'good');
-    else if (ev.kind === 'again') ctx.toast('You were caught. Find a new disguise and try again.', 'bad');
+    else if (ev.kind === 'spared') ctx.toast('They were only just caught. Give them a moment.');
   },
 
   panel() {

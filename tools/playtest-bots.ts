@@ -110,6 +110,7 @@ async function play({ def: map }: LoadedMap): Promise<void> {
       winners.push(`${m.winner} (${m.text ?? m.reason}, ${m.survivors.length} left, ${Math.round((now - started) / 1000)} s)`);
     }
     if (m.t === 'snap') {
+      for (const e of m.events) if (e.e === 'caught') tally[`caught: ${e.victim === 'g_probe' ? 'idle' : e.prop ? 'disguised' : 'bare'}`] = (tally[`caught: ${e.victim === 'g_probe' ? 'idle' : e.prop ? 'disguised' : 'bare'}`] ?? 0) + 1;
       for (const e of m.events) if (e.e === 'mode') tally[`mode:${e.kind}`] = (tally[`mode:${e.kind}`] ?? 0) + 1;
       else tally[e.e === 'shot' ? `shot:${e.hit}` : e.e] = (tally[e.e === 'shot' ? `shot:${e.hit}` : e.e] ?? 0) + 1;
       for (const p of m.players) {

@@ -9,6 +9,8 @@ export interface View {
   fov: number;
   /** Width over height. */
   aspect: number;
+  /** Width in pixels, so that a marker at the edge of a narrow screen keeps clear of it. */
+  width?: number;
 }
 
 export interface Spot {
@@ -21,8 +23,11 @@ export interface Spot {
 
 /** The share of the screen, from the middle outwards, that markers keep to. The clock is above and the controls below. */
 const REACH_X = 0.86, REACH_Y = 0.6;
+/** Room for a marker and its arrow, in pixels from the side of the screen to its middle. */
+const MARGIN = 42;
 
 export function project(v: View, at: Vec3): Spot {
+  const reachX = Math.min(REACH_X, 1 - (2 * MARGIN) / (v.width ?? Infinity));
   const dx = at[0] - v.pos[0], dy = at[1] - v.pos[1], dz = at[2] - v.pos[2];
   const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), sp = Math.sin(v.pitch), cp = Math.cos(v.pitch);
   const right = dx * cy - dz * sy;
@@ -31,13 +36,13 @@ export function project(v: View, at: Vec3): Spot {
   const tan = Math.tan((v.fov * Math.PI) / 360);
   if (ahead > 0.05) {
     const x = right / (ahead * tan * v.aspect), y = up / (ahead * tan);
-    if (Math.abs(x) <= REACH_X && Math.abs(y) <= REACH_Y) return { x: (1 + x) / 2, y: (1 - y) / 2, turn: null };
+    if (Math.abs(x) <= reachX && Math.abs(y) <= REACH_Y) return { x: (1 + x) / 2, y: (1 - y) / 2, turn: null };
   }
   // Out of view: from the middle towards it, as far as the edge allows. Straight behind is shown below.
   let ex = right / v.aspect, ey = up;
   if (ahead <= 0.05) ey = -Math.abs(ey) - 0.2 * Math.abs(ahead);
   if (Math.hypot(ex, ey) < 1e-6) ey = -1;
-  const k = Math.min(REACH_X / Math.max(1e-9, Math.abs(ex)), REACH_Y / Math.max(1e-9, Math.abs(ey)));
+  const k = Math.min(reachX / Math.max(1e-9, Math.abs(ex)), REACH_Y / Math.max(1e-9, Math.abs(ey)));
   ex *= k;
   ey *= k;
   return { x: (1 + ex) / 2, y: (1 - ey) / 2, turn: (Math.atan2(ex * v.aspect, ey) * 180) / Math.PI };

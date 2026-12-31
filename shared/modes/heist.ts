@@ -27,15 +27,18 @@ export const GUARD_MS = 15_000;
 export const EGG_BACK_MS = 3000;
 /** How long the place of a theft stays marked for the hunters. */
 export const ALARM_MS = 6000;
+/** After being caught, a thief cannot be stamped for this long, and cannot steal either: time to find a disguise. */
+export const SAFE_MS = 10_000;
 export const SCORE_EGG = 50;
 
-/** Thefts asked of each prop in a hunt of the usual length. */
-export const EGGS_PER_PROP = 2;
+/** Thefts asked of each prop in a hunt of the usual length: more when there are many props to a hunter, up to a limit. */
+const EGGS_EACH = 0.75;
+const EGGS_EACH_MAX = 3;
 const USUAL_HUNT = 210;
 
-/** How many eggs the props must steal between them. A longer hunt asks for more. */
-export const eggGoal = (props: number, huntSeconds: number): number =>
-  Math.max(3, Math.round((props * EGGS_PER_PROP * huntSeconds) / USUAL_HUNT));
+/** How many eggs the props must steal between them. Measured with bots, so that either side wins about as often. */
+export const eggGoal = (props: number, hunters: number, huntSeconds: number): number =>
+  Math.max(3, Math.round((props * Math.min(EGGS_EACH_MAX, (EGGS_EACH * props) / Math.max(1, hunters)) * huntSeconds) / USUAL_HUNT));
 
 /** How many eggs lie on the map at once: always more than the hunters can well guard. */
 export const eggsOut = (props: number): number => Math.min(6, Math.max(3, Math.ceil(props / 2) + 1));
@@ -62,4 +65,6 @@ export interface HeistView extends ModeView, HeistSnap {
   id: 'heist';
   /** For hunters: where an egg was just stolen, marked until this server time (ms). */
   alarm?: { p: Vec3; until: number };
+  /** For a thief who was just caught: safe from stamps, but unable to steal, until this server time (ms). */
+  safe?: number;
 }

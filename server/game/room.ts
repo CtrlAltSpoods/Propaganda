@@ -1523,6 +1523,7 @@ export class Room {
     if (!blind) {
       for (const o of this.members.values()) {
         if (o === m || !o.inRound || !o.alive || (o.role === 'prop' && o.prop)) continue;
+        if (m.role === 'hunter' && this.mode.spared?.(o)) continue;
         people.push({ id: o.id, role: o.role, pos: v3(o.move.pos), yaw: o.yaw });
       }
     }

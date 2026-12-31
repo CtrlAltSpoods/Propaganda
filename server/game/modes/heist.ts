@@ -3,7 +3,7 @@
  * The heist itself is in ../heist.ts; this file fits it to a room.
  */
 import { CATCH_HEAL, colliderFor, HUNTER_HP, SCORE_CATCH } from '../../../shared/constants.ts';
-import { ALARM_MS, eggGoal, eggsOut, SCORE_EGG, type HeistView } from '../../../shared/modes/heist.ts';
+import { ALARM_MS, eggGoal, eggsOut, SAFE_MS, SCORE_EGG, type HeistView } from '../../../shared/modes/heist.ts';
 import type { Vec3 } from '../../../shared/types.ts';
 import { eggSpots, Heist, type EggSpot, type Thief } from '../heist.ts';
 import type { ModeDef } from './api.ts';
@@ -27,6 +27,11 @@ export const mode: ModeDef = {
     const wants = new Map<string, number>();
     /** Those who were caught at least once. */
     const found = new Set<string>();
+    /** Until when those caught lately are safe, by server time. */
+    const safe = new Map<string, number>();
+    const spared = (id: string) => room.now() < (safe.get(id) ?? 0);
+
+    const goal = () => eggGoal(room.live('prop').length, room.live('hunter').length, room.rules.huntSeconds);
 
     function look(ms: number): void {
       const until = performance.now() + ms;
@@ -46,7 +51,7 @@ export const mode: ModeDef = {
       huntStart() {
         look(Infinity);
         const props = room.live('prop').length;
-        const h = new Heist(room.world!, spots, () => room.rng(), eggGoal(props, room.rules.huntSeconds), eggsOut(props), room.now());
+        const h = new Heist(room.world!, spots, () => room.rng(), goal(), eggsOut(props), room.now());
         if (h.playable) heist = h;
         else room.say('There is nowhere on this map to put an egg, so this round is played as Classic.');
       },
@@ -54,7 +59,7 @@ export const mode: ModeDef = {
       tick(dt) {
         if (search) look(SEARCH_MS);
         if (!heist || room.phase !== 'hunting') return;
-        const thieves = room.live('prop').map((p): Thief => ({ id: p.id, pos: p.move.pos, able: !p.flying, ...colliderFor(p.prop) }));
+        const thieves = room.live('prop').map((p): Thief => ({ id: p.id, pos: p.move.pos, able: !p.flying && !spared(p.id), ...colliderFor(p.prop) }));
         for (const { by, pos } of heist.tick(room.now(), dt, thieves, room.live('hunter').map((h) => h.move.pos))) {
           const p = room.player(by);
           if (p) {
@@ -70,7 +75,11 @@ export const mode: ModeDef = {
         }
       },
 
-      hit(_hunter, victim) {
+      hit(hunter, victim) {
+        if (spared(victim.id)) {
+          room.emit('spared', {}, [hunter.id]);
+          return true;
+        }
         heist?.hit(victim.id);
         return false;
       },
@@ -80,6 +89,7 @@ export const mode: ModeDef = {
         if (!heist) return false;
         found.add(victim.id);
         wants.delete(victim.id);
+        safe.set(victim.id, room.now() + SAFE_MS);
         by.score += SCORE_CATCH;
         by.catches++;
         if (victim.brain) by.tally.bots++;
@@ -93,7 +103,6 @@ export const mode: ModeDef = {
         const clear = (s: { pos: Vec3 }) => Math.min(...hunters.map((h) => dist(h.move.pos, s.pos)));
         const spawn = [...room.map!.def.spawns.props].sort((a, b) => clear(b) - clear(a))[Math.floor(room.rng() * 3)];
         if (spawn) room.respawn(victim, spawn);
-        room.emit('again', {}, [victim.id]);
         room.changed();
         return true;
       },
@@ -111,16 +120,18 @@ export const mode: ModeDef = {
       },
 
       view(viewer): HeistView | null {
-        if (!heist) return room.phase === 'hiding' ? { id: 'heist', stolen: 0, goal: eggGoal(room.live('prop').length, room.rules.huntSeconds), eggs: [] } : null;
+        if (!heist) return room.phase === 'hiding' ? { id: 'heist', stolen: 0, goal: goal(), eggs: [] } : null;
         const view = heist.snap(viewer?.id ?? '', viewer?.move.pos ?? null);
         // Under leaflets nothing is said of who is near, so that clearing them away in the page shows no one.
         if (viewer?.role === 'hunter' && room.now() < viewer.blindedUntil) for (const e of view.eggs) delete e.busy;
         const told = alarm && room.now() < alarm.until && viewer?.role !== 'prop';
-        return { id: 'heist', ...view, ...(told && { alarm }) };
+        return { id: 'heist', ...view, ...(told && { alarm }), ...(viewer && spared(viewer.id) && { safe: Math.round(safe.get(viewer.id)!) }) };
       },
 
+      spared: (p) => spared(p.id),
+
       errand(p) {
-        if (!heist || room.phase !== 'hunting') return null;
+        if (!heist || room.phase !== 'hunting' || spared(p.id)) return null;
         const { eggs } = heist;
         const had = eggs.find((e) => e.id === wants.get(p.id));
         if (had) return had.spot.pos;
