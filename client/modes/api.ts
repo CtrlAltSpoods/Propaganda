@@ -7,8 +7,8 @@
  * mode with nothing here looks exactly as Classic.
  */
 import type { ModeData, ModeId, ModeView } from '../../shared/modes/index.ts';
-import type { ClientMsg } from '../../shared/protocol.ts';
-import type { RoomState, Vec3 } from '../../shared/types.ts';
+import type { ClientMsg, PlayerSnap } from '../../shared/protocol.ts';
+import type { Decoy, Phase, RoomState, Vec3 } from '../../shared/types.ts';
 import type { Hud, Sfx } from '../contracts.ts';
 
 /** What a mode shows in the usual HUD in place of the usual. Anything left out stays as it is. */
@@ -27,6 +27,8 @@ export interface ModeHud {
   /** The player's own card: what they are, and what to do. */
   title?: string;
   detail?: string;
+  /** A hunter has the taunt control too, with this under it when it is ready. See `ClientMode.hunterTaunt`. */
+  taunt?: string;
 }
 
 /** What `hud` may read besides the usual HUD. */
@@ -50,6 +52,24 @@ export interface EventCtx {
   play(name: Sfx, pos?: Vec3): void;
 }
 
+/** What `solids` and `tag` may read. */
+export interface SeenCtx {
+  selfId: string;
+  phase: Phase;
+  /** Here only to watch. */
+  watching: boolean;
+  /** False for a name the server made up. */
+  inRoom(id: string): boolean;
+  nameOf(id: string): string;
+}
+
+/** An object that stands in the way. `prop` is its kind. */
+export interface Standing {
+  prop: string;
+  pos: Vec3;
+  yaw: number;
+}
+
 export type ModeEvent = { kind: string } & ModeData;
 
 /** A mode's own piece of the HUD. The HUD puts `el` over the game and shows it only while the mode is played. */
@@ -65,6 +85,15 @@ export interface ClientMode {
   hud?(hud: Readonly<Hud>, view: ModeView | null, ctx: HudCtx): ModeHud | null;
   /** One of the mode's own events arrived. */
   event?(ev: ModeEvent, ctx: EventCtx): void;
+  /**
+   * What stands in the way besides the map, from each snapshot: the same boxes, to the last digit, that the
+   * mode gives the server's world with `setSolids`, or the player is pulled back at each of them.
+   */
+  solids?(players: readonly PlayerSnap[], decoys: readonly Decoy[], ctx: SeenCtx): Standing[];
+  /** The tag over another player, in place of their name. Null hides it, undefined leaves it as it would be. */
+  tag?(id: string, view: ModeView | null, ctx: SeenCtx): string | null | undefined;
+  /** True when a hunter's taunt key does something: it sends the mode's own message `taunt`, with the taunt as `n`. */
+  hunterTaunt?(view: ModeView | null): boolean;
   /** Made once, the first time the mode is played. `send` sends the mode's own message to the server. */
   panel?(send: (msg: Omit<Extract<ClientMsg, { t: 'mode' }>, 't'>) => void): ModePanel;
 }
