@@ -27,6 +27,11 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
 
 - **loading**: server sends `round`; clients load the map and answer `loaded`.
 - **hiding**: props pick disguises; hunters are frozen, blindfolded, and are sent no prop data.
+  Props are sent nobody either: no players, no one else's decoys, taunts or disguises, and no flying
+  props' cameras. So a changed page cannot show where the others hide, and a caught prop who joins
+  the hunters does not know it. As two may pick the same spot, `server/game/crowd.ts` moves them
+  apart at the end. It walks one of them aside, so never into or through a wall; with no room
+  within about four metres they stay.
 - **hunting**: props win if any survive the clock; hunters win by catching all.
 - Hitting an innocent object costs a hunter health. A hunter at zero health is out for the round.
 - Hunters rotate between rounds so everyone gets a turn. A player may prefer a

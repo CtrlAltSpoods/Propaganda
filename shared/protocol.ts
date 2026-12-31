@@ -156,7 +156,7 @@ export type ServerMsg =
    */
   | { t: 'round'; round: number; mapId: string; layoutSeed: number; role: Role; propChoices?: PropChoices }
   | { t: 'phase'; phase: Phase; endsAt: number }
-  /** 20 per second during hiding/hunting/roundEnd. Hunters are not sent props while they are blindfolded or under leaflets, and spectators are not while props hide. */
+  /** 20 per second during hiding/hunting/roundEnd. During hiding, props are sent only themselves and their own decoys, and nobody else is sent any prop. Hunters are not sent props under leaflets either. */
   | { t: 'snap'; now: number; self: SelfSnap | null; players: PlayerSnap[]; decoys: Decoy[]; events: GameEvent[]; cameras: CameraSnap[] }
   | { t: 'roundEnd'; winner: 'props' | 'hunters'; survivors: string[]; reason: 'time' | 'allCaught' | 'huntersOut' | 'left' }
   /** `aside`: between spectators, and sent to nobody else. */
