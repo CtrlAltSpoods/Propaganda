@@ -5,9 +5,8 @@ import { createCollisionWorld, type CollisionWorld } from '../shared/physics/ind
 import { getProp } from '../shared/props/catalog.ts';
 import { createRng } from '../shared/rng.ts';
 import { Button, type ActiveProp, type LoadedMap, type MoveState, type PropDef, type Vec3 } from '../shared/types.ts';
-import {
-  GUARD_GRACE_MS, GUARD_RADIUS, GUARD_REPEAT_MS, HideAndHunt, SCORE_LAST, ghostId, nearestProp, winScore, type Hider,
-} from '../server/game/hide-and-hunt.ts';
+import { GUARD_GRACE_MS, GUARD_RADIUS, GUARD_REPEAT_MS, SCORE_LAST } from '../shared/modes/hide_and_hunt.ts';
+import { HideAndHunt, ghostId, nearestProp, winScore, type Hider } from '../server/game/hide-and-hunt.ts';
 
 const crate: PropDef = { id: 'crate', name: 'Crate', size: [1, 1, 1], parts: [] };
 const lamp: PropDef = { id: 'lamp', name: 'Lamp', size: [0.4, 1.6, 0.4], parts: [] };

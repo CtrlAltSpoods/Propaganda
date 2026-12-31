@@ -972,6 +972,7 @@ export class Room {
       get world() { return room.world; },
       get nav() { return room.nav; },
       get props() { return room.active; },
+      get decoys() { return room.decoys; },
       players: () => [...room.members.values()],
       live,
       player: (id) => room.members.get(id),
@@ -979,6 +980,12 @@ export class Room {
         if (room.phase === 'hiding' || room.phase === 'hunting') room.setPhase(room.phase, endsAt);
       },
       emit: (kind, data, only) => room.emit({ ...data, e: 'mode', mode: room.modeId, kind }, only),
+      event: (ev, only) => room.emit(ev, only),
+      taunt(p, forced, id) {
+        if (room.world && p.inRound && (room.phase === 'hiding' || room.phase === 'hunting')) {
+          room.taunt(p as Member, id ?? Math.floor(room.deps.rng() * TAUNT_COUNT), forced, room.deps.now());
+        }
+      },
       say: (text) => room.system(text),
       setRole: (p, role, stay) => room.setRole(p as Member, role, stay),
       respawn(p, spawn) {
@@ -1299,7 +1306,7 @@ export class Room {
       const t = m.tally;
       t.won = winners ? winners.includes(m.id) : winner !== 'nobody' && m.role === (winner === 'props' ? 'prop' : 'hunter');
       // Caught props who did not join the hunters keep their role, but are out.
-      t.survived = m.role === 'prop' && m.alive && winner === 'props';
+      t.survived ||= m.role === 'prop' && m.alive && winner === 'props';
       if (m.role === 'prop' && m.alive) t.hid = 1;
       const alone = people.length < 2;
       const gain = roundXp(t, hunted, !alone);
@@ -1528,6 +1535,9 @@ export class Room {
         moving: Math.hypot(vx, vz) > 0.05 || !m.move.grounded,
       });
     }
+    for (const t of this.mode.targets?.() ?? []) {
+      if (t.snap.prop) out.push({ key: this.objectKey(`t${t.snap.id}`), prop: t.snap.prop, pos: v3(t.snap.p), yaw: t.snap.yaw, moving: false });
+    }
     return out.sort((a, b) => (a.key < b.key ? -1 : 1));
   }
 
@@ -1541,7 +1551,9 @@ export class Room {
         people.push({ id: o.id, role: o.role, pos: v3(o.move.pos), yaw: o.yaw });
       }
     }
-    const ownKey = m.role === 'prop' && m.prop ? this.objectKey(`m${m.id}`) : null;
+    // A bot knows its own disguise, also one that a mode keeps standing for it.
+    const mine = this.mode.targets?.().find((t) => t.owner === m.id);
+    const ownKey = mine ? this.objectKey(`t${mine.snap.id}`) : m.role === 'prop' && m.prop ? this.objectKey(`m${m.id}`) : null;
     const sounds = hiding && m.role === 'hunter' ? [] : m.heard;
     m.heard = [];
     return {
@@ -1660,6 +1672,7 @@ export class Room {
             this.taunt(p, Math.floor(this.deps.rng() * TAUNT_COUNT), true, now);
           }
         }
+        this.mode.megaphone?.(m);
       } else if (msg.t === 'shoot') {
         this.shoot(m, msg.yaw, msg.pitch, msg.at, now);
       }
@@ -1715,20 +1728,29 @@ export class Room {
       const pose = p.history.at(when) ?? { pos: p.move.pos, yaw: p.locked ? p.lockedYaw : p.yaw, prop: p.prop };
       targets.push({ id: p.id, pose });
     }
+    const extra = this.mode.targets?.() ?? [];
+    for (const t of extra) targets.push({ id: t.snap.id, pose: { pos: t.snap.p, yaw: t.snap.yaw, prop: t.prop } });
     const result = resolveShot(
       origin, dir, this.world!.raycast(origin, dir, SHOT_RANGE), this.decoys,
       (d) => getProp(this.map, d.prop)?.size ?? null, targets,
     );
+    const struck = result.hit === 'player' ? extra.find((t) => t.snap.id === result.id) : undefined;
+    if (struck && this.mode.struck?.(m, struck.snap.id) === false) {
+      // Not fired: nobody sees or hears it, and the stamp is not spent.
+      m.shootReadyAt = now;
+      return void this.judge(m, verdict);
+    }
     const to: Vec3 = [origin[0] + dir[0] * result.distance, origin[1] + dir[1] * result.distance, origin[2] + dir[2] * result.distance];
     this.emit({ e: 'shot', by: m.id, from: origin, to, hit: result.hit });
 
     if (result.hit === 'player') {
-      const victim = this.members.get(result.id)!;
       if (!m.brain) {
         const { pos, prop } = targets.find((t) => t.id === result.id)!.pose;
         const size = prop ? prop.size : PERSON_BOX;
         verdict ??= m.suspect.struck(origin, yaw, pitch, [pos[0], pos[1] + size[1] / 2, pos[2]], Math.min(size[0], size[1], size[2]) / 2);
       }
+      if (struck) return void this.judge(m, verdict);
+      const victim = this.members.get(result.id)!;
       if (this.mode.hit?.(m, victim)) return void this.judge(m, verdict);
       victim.hp -= SHOT_DAMAGE;
       this.land(victim); // so that they can run
@@ -1842,6 +1864,8 @@ export class Room {
     const hiding = this.phase === 'hiding';
     if (this.phase === 'hunting') this.tendBait(now);
     const all: { m: Member; snap: PlayerSnap }[] = [];
+    // What a mode keeps standing is sent with the props: never while players hide, nor to anyone under leaflets.
+    const extra = hiding ? [] : this.mode.targets?.() ?? [];
     for (const m of this.members.values()) {
       if (!m.inRound || !m.alive) continue;
       const yaw = m.locked && m.role === 'prop' ? m.lockedYaw : m.yaw;
@@ -1876,6 +1900,7 @@ export class Room {
       const players: PlayerSnap[] = [];
       // The receiver is in the list too: the client reads its own facing and role from it.
       for (const e of all) if (e.m === m || (blind ? e.m.role === 'hunter' : !hiding)) players.push(e.snap);
+      if (!blind && !hiding) for (const t of extra) players.push(t.snap);
       // Bait goes to hunters who are still in, and only while they are sent the props. One who is out is shown names.
       if (!blind && !m.brain && m.inRound && m.alive && m.role === 'hunter') {
         for (const b of this.baits) players.splice(b.slot % (players.length + 1), 0, b.snap);
@@ -1905,7 +1930,7 @@ export class Room {
       const mode = this.mode.view?.(null);
       const text = JSON.stringify({
         ...(mode && { mode }),
-        t: 'snap', now, self: null, players: all.filter((e) => !hiding || e.m.role === 'hunter').map((e) => e.snap),
+        t: 'snap', now, self: null, players: [...all.filter((e) => !hiding || e.m.role === 'hunter').map((e) => e.snap), ...extra.map((t) => t.snap)],
         decoys: hiding ? [] : this.decoys, events: this.events.filter((q) => !q.only).map((q) => q.ev), cameras: clear,
       } satisfies ServerMsg);
       for (const w of this.watchers.values()) if (w.link && !w.link.congested()) w.link.raw(text);

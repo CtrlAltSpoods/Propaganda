@@ -18,20 +18,11 @@
  * (see `Room.tendBait`), so a page that marks the players cannot tell the two apart.
  */
 import { SCORE_CATCH, SCORE_SURVIVE } from '../../shared/constants.ts';
+import { GUARD_GRACE_MS, GUARD_RADIUS, GUARD_REPEAT_MS, SCORE_LAST } from '../../shared/modes/hide_and_hunt.ts';
 import type { PlayerSnap } from '../../shared/protocol.ts';
 import type { ActiveProp, PropDef, Vec3 } from '../../shared/types.ts';
 import type { ShotTarget } from './combat.ts';
 
-/** Hunters cannot stamp for this long after they come back, so nobody is caught while the others still find their feet. */
-export const HEAD_START_MS = 3000;
-/** Closer than this to their own statue, a hunter is hanging about it. */
-export const GUARD_RADIUS = 6;
-/** They may for this long, all told: enough to walk past it, or away from the entrance if they hid beside it. */
-export const GUARD_GRACE_MS = 6000;
-/** After that their statue taunts this often, for as long as they stay. */
-export const GUARD_REPEAT_MS = 4000;
-/** On top of SCORE_SURVIVE, for the one statue that outlasted every other. */
-export const SCORE_LAST = 100;
 
 const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -207,6 +198,16 @@ export class HideAndHunt {
     }
     this.lurk.set(owner, GUARD_GRACE_MS - GUARD_REPEAT_MS);
     return true;
+  }
+
+  /** They have hung about their statue for half of what is forgiven, so it is time to warn them. */
+  lurking(owner: string): boolean {
+    return (this.lurk.get(owner) ?? 0) >= GUARD_GRACE_MS / 2;
+  }
+
+  /** How many statues the hunt began with. */
+  get hidCount(): number {
+    return this.hid;
   }
 
   /** Share of the hunt this player's statue stood for; 1 while it stands, 0 if they never had one. */
