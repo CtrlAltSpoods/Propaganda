@@ -20,7 +20,7 @@ import { createCollisionWorld, type CollisionWorld } from '../shared/physics/ind
 import { getProp } from '../shared/props/catalog.ts';
 import type { ClientMsg, PlayerSnap, SelfSnap, ServerMsg } from '../shared/protocol.ts';
 import { createRng } from '../shared/rng.ts';
-import type { ActiveProp, Ban, LoadedMap, Phase, Role, Vec3 } from '../shared/types.ts';
+import type { ActiveProp, Ban, LoadedMap, Phase, Role, RoomSettings, Vec3 } from '../shared/types.ts';
 import type { MapStore } from '../server/contracts.ts';
 import { createBot } from '../server/game/bots.ts';
 import { Room, type Link } from '../server/game/room.ts';
@@ -148,6 +148,8 @@ class Sim {
           if (mine) this.look = { yaw: mine.yaw, pitch: 0 };
           this.role = mine?.role ?? this.role;
         }
+        const role = msg.players.find((p) => p.id === this.id)?.role;
+        if (msg.self && role && role !== this.role) this.swap(role, msg.players.find((p) => p.id === this.id)!.yaw);
         this.self = msg.self;
         this.players = msg.players;
         if (msg.self && this.world) this.predictor.reconcile(this.world, msg.self.move, msg.self.ack, this.params(msg.self));
@@ -170,8 +172,24 @@ class Sim {
     }
   }
 
+  /** Caught, or caught someone, in a mode where that changes sides: a new body, as the real page treats it. */
+  private swap(role: Role, yaw: number): void {
+    this.role = role;
+    this.predictor.reset();
+    this.look = { yaw, pitch: 0 };
+    this.plan = null;
+    this.silentId = null;
+    this.disguised = false;
+    this.walkUntil = 0;
+  }
+
+  /** Blindfolded in the middle of the hunt. */
+  private folded(self: SelfSnap): boolean {
+    return this.role === 'hunter' && this.phase === 'hunting' && this.lastFrame < self.foldedUntil;
+  }
+
   private params(self: SelfSnap) {
-    return moveParams(this.role, getProp(this.map, self.prop), this.role === 'hunter' && this.phase === 'hiding');
+    return moveParams(this.role, getProp(this.map, self.prop), this.role === 'hunter' && (this.phase === 'hiding' || this.folded(self)));
   }
 
   private say(now: number, msg: ClientMsg): void {
@@ -201,7 +219,7 @@ class Sim {
       this.acc = 0;
       return;
     }
-    const hunting = this.phase === 'hunting' && this.role === 'hunter';
+    const hunting = this.phase === 'hunting' && this.role === 'hunter' && !this.folded(self);
     if (hunting) this.huntedMs += dt * 1000;
     let firing = false;
     let shotAt: Look | null = null;
@@ -425,7 +443,7 @@ export interface Outcome {
 }
 
 /** One match of 16 players on a built-in map. `cast` says who plays; the rest are honest. */
-export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: string; rounds?: number; huntSeconds?: number; profiles?: Profile[] } = {}): Promise<Outcome[]> {
+export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: string; rounds?: number; huntSeconds?: number; profiles?: Profile[]; settings?: Partial<RoomSettings> } = {}): Promise<Outcome[]> {
   const rng = createRng(seed);
   const def = builtinMap(opts.mapId ?? 'print_works')!;
   const loaded: LoadedMap = { def };
@@ -439,7 +457,7 @@ export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: stri
   const bans = new Map<string, Ban>();
   const settings = {
     ...DEFAULT_SETTINGS, mapId: def.id, maxPlayers: 16, rounds: opts.rounds ?? 6, hideSeconds: 10, huntSeconds: opts.huntSeconds ?? 90,
-    hunters: 8, caughtBecomeHunters: false, isPublic: false,
+    hunters: 8, caughtBecomeHunters: false, isPublic: false, ...opts.settings,
   };
   const room = new Room('SIMUL', settings, {
     maps, log: { info() {}, warn() {}, error(msg, extra) { console.error(msg, extra); } }, levels: createLevelBook({ now: () => t }),
