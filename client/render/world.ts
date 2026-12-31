@@ -544,9 +544,10 @@ export class World {
   /**
    * Lights the lamps that matter most seen from `cam`. `snap` switches at
    * once, for taking a probe's picture; otherwise a light fades out, moves and
-   * fades in.
+   * fades in. With `makeUp`, the lit lamps of a room also shine for the ones
+   * that got no light, so that its picture is not darker for having few lights.
    */
-  aimLamps(cam: Vec3, dt: number, snap = false): void {
+  aimLamps(cam: Vec3, dt: number, snap = false, makeUp = 0): void {
     if (!this.slots.length) return;
     if (this.zoneOf && this.spots.length && this.spots[0]!.zone < 0) for (const s of this.spots) s.zone = this.zoneOf(s.pos);
     this.lampTimer -= dt;
@@ -556,6 +557,11 @@ export class World {
       this.slots.forEach((s, i) => { s.want = next[i]!; });
     }
     this.frame++;
+    const zone = makeUp ? this.zoneOf?.(cam) ?? -1 : -1;
+    const lit = new Set(this.slots.map((s) => s.want));
+    let shining = 0, dark = 0;
+    if (zone >= 0) this.spots.forEach((l, i) => { if (l.zone === zone) lit.has(i) ? shining += l.intensity : dark += l.intensity; });
+    const more = shining > 0 ? 1 + Math.min(3, dark / shining) * makeUp : 1;
     this.slots.forEach((s, i) => {
       if (snap) {
         if (s.lamp !== s.want) this.place(s, s.want);
@@ -573,6 +579,7 @@ export class World {
       s.light.intensity = (spot?.intensity ?? 0) * s.fade;
       // A probe's picture is taken at the fire's middling strength.
       if (spot?.flicker) s.light.intensity *= snap ? 1 - spot.flicker / 2 : flicker(spot.flicker, this.clock, s.lamp);
+      if (more > 1 && spot?.zone === zone) s.light.intensity *= more;
       // People walk through lamplight, so shadows are redrawn, but in turns.
       if (i < this.shadowLights && (snap || (this.frame + i) % this.shadowEvery === 0)) s.light.shadow.needsUpdate = true;
     });

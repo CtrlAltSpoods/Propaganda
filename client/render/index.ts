@@ -59,14 +59,16 @@ interface RealSpec {
   /** Width of a probe's sharpest picture, and how often light bounces before it is kept. */
   probeSide: number;
   bounces: number;
+  /** How strongly a room's ambient light makes up for its lamps that get no light. */
+  makeUp: number;
   /** Strength of the corner shading. */
   shade: number;
 }
 
 const REAL: Record<Quality, RealSpec> = {
-  low: { lamps: 2, lampShadows: 0, lampShadowSize: 256, lampShadowEvery: 1, sunEvery: 0, probeSide: 64, bounces: 2, shade: 0 },
-  medium: { lamps: 5, lampShadows: 1, lampShadowSize: 512, lampShadowEvery: 2, sunEvery: 2, probeSide: 64, bounces: 3, shade: 0.85 },
-  high: { lamps: 8, lampShadows: 2, lampShadowSize: 1024, lampShadowEvery: 1, sunEvery: 1, probeSide: 128, bounces: 3, shade: 0.85 },
+  low: { lamps: 2, lampShadows: 0, lampShadowSize: 256, lampShadowEvery: 1, sunEvery: 0, probeSide: 64, bounces: 2, makeUp: 2, shade: 0 },
+  medium: { lamps: 5, lampShadows: 1, lampShadowSize: 512, lampShadowEvery: 2, sunEvery: 2, probeSide: 64, bounces: 3, makeUp: 0, shade: 0.85 },
+  high: { lamps: 8, lampShadows: 2, lampShadowSize: 1024, lampShadowEvery: 1, sunEvery: 1, probeSide: 128, bounces: 3, makeUp: 0, shade: 0.85 },
 };
 
 /** The most pixels the menu's scene may use to be drawn sharper than the quality setting asks. */
@@ -255,7 +257,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
         sky.mesh.updateMatrixWorld();
         const lit = fog.far;
         fog.far = 1e6;
-        s.world.aimLamps(at.toArray() as Vec3, 0, true);
+        s.world.aimLamps(at.toArray() as Vec3, 0, true, REAL[quality].makeUp);
         s.world.showAll();
         // The sun's shadows of the map alone: taken here, where nothing that moves is in the picture.
         if (bounce === 0 && i === 0) sun.shadow.needsUpdate = true;
