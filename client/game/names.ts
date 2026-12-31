@@ -7,8 +7,15 @@ export interface Viewer {
   playing: boolean;
   /** Here to watch, not a player. */
   watching: boolean;
-  /** RoomSettings.propNames */
+  /** RoomSettings.propNames, and not RoomSettings.hideProps. */
   propNames: boolean;
+}
+
+/** Whether the interface may say who is speaking. A voice with a place in the map would name the object it comes from. */
+export function namesSpeaker(mine: Role | undefined, watching: boolean, hideProps: boolean, speaker: { role: Role; flat: boolean }): boolean {
+  if (speaker.flat || mine === 'spectator') return true;
+  if (watching) return speaker.role === 'hunter';
+  return speaker.role === mine && !(mine === 'prop' && hideProps);
 }
 
 /**

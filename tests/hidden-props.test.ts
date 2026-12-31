@@ -143,6 +143,32 @@ describe('hiding blind', () => {
     expect(Object.keys(mate.snap.decoys[0]!).sort()).toEqual(['id', 'pos', 'prop', 'yaw']);
   });
 
+  it('lets a prop copy a disguised player in the hunt, but never feel for one while hiding', async () => {
+    const { s, prop, mate } = await round();
+    prop.say({ t: 'disguise', propIndex: 0 });
+    s.run(400);
+    expect(prop.snap.self!.prop).toBe('crate');
+    // The mate walks out of reach of the crate itself, and the prop comes along.
+    for (const c of [prop, mate]) {
+      for (let i = 0; i < 90; i++) {
+        c.say({ t: 'input', cmds: [{ seq: ++c.seq, mx: 0, mz: -1, yaw: 0, pitch: 0, buttons: 0 }] });
+        s.run(1);
+      }
+    }
+    expect(mate.at[2] + 12).toBeGreaterThan(5.5);
+    mate.say({ t: 'disguise', propIndex: 0 });
+    s.run(400);
+    expect(mate.snap.self!.prop).toBeNull();
+    s.run(9_000);
+    expect(mate.room.phase).toBe('hunting');
+    mate.say({ t: 'disguise', propIndex: 1 }); // nobody here is a barrel
+    s.run(400);
+    expect(mate.snap.self!.prop).toBeNull();
+    mate.say({ t: 'disguise', propIndex: 0 });
+    s.run(400);
+    expect(mate.snap.self!.prop).toBe('crate');
+  });
+
   it('moves two props out of each other before anyone is shown them', async () => {
     const { s, hunter, prop, mate } = await round();
     for (const c of [prop, mate]) c.say({ t: 'disguise', propIndex: 0 });

@@ -30,7 +30,8 @@ Players hear each other by voice, louder the closer they are in the map.
 | Spectators, while hiding or hunting | They hear each other everywhere, and players still in the round near their camera, but no props while those hide. No player hears them. |
 
 The interface names who is speaking only for the lobby, for one's own side and
-for those watching. A hunter hears a hidden prop but is not told whose voice it is.
+for those watching. A hunter hears a hidden prop but is not told whose voice it is. Nor is another prop,
+in the hunt, while the host hides props from each other (`hideProps`).
 
 ## How it travels
 

@@ -11,6 +11,7 @@ import { Game } from './game/game.ts';
 import { createInput, type Action } from './game/input.ts';
 import { createTouchControls } from './game/touch.ts';
 import { createMapLoader } from './game/maps.ts';
+import { namesSpeaker } from './game/names.ts';
 import { loadSettings, sanitiseSettings, saveSettings } from './game/settings.ts';
 import { api, mapFileUrl } from './net/api.ts';
 import { wantsLite } from './net/packs.ts';
@@ -94,7 +95,7 @@ function showVoice(): void {
     const w = room?.watchers.find((q) => q.id === s.id);
     if (w) speakers.push(w.name);
     const p = room?.players.find((q) => q.id === s.id);
-    if (p && (s.flat || p.role === mine || mine === 'spectator' || (watching && p.role === 'hunter'))) speakers.push(p.name);
+    if (p && namesSpeaker(mine, watching, room?.settings.hideProps ?? true, { role: p.role, flat: s.flat })) speakers.push(p.name);
   }
   const view: VoiceView = {
     support: state.support, mic: state.mic, talking: state.talking, hold: !touch.on && settings.voiceMode === 'push',

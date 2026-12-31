@@ -9,7 +9,7 @@ import { activeProps } from '../../shared/maps/index.ts';
 import { createCollisionWorld, type CollisionWorld } from '../../shared/physics/index.ts';
 import { getProp } from '../../shared/props/catalog.ts';
 import type { CameraSnap, ClientMsg, GameEvent, SelfSnap, ServerMsg } from '../../shared/protocol.ts';
-import type { Decoy, LoadedMap, MoveParams, Phase, PropChoices, Role, RoomState, Vec3 } from '../../shared/types.ts';
+import type { ActiveProp, Decoy, LoadedMap, MoveParams, Phase, PropChoices, Role, RoomState, Vec3 } from '../../shared/types.ts';
 import type { AudioEngine, ClientSettings, GameRenderer, Hud, RenderPlayer, Ui } from '../contracts.ts';
 import type { ServerClock } from '../net/clock.ts';
 import { StreamClock } from '../net/clock.ts';
@@ -18,6 +18,7 @@ import { Predictor } from '../net/predict.ts';
 import { FIRST_PERSON_PITCH, ORBIT_DISTANCE, ORBIT_PITCH, aimOrigin, applyLook, flyStep, orbitCamera, type Flight, type Look } from './camera.ts';
 import type { Action, Input } from './input.ts';
 import { showsName } from './names.ts';
+import { pickTarget, type Standing, type Target } from './target.ts';
 import type { VoiceScene } from '../voice/index.ts';
 
 type Msg<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;
@@ -73,6 +74,9 @@ export class Game {
   private readonly stream = new StreamClock();
   private self: SelfSnap | null = null;
   private decoys: Decoy[] = [];
+  private active: ActiveProp[] = [];
+  /** Decoys and disguised players, where they were last drawn. */
+  private standing: Standing[] = [];
 
   private look: Look = { yaw: 0, pitch: 0 };
   private needLook = true;
@@ -170,6 +174,7 @@ export class Game {
       this.world?.dispose();
       this.world = world;
       this.map = map;
+      this.active = active;
       await this.deps.renderer.loadMap(map, active);
       if (token !== this.loadToken) return;
       this.loaded = true;
@@ -320,7 +325,7 @@ export class Game {
       case 'fire':
       case 'use': {
         const target = this.findTarget();
-        if (target >= 0) send({ t: 'disguise', propIndex: target });
+        if (target) send({ t: 'disguise', propIndex: target.index });
         else if (action.a === 'use') refuse();
         break;
       }
@@ -394,7 +399,7 @@ export class Game {
     // Everyone else, as they were a moment ago.
     const streamNow = this.stream.now();
     const others = streamNow === null ? [] : this.interp.sample(streamNow - INTERP_MS).filter((p) => p.id !== selfId);
-    const viewer = { role: this.role, playing: !!self, watching, propNames: room?.settings.propNames ?? true };
+    const viewer = { role: this.role, playing: !!self, watching, propNames: room ? room.settings.propNames && !room.settings.hideProps : true };
     const players: RenderPlayer[] = others.map((p) => ({
       id: p.id, name: this.nameOf(p.id), pos: p.p, yaw: p.yaw, pitch: p.pitch, role: p.role, prop: p.prop,
       ...(p.role === 'hunter' && { hunter: this.deps.room()?.players.find((q) => q.id === p.id)?.hunter }),
@@ -402,10 +407,11 @@ export class Game {
       showName: showsName(viewer, p.role),
     }));
     this.footsteps(dt, others);
+    this.standing = [...this.decoys, ...others.flatMap((p) => (p.prop ? [{ prop: p.prop, pos: p.p, yaw: p.yaw }] : []))];
 
     // Camera.
     let camera: Vec3;
-    let highlight = -1;
+    let highlight: Target | null = null;
     let spectating: string | null = null;
     if (self && selfPos) {
       const prop = this.role === 'prop' ? getProp(map, self.prop) : null;
@@ -464,7 +470,8 @@ export class Game {
       decoys: this.decoys,
       cameras: this.cameras.filter((c) => c.id !== selfId)
         .map((c) => ({ id: c.id, name: (room?.watchers.find((w) => w.id === c.id) ?? room?.players.find((p) => p.id === c.id))?.name ?? 'Spectator', pos: c.p, yaw: c.yaw, pitch: c.pitch })),
-      highlightProp: highlight,
+      highlightProp: highlight?.index ?? -1,
+      ...(highlight?.at && { highlightAt: highlight.at }),
       viewModel: firstPerson,
     });
 
@@ -472,7 +479,7 @@ export class Game {
     const secondsLeft = this.phaseEndsAt > 0 ? Math.max(0, Math.ceil((this.phaseEndsAt - now) / 1000)) : 0;
     this.countdown(secondsLeft);
     const disguise = self && this.role === 'prop' ? getProp(map, self.prop) : null;
-    const target = highlight >= 0 ? getProp(map, map.def.props[highlight]?.prop ?? null) : null;
+    const target = highlight ? getProp(map, map.def.props[highlight.index]?.prop ?? null) : null;
     const blindMs = self ? self.blindedUntil - now : 0;
     return {
       role: this.role,
@@ -577,23 +584,19 @@ export class Game {
   }
 
   /**
-   * The real prop under the crosshair that is close enough to copy, or -1.
+   * What is under the crosshair and close enough to copy.
    * With no arguments it works from the last drawn camera.
    */
-  private findTarget(camera?: Vec3, target?: Vec3, selfPos?: Vec3): number {
+  private findTarget(camera?: Vec3, target?: Vec3, selfPos?: Vec3): Target | null {
     const map = this.map, world = this.world, self = this.self;
-    if (!map || !world || !self) return -1;
+    if (!map || !world || !self) return null;
     const pos = selfPos ?? this.predictor.view(this.acc / STEP);
     const eye = eyeHeight(getProp(map, self.prop));
     const pivot = target ?? [pos[0], pos[1] + eye + ORBIT_LIFT, pos[2]];
     const cam = camera ?? this.lastCamera ?? pivot;
     const { origin, dir } = aimOrigin(cam, this.look, pivot);
     const hit = world.raycast(origin, dir, DISGUISE_RANGE + 2);
-    if (!hit || hit.propIndex < 0) return -1;
-    const placed = map.def.props[hit.propIndex];
-    if (!placed || placed.prop === self.prop) return -1;
-    const d = Math.hypot(placed.pos[0] - pos[0], placed.pos[1] - pos[1], placed.pos[2] - pos[2]);
-    return d <= DISGUISE_RANGE ? hit.propIndex : -1;
+    return pickTarget(origin, dir, hit, pos, self.prop, map, this.active, this.standing);
   }
 
   private pickSpectated<T extends { id: string; role: Role }>(others: T[]): T | null {

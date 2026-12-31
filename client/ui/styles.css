@@ -68,6 +68,7 @@
 .ui .field-row { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(120px, 1.3fr) 56px; align-items: center; gap: 12px; min-height: 40px; font-weight: 400; }
 .ui .field-row output { font-variant-numeric: tabular-nums; text-align: right; }
 .ui .field-row.check { grid-template-columns: 1fr auto; }
+.ui .field-row.moot { opacity: .55; }
 
 /* ---- boot and title */
 .ui .boot { display: grid; place-content: center; justify-items: center; gap: 16px; background: var(--red); color: var(--cream); font-size: 20px; }

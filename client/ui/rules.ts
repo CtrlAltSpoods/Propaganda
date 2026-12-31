@@ -1,7 +1,7 @@
 /** The room's rules as controls. Shared by the lobby and the host menu, so both say and do the same. */
 import type { RoomSettings } from '../../shared/types.ts';
 import type { Ctx } from './context.ts';
-import { disable, h, show, text } from './dom.ts';
+import { disable, flag, h, show, text } from './dom.ts';
 import { settingText, stepSetting, type NumberSetting } from './format.ts';
 
 const NUMBERS: Record<NumberSetting, string> = {
@@ -10,7 +10,7 @@ const NUMBERS: Record<NumberSetting, string> = {
 const CHECKS = {
   isPublic: 'Anyone can join', locked: 'Lock the room to new players',
   allowSpectators: 'Allow spectators (Discord sign-in only)', caughtBecomeHunters: 'Caught props become hunters',
-  propNames: 'Props see each other\'s names',
+  hideProps: 'Hide props from each other', propNames: 'Props see each other\'s names',
 };
 type CheckSetting = keyof typeof CHECKS;
 export type RuleKey = NumberSetting | CheckSetting;
@@ -66,8 +66,15 @@ export function ruleControls(ctx: Ctx, onDraw: () => void = () => {}) {
   }
   function check(key: CheckSetting): HTMLElement {
     const input = h('input', { type: 'checkbox', onchange: () => change({ [key]: input.checked }) });
-    drawn.push((s, mine) => { input.checked = s[key]; disable(input, !mine); });
-    return h('label', { class: 'field-row check' }, h('span', {}, CHECKS[key]), input);
+    const row = h('label', { class: 'field-row check' }, h('span', {}, CHECKS[key]), input);
+    drawn.push((s, mine) => {
+      // Hidden props have no names either, so then there is nothing to choose.
+      const moot = key === 'propNames' && s.hideProps;
+      input.checked = s[key] && !moot;
+      disable(input, !mine || moot);
+      flag(row, 'moot', moot);
+    });
+    return row;
   }
 
   return {

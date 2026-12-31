@@ -88,7 +88,7 @@ try {
   const all = [ann, bob, tia, tom];
   await ann.page.getByRole('button', { name: 'Create a private room' }).click();
   await ann.page.locator('.lobby').waitFor();
-  await say(ann, { t: 'settings', settings: { hunters: 1, bots: 0, hideSeconds: 30 } });
+  await say(ann, { t: 'settings', settings: { hunters: 1, bots: 0, hideSeconds: 30, hideProps: false } });
   if (process.env.MAP) await say(ann, { t: 'settings', settings: { mapId: BUILTIN_MAPS.find((m) => m.name === process.env.MAP)!.id } });
   const code = await ann.page.locator('strong.code').innerText();
   await Promise.all(all.slice(1).map((p) => say(p, { t: 'join', code })));
@@ -155,6 +155,9 @@ try {
   await tidy('flying');
 
   // ---- who sees what
+  check('nobody is sent another\'s camera while they hide', props.every((p) => p.got.filter((m) => m.t === 'snap').every((m) => m.cameras.length === 0)));
+  await hunter.page.locator('.blindfold').waitFor({ state: 'hidden', timeout: 40_000 });
+  await hunter.page.waitForTimeout(500);
   const seen = (p: Player) => last(p, 'snap').cameras.map((c: any) => c.id);
   check('each prop is sent the other\'s camera', seen(keys).includes(id(finger)) && seen(finger).includes(id(keys)));
   const third = props.find((p) => p !== keys && p !== finger)!;
@@ -203,8 +206,6 @@ try {
     }
   });
   check(`a camera that comes near meanwhile still carries its name (${met.join(', ')}; it came from ${away.toFixed(1)} m)`, met.length > 0 && met.every((n) => n === keys.name));
-  await hunter.page.locator('.blindfold').waitFor({ state: 'hidden', timeout: 40_000 });
-  await hunter.page.waitForTimeout(500);
   check('the hunter has never been sent a camera', hunter.got.filter((m) => m.t === 'snap').every((m) => m.cameras.length === 0));
 
   // ---- taunts

@@ -296,7 +296,12 @@ export interface RoomSettings {
   locked: boolean;
   /** Lets people signed in with Discord watch without playing. The host must turn it on. */
   allowSpectators: boolean;
-  /** Props see each other's name tags. Spectators see them, and flying cameras keep theirs, either way. Counts at once, also during a match. */
+  /**
+   * To a prop, the other props are plain furniture: no name tags, not even with `propNames` on, and their flying
+   * cameras are not sent. They know no more than a hunter does. Counts at once, also during a match.
+   */
+  hideProps: boolean;
+  /** Props see each other's name tags, unless `hideProps` is on. Spectators see them, and flying cameras keep theirs, either way. Counts at once, also during a match. */
   propNames: boolean;
 }
 

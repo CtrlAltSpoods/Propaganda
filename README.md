@@ -124,8 +124,9 @@ On a touch screen everything has a button.
 - **The host** can kick, ban, mute or hand over the room, lock it, end or restart a round, and choose the next map without
   stopping the match. Open the menu with <kbd>H</kbd>.
 - **The admin** of the server sees every ban, and can lift it or extend it to the whole server.
-- **Name tags:** the host can stop props from seeing each other's names. Spectators still see them, and
-  flying cameras keep their names.
+- **Hidden props:** nobody sees where the others hide. In the hunt other props look like ordinary furniture to a prop,
+  so a caught prop who joins the hunters gives nobody away. The host can switch that off, with or without name tags.
+  Spectators always see the names.
 - **The host comes back:** if the host drops out, someone else stands in until they rejoin.
 - **Discord only:** with Discord sign-in set up, the admin can turn off guest play.
 - **Custom sounds:** the admin can replace the music, taunts, alerts and effects with MP3, M4A or WAV files, and rename
