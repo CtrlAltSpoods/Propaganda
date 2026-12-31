@@ -86,8 +86,8 @@ interface Egg {
   id: number;
   spot: EggSpot;
   thief: string | null;
-  /** 0 - 1 */
-  done: number;
+  /** When the thief began. */
+  since: number;
   guarded: number;
 }
 
@@ -126,11 +126,10 @@ export class Heist {
     for (const e of this.eggs) {
       if (e.thief !== id) continue;
       e.thief = null;
-      e.done = 0;
     }
   }
 
-  /** Moves the heist on by `dt` seconds. Returns what was stolen in that time. */
+  /** Moves the heist on by `dt` seconds, to `now`. Returns what was stolen in that time. */
   tick(now: number, dt: number, thieves: readonly Thief[], hunters: readonly Vec3[]): Theft[] {
     const thefts: Theft[] = [];
     /** Nobody steals two eggs at a time. */
@@ -142,18 +141,17 @@ export class Heist {
       if (e.thief && !thief) {
         taken.delete(e.thief);
         e.thief = null;
-        e.done = 0;
       }
       if (!thief) {
         thief = thieves.find((t) => !taken.has(t.id) && this.reaches(t, pos));
         if (thief) {
           taken.add(thief.id);
           e.thief = thief.id;
+          e.since = now;
         }
       }
       if (thief) {
-        e.done += (dt * 1000) / STEAL_MS;
-        if (e.done >= 1 && !this.won) {
+        if (now - e.since >= STEAL_MS && !this.won) {
           this.stolen++;
           thefts.push({ by: thief.id, pos });
           this.clear(e, now);
@@ -167,7 +165,7 @@ export class Heist {
     while (this.due.length && now >= this.due[0]!) {
       const spot = this.choose(hunters);
       this.due.shift();
-      if (spot) this.eggs.push({ id: ++this.seq, spot, thief: null, done: 0, guarded: 0 });
+      if (spot) this.eggs.push({ id: ++this.seq, spot, thief: null, since: 0, guarded: 0 });
       else this.due.push(now + 1000); // hunters everywhere: try again in a moment
     }
     return thefts;
@@ -210,7 +208,7 @@ export class Heist {
       eggs: this.eggs.map((e): EggSnap => ({
         id: e.id, p: e.spot.pos,
         ...(e.thief && (!eye || dist(eye, e.spot.pos) <= ROCK_RANGE) && { busy: true as const }),
-        ...(e.thief === id && { mine: Math.round(Math.min(1, e.done) * 100) / 100 }),
+        ...(e.thief === id && { mine: Math.round(e.since + STEAL_MS) }),
       })),
     };
   }

@@ -15,6 +15,7 @@ import { wantsLite } from '../net/packs.ts';
 import { createAssetSheet, disposeObject } from './assets.ts';
 import { Cast, hunterFigure } from './characters.ts';
 import { Effects } from './effects.ts';
+import { Eggs } from './eggs.ts';
 import { loadGlbVisual } from './glb.ts';
 import { hunterKit, hunterOf } from './hunters/index.ts';
 import { Icons } from './icons.ts';
@@ -81,6 +82,8 @@ interface Stage {
   world: World;
   cast: Cast;
   effects: Effects;
+  /** Prop Heist: made with the first frame that has any. */
+  eggs: Eggs | null;
   glb: GlbVisual | null;
   env: THREE.WebGLRenderTarget | null;
   /** A realistic map's ambient light: pictures of its own lit rooms. No other ambient light is added. */
@@ -245,6 +248,8 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
         at.set(...probes.specs[i]!.pos);
         // Only the map itself: players and effects come and go.
         s.cast.group.visible = s.effects.group.visible = false;
+        const eggs = s.eggs?.group, shown = eggs?.visible ?? false;
+        if (eggs) eggs.visible = false;
         sky.mesh.position.copy(at);
         sky.mesh.scale.setScalar(camera.far * 0.9);
         sky.mesh.updateMatrixWorld();
@@ -259,6 +264,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
         cube.dispose();
         fog.far = lit;
         s.cast.group.visible = s.effects.group.visible = true;
+        if (eggs) eggs.visible = shown;
         // The wait for the pictures is also spent working out which rooms see which.
         if (s.sight && !s.sight.done) s.sight.step(30);
         if (probes.count > 2) await new Promise((done) => setTimeout(done));
@@ -272,6 +278,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
     scene.remove(stage.world.group, stage.cast.group, stage.effects.group);
     overlay.remove(stage.cast.tags);
     stage.effects.dispose();
+    stage.eggs?.dispose();
     stage.cast.dispose();
     stage.world.dispose();
     stage.mats.dispose();
@@ -353,7 +360,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
       weather.setQuality(quality);
       scene.add(weather.mesh);
     }
-    stage = { map, style, mats, world, cast: actors, effects, glb, env, probes, sight, weather };
+    stage = { map, style, mats, world, cast: actors, effects, eggs: null, glb, env, probes, sight, weather };
     scene.add(world.group, actors.group, effects.group);
     overlay.add(actors.tags);
     fit(true);
@@ -385,6 +392,12 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
         stage.world.cull(eye);
       }
       stage.cast.update(frame?.players ?? [], frame?.decoys ?? [], dt, camera, frame?.cameras);
+      if (frame?.eggs?.length && !stage.eggs) {
+        stage.eggs = new Eggs(stage.mats, isRealistic(stage.map.def));
+        stage.probes?.patchAll(stage.eggs.group);
+        scene.add(stage.eggs.group);
+      }
+      stage.eggs?.update(frame?.eggs ?? [], dt);
       stage.effects.update(dt);
     }
     const falling = stage?.weather;
@@ -548,7 +561,7 @@ export function createRenderer(canvas: HTMLCanvasElement): GameRenderer {
         const probes = new Probes(old.specs, s.map.def.bounds, REAL[q].probeSide, old.cover);
         probes.begin(gl);
         s.probes = probes;
-        for (const root of [s.world.group, s.cast.group, s.effects.group]) probes.patchAll(root);
+        for (const root of [s.world.group, s.cast.group, s.effects.group, ...(s.eggs ? [s.eggs.group] : [])]) probes.patchAll(root);
         for (const m of [s.mats.opaque, s.mats.glass]) probes.patch(m);
         s.cast.dress = (o) => probes.patchAll(o);
         old.dispose();

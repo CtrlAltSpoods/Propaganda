@@ -11,15 +11,15 @@ const MOST = 12;
 /** Height of the middle of the egg, where the thief's sparks fly from. */
 export const EGG_MIDDLE = 0.36;
 const EGG_HEIGHT = 0.44;
-const SEAT = 0.13;
+const SEAT = 0.11;
 
 /** `real` maps get rounder shapes and quieter colours. */
 export function cushionParts(real: boolean): Part[] {
   const seg = real ? 28 : 10;
   const cloth = real ? '#7d1a1c' : INK.red, cord = real ? '#a57c2e' : INK.mustard;
   return [
-    { shape: 'sphere', size: [0.56, 0.2, 0.56], pos: [0, 0.1, 0], color: cloth, seg },
-    { shape: 'torus', size: [0.57, 0.035, 0.57], pos: [0, 0.1, 0], color: cord, seg },
+    { shape: 'sphere', size: [0.56, 0.2, 0.56], pos: [0, 0.08, 0], color: cloth, seg },
+    { shape: 'torus', size: [0.57, 0.035, 0.57], pos: [0, 0.08, 0], color: cord, seg },
   ];
 }
 

@@ -151,6 +151,11 @@ export interface BotView {
   /** The real props a prop player may copy. */
   props: readonly ActiveProp[];
   decoys: readonly Decoy[];
+  /**
+   * For props, in modes that send them about: a place they can see and have business at. They sneak there and stay
+   * beside it until it changes, hiding in between. Null while there is none; absent in modes without errands.
+   */
+  errand?: readonly [number, number, number] | null;
 }
 
 export interface BotBrain {

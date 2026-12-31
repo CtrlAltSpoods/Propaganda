@@ -36,7 +36,7 @@ export interface EggSnap {
   p: Vec3;
   /** It rocks, because someone near the receiver is stealing it. */
   busy?: true;
-  /** The receiver is stealing it, and is this far on, 0 - 1. */
+  /** The receiver is stealing it, and has it at this server time (ms). */
   mine?: number;
 }
 

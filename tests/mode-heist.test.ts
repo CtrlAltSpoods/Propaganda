@@ -107,7 +107,7 @@ describe('hunters', () => {
     expect(busy('h', [at[0], 0, ROCK_RANGE - 1])).toBe(1);
     expect(busy('h', [at[0], 0, ROCK_RANGE + 1])).toBe(0);
     expect(busy('w', null)).toBe(1);
-    expect(heist.snap('a', at).eggs[0]!.mine).toBeCloseTo(0.5, 1);
+    expect(heist.snap('a', at).eggs[0]!.mine).toBeCloseTo(1020 + STEAL_MS, -2);
     expect(JSON.stringify(heist.snap('h', at))).not.toMatch(/mine|"a"/);
   });
 });
