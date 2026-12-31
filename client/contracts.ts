@@ -107,7 +107,7 @@ export interface GlbVisual {
 export type Sfx =
   | 'ui_hover' | 'ui_click' | 'ui_error' | 'countdown' | 'round_start' | 'hunt_start'
   | 'win' | 'lose' | 'shot' | 'shot_wrong' | 'hit' | 'hurt' | 'caught' | 'hunter_down'
-  | 'disguise' | 'decoy' | 'decoy_break' | 'leaflets' | 'megaphone' | 'footstep' | 'jump' | 'land' | 'lock' | 'cheater';
+  | 'disguise' | 'decoy' | 'decoy_break' | 'leaflets' | 'megaphone' | 'footstep' | 'jump' | 'land' | 'lock' | 'cheater' | 'music_stop';
 
 export interface AudioEngine {
   /** Call from the first user gesture. */
@@ -120,6 +120,8 @@ export interface AudioEngine {
   /** One of TAUNT_COUNT comic taunts, 0-based. */
   taunt(id: number, pos: Vec3): void;
   music(track: 'menu' | 'hiding' | 'hunting' | 'none'): void;
+  /** The tune of Musical Chairs, which takes the music's place while it is on. `ready` prepares it, so that it can start on time. */
+  tune(state: 'ready' | 'on' | 'off'): void;
   /** The admin's own sounds. Each plays once it has loaded; until then, or if it cannot, the default does. */
   setCustomSounds(sounds: CustomSounds): void;
   /** Rejects, with a message fit to show, a file that this browser cannot play or that does not suit the sound. */
@@ -218,6 +220,9 @@ export interface Hud {
   modeHud?: ModeHud | null;
   /** What the server last sent this player of the mode's state. */
   modeView?: ModeView | null;
+  /** Server time in ms, and where this player's own body stands, for modes that need them. */
+  now?: number;
+  pos?: Vec3 | null;
 }
 
 export interface UiState {

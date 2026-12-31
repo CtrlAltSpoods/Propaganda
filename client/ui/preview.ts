@@ -2,6 +2,8 @@
  * Every screen with made-up state, without a server. Development only: it is
  * not part of the build. Open /ui/preview.html?s=hunt&bg=bright after `npx vite`.
  */
+import type { ChairsView } from '../../shared/modes/musical_chairs.ts';
+import { CLIENT_MODES } from '../modes/index.ts';
 import { DEFAULT_SETTINGS } from '../../shared/constants.ts';
 import { BUILTIN_MAPS, summarise } from '../../shared/maps/index.ts';
 import type { CustomSounds } from '../../shared/sounds.ts';
@@ -61,6 +63,16 @@ const hud: Hud = {
 const hunter: Partial<Hud> = { role: 'hunter', prop: null, target: null, hp: 24, maxHp: 100, megaphoneIn: 21 };
 const game = (h: Partial<Hud> = {}, more: Partial<UiState> = {}): Partial<UiState> => ({ screen: 'game', hud: { ...hud, ...h }, ...more });
 
+/** Musical Chairs, with the music stopping or starting in so many ms. */
+const chairs = (h: Partial<Hud>, stops: number, starts: number) => {
+  const view: ChairsView = {
+    id: 'musical_chairs', endsAt: stops && 100_000 + stops, nextAt: starts && 100_000 + starts,
+    seat: stops && h.role !== 'hunter' ? { pos: [0, 0, 0], prop: 'crate' } : null,
+  };
+  const full: Hud = { ...hud, now: 100_000, mode: 'musical_chairs', modeView: view, ...h };
+  return game({ ...full, modeHud: CLIENT_MODES.musical_chairs.hud!(full, view, { selfId: 'g_me', room: null, now: 100_000, phaseEndsAt: 160_000 }) });
+};
+
 const scenes: Record<string, Partial<UiState>> = {
   boot: { screen: 'boot' },
   title: { screen: 'title' },
@@ -75,6 +87,13 @@ const scenes: Record<string, Partial<UiState>> = {
   hunt_leaflets: game({ ...hunter, blinded: 0.8 }),
   out: game({ alive: false, spectating: 'Sideboard Sid' }),
   fly: game({ flying: true, locked: true, target: null }),
+  chairs_hide: chairs({ phase: 'hiding' }, 0, 0),
+  chairs_wait: chairs({}, 0, 22_400),
+  chairs: chairs({ autoTauntIn: 0, pos: [3.4, 0, 0] }, 11_200, 0),
+  chairs_late: chairs({ prop: { id: 'crate', name: 'Crate' }, pos: [0, 0, 0] }, 3200, 0),
+  chairs_done: chairs({ autoTauntIn: 0, target: null, pos: [9, 0, 0] }, 6200, 0),
+  hunt_chairs: chairs(hunter, 8100, 0),
+  hunt_chairs_cover: chairs({ ...hunter, blinded: 1 }, 13_100, 0),
   watch: game({ role: 'spectator', alive: false, watching: true, prop: null, target: null }),
   watch_hiding: game({ role: 'spectator', alive: false, watching: true, prop: null, target: null, phase: 'hiding' }),
   watch_lobby: { screen: 'lobby' },

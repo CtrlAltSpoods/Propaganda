@@ -993,6 +993,12 @@ export class Room {
         if (spawn) room.place(p as Member, spawn);
         else room.respawn(p as Member);
       },
+      land: (p) => room.land(p as Member),
+      taunt: (p) => room.taunt(p as Member, Math.floor(room.deps.rng() * TAUNT_COUNT), true, room.deps.now()),
+      loseTrack: (p) => void room.objectKeys.delete(`m${p.id}`),
+      putOut(p) {
+        if (p.inRound && p.alive && p.role === 'prop') room.caught(p as Member, null);
+      },
       endRound: (result) => room.endRound(result),
       changed() { room.dirty = true; },
     };
@@ -1638,7 +1644,7 @@ export class Room {
           return;
         case 'fly':
           if (!msg.on) return this.land(m);
-          if (m.flying || !m.prop) return;
+          if (m.flying || !m.prop || this.mode.mayFly?.(m) === false) return;
           if (!m.locked) m.lockedYaw = m.yaw;
           m.locked = m.flying = true;
           return;
@@ -1662,7 +1668,7 @@ export class Room {
           m.leaflets--;
           for (const h of this.members.values()) {
             if (h.inRound && h.alive && h.role === 'hunter' && dist(h.move.pos, pos) <= LEAFLET_RADIUS) {
-              h.blindedUntil = now + LEAFLET_BLIND_MS;
+              h.blindedUntil = Math.max(h.blindedUntil, now + LEAFLET_BLIND_MS);
             }
           }
           this.emit({ e: 'leaflets', by: m.id, pos: v3(pos) });
@@ -1834,16 +1840,19 @@ export class Room {
     return verdict;
   }
 
-  private caught(victim: Member, by: Member): void {
-    this.emit({ e: 'caught', victim: victim.id, by: by.id, pos: v3(victim.move.pos), prop: victim.prop?.id ?? null });
+  /** `by` is null when a game mode put the prop out. */
+  private caught(victim: Member, by: Member | null): void {
+    this.emit({ e: 'caught', victim: victim.id, by: by?.id ?? null, pos: v3(victim.move.pos), prop: victim.prop?.id ?? null });
     this.dirty = true;
-    if (this.mode.catch?.(victim, by)) return;
-    by.score += SCORE_CATCH;
-    by.catches++;
-    if (victim.brain) by.tally.bots++;
-    else by.tally.people++;
+    if (by) {
+      if (this.mode.catch?.(victim, by)) return;
+      by.score += SCORE_CATCH;
+      by.catches++;
+      if (victim.brain) by.tally.bots++;
+      else by.tally.people++;
+      by.hp = Math.min(HUNTER_HP, by.hp + CATCH_HEAL);
+    }
     victim.tally.hid = (this.deps.now() - this.huntingSince) / 1000 / this.rules.huntSeconds;
-    by.hp = Math.min(HUNTER_HP, by.hp + CATCH_HEAL);
     victim.hp = 0;
     victim.alive = false;
     victim.prop = null;
@@ -1862,7 +1871,7 @@ export class Room {
       this.respawn(victim);
     }
     this.dirty = true;
-    this.mode.caught?.(victim, by);
+    if (by) this.mode.caught?.(victim, by);
   }
 
   // ------------------------------------------------------------- snapshots

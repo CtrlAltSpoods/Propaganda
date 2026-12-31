@@ -73,6 +73,7 @@ export class Game {
   /** The round's game mode, and its state as the server last sent it. */
   private modeId: ModeId = 'classic';
   private modeView: ModeView | null = null;
+  private tune: 'ready' | 'on' | 'off' = 'off';
 
   private readonly predictor = new Predictor();
   private readonly interp = new InterpBuffer();
@@ -140,6 +141,7 @@ export class Game {
 
   private clearRound(): void {
     this.modeView = null;
+    this.playTune('off');
     this.self = null;
     this.decoys = [];
     this.interp.clear();
@@ -524,8 +526,11 @@ export class Game {
       ping: Math.round(clock.rtt),
       mode: this.modeId,
       modeView: this.modeView,
+      now,
+      pos: self ? selfPos : null,
     };
     hud.modeHud = CLIENT_MODES[this.modeId]?.hud?.(hud, this.modeView, { selfId, room, now, phaseEndsAt: this.phaseEndsAt }) ?? null;
+    this.playTune(hud.modeHud?.tune ?? 'off');
     this.countdown(hud.modeHud?.secondsLeft ?? secondsLeft);
     return hud;
   }
@@ -682,6 +687,13 @@ export class Game {
         this.strides.set(p.id, t);
       }
     }
+  }
+
+  /** The tune of a game mode. It ends with the round, and when the player leaves. */
+  private playTune(state: 'ready' | 'on' | 'off'): void {
+    if (state === this.tune) return;
+    this.tune = state;
+    this.deps.audio.tune(state);
   }
 
   /** Ticks down the last seconds of hiding and of the hunt. */

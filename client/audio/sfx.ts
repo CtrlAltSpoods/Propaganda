@@ -6,7 +6,7 @@ import { Clip, glide, loudness, midi, type Samples } from './dsp.ts';
 
 /** Not part of the world: these ignore the map's echoes and tone. */
 export const INTERFACE_SOUNDS: ReadonlySet<Sfx> = new Set([
-  'ui_hover', 'ui_click', 'ui_error', 'countdown', 'round_start', 'hunt_start', 'win', 'lose', 'cheater',
+  'ui_hover', 'ui_click', 'ui_error', 'countdown', 'round_start', 'hunt_start', 'win', 'lose', 'cheater', 'music_stop',
 ]);
 
 export interface Sound {
@@ -153,6 +153,17 @@ export const SFX: Record<Sfx, Sound> = {
       for (let i = 0; i < 9; i++) bell(c, 2.92 + rng() * 0.45, 1500 + rng() * 2200, 0.03, knock * 0.22);
       thud(c, 5.3, 62, 0.08, knock);
       return wood(thud(c, 6, 95, 0.05, knock), 6, 240, knock * 0.6);
+    },
+  }),
+
+  music_stop: sound({
+    // The needle is dragged off the record, and a whistle blows.
+    level: 0.22,
+    make: (rng) => {
+      const c = new Clip(1.1, rng)
+        .noise({ dur: 0.16, a: 0.004, r: 0.03, gain: 1, filter: { kind: 'band', q: 2.2, f: glide(900, 4200, 0.14) } })
+        .noise({ at: 0.17, dur: 0.22, a: 0.004, r: 0.05, gain: 0.9, filter: { kind: 'band', q: 2.2, f: glide(3800, 500, 0.2) } });
+      return c.tone({ at: 0.45, dur: 0.5, f: 2350, a: 0.015, r: 0.08, vib: [28, 0.03], gain: 0.55 });
     },
   }),
 

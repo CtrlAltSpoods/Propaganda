@@ -29,6 +29,8 @@ export interface ModeHud {
   /** What the blindfold says in place of the usual, when it is on in the middle of the hunt. */
   blindfold?: string;
   detail?: string;
+  /** The mode's own tune: `ready` prepares it, `on` plays it in place of the music. Absent is `off`. */
+  tune?: 'ready' | 'on' | 'off';
 }
 
 /** What `hud` may read besides the usual HUD. */

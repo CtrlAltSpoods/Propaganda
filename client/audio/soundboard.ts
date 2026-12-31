@@ -77,6 +77,8 @@ choice('In the way', ['Nothing', 'A wall'], (o) => (walled = o === 'A wall'));
 
 const music = section('Music');
 for (const t of ['menu', 'hiding', 'hunting', 'none'] as const) button(music, t === 'none' ? 'Stop' : label(t), () => audio.music(t));
+button(music, 'Musical chairs', () => audio.tune('on'));
+button(music, 'Musical chairs: stop', () => { audio.tune('off'); audio.play('music_stop'); });
 const taunts = section('Taunts');
 TAUNT_NAMES.forEach((name, id) => button(taunts, name, () => audio.taunt(id, pos)));
 const world = section('In the world');

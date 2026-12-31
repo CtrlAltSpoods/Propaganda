@@ -4,6 +4,8 @@
  * most 12 bots; an idle player, there to open the room, comes on top.
  *
  *   npx tsx tools/playtest-bots.ts [map id] [rounds] [bots] [game mode]
+ *
+ * SEED=7 plays other rounds.
  */
 import { EventEmitter } from 'node:events';
 import type { WebSocket } from 'ws';
@@ -78,7 +80,7 @@ function audit(loaded: LoadedMap): void {
 
 async function play({ def: map }: LoadedMap): Promise<void> {
   let now = 1_000_000;
-  let seed = 12345;
+  let seed = Number(process.env.SEED ?? 12345);
   const rng = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -112,7 +114,7 @@ async function play({ def: map }: LoadedMap): Promise<void> {
     if (m.t === 'snap') {
       for (const e of m.events) {
         const key = e.e === 'shot' ? `shot:${e.hit}` : e.e === 'mode' ? `mode:${e.kind}` : e.e;
-        tally[key] = (tally[key] ?? 0) + 1;
+        tally[key] = (tally[key] ?? 0) + (e.e === 'mode' && e.kind === 'stop' ? e.n ?? 0 : 1);
       }
       for (const p of m.players) {
         if (p.id === 'g_probe') continue;

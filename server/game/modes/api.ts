@@ -108,6 +108,17 @@ export interface ModeRoom {
   fold(hunter: ModePlayer, ms: number): void;
   /** Puts a player at one of their side's spawns, or at `spawn`. */
   respawn(p: ModePlayer, spawn?: Spawn): void;
+  /** Brings a prop that is flying its camera back into its body. */
+  land(p: ModePlayer): void;
+  /** Makes a prop taunt, as a megaphone does. */
+  taunt(p: ModePlayer): void;
+  /** Bots no longer know which object this prop is, as when a person has lost sight of it. */
+  loseTrack(p: ModePlayer): void;
+  /**
+   * A prop is out by the rules of the mode, and nobody is given points for it. It joins the hunters if the
+   * settings say so. `catch` and `caught` are not called.
+   */
+  putOut(p: ModePlayer): void;
   /** Ends the round now. Usually `winCheck` is the better place. */
   endRound(result: Verdict): void;
   /** Call after changing what the lobby and scoreboard show (score, catches, role, alive), so everyone is sent it. */
@@ -148,6 +159,8 @@ export interface GameMode {
   tick?(dt: number): void;
   /** A hunter pulls the trigger. False: nothing is fired, and the stamp is not spent. */
   mayShoot?(hunter: ModePlayer): boolean;
+  /** A prop wants to leave its body and fly its camera. False: it stays. */
+  mayFly?(p: ModePlayer): boolean;
   /** Where a player's taunt is heard from, when that is not where they stand. */
   tauntFrom?(p: ModePlayer): Vec3 | void;
   /** A hunter's stamp struck a hiding player. True: the mode dealt with it, so no health is lost and nobody is caught. */

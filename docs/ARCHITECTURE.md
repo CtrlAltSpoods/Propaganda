@@ -64,6 +64,7 @@ built side by side do not collide.
 | `roles` | Sides are drawn: the mode may choose them itself, from the fair rotation it is handed. |
 | `hideSeconds`, `huntSeconds` | The length of each phase, in place of the settings. |
 | `roundStart`, `huntStart`, `tick` | Hiding begins, the hunt begins, and every tick of both. |
+| `mayFly` | A prop wants to pin itself and fly its camera; the mode may refuse. |
 | `mayShoot`, `hit`, `catch`, `caught`, `hunterDown`, `taunted`, `tauntFrom` | A stamp is fired, strikes a player, takes their last health (`catch` replaces the usual outcome and points, `caught` follows it), a hunter runs out of health, a prop taunts. |
 | `winCheck`, `roundEnd` | Whether the round is over, in place of the usual check, and the last word on a result however it was decided. |
 | `view` | The mode's state for one player's HUD, sent in `snap.mode` when it changes. |
@@ -71,7 +72,7 @@ built side by side do not collide.
 | `bot` | A bot is about to act; the mode may have it do something else. `BotView` carries `mode` and `modeView`. |
 
 A mode touches the room only through `ModeRoom` (clock, players, `setClock`, `emit`, `setRole`,
-`respawn`, `endRound`) and players through `ModePlayer`. A result may name its winners one by one
+`respawn`, `endRound`; and for props `land`, `taunt`, `loseTrack` and `putOut`) and players through `ModePlayer`. A result may name its winners one by one
 (`RoundResult.winners`), for modes where players win and not sides, and bring its own `headline` and
 `text`; experience follows `winners`. Mode events travel as `{ e: 'mode', mode, kind, ... }`. If a mode
 needs more, add an optional hook or method there, call it from `room.ts`, and add it to this table.
@@ -102,6 +103,23 @@ hiding. `ModeHud.blindfold` words it. `ModePlayer.autoTauntAt` is when a prop is
 `tools/sim-hot-potato.ts` plays rounds with bots and prints the turns; `MODE=hot_potato npx tsx
 tools/sim-cheats.ts` tries the cheat checks in the mode, and `tools/playtest-hot-potato.ts` plays a
 round in Chrome.
+
+**Musical Chairs** (`musical_chairs`): 45 seconds into the hunt, and every 45 after that, music plays
+for 15 seconds. When it stops, a prop must be another kind of object than when it began, and at least
+8 m from where it stood. Each prop is sent its own old place in the mode's `view`, and the page works out
+from that what is still to do. One that made it gets 20 points; one that did not loses half of full
+health and blurts out a taunt, so a second miss puts it out (`putOut`), with nobody credited. The
+numbers are in `shared/modes/musical_chairs.ts`.
+
+- For the first 10 seconds sheet music covers every hunter's view; bot rounds with 5 gave hunters nearly
+  every round, and 10 came near Classic. It is the same cover as leaflets
+  (`blindedUntil`), so the server sends hunters no props meanwhile and the check for a hidden cover holds.
+- When the music starts, flying props are put back in their bodies, and they cannot fly again until they
+  have done what they must. Taunts that would fall due while it plays wait until after it.
+- No music starts that would leave under 10 seconds after it, so a hunt under 70 seconds has none.
+- The page plays the tune (`ModeHud.tune`, sound `tune_change`) in place of the round's music. An admin
+  can replace it and the scratch that ends it (`music_stop`).
+
 ## Spectators
 
 The host turns on `RoomSettings.allowSpectators`, which is off by default and may be
