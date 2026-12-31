@@ -95,7 +95,10 @@ try {
     await host.page.getByRole('button', { name: 'Change map' }).click();
     await host.page.locator('dialog.picker article.map').filter({ hasText: process.env.MAP }).getByRole('button').first().click();
   }
-  await host.page.locator('.lobby').getByLabel('Props see each other').uncheck();
+  const names = host.page.locator('.lobby').getByLabel('Props see each other');
+  check('names on props are no choice while props are hidden from each other', await names.isDisabled());
+  await host.page.locator('.lobby').getByLabel('Hide props from each other').uncheck();
+  await names.uncheck();
   await host.page.waitForTimeout(600);
 
   // A guest is sent to Discord. The request is stopped here, so nothing leaves this computer.

@@ -138,7 +138,7 @@ try {
   expect(propAfter.sent > propBefore.sent + 20, 'the hiding prop was talking');
   expect(after.played === before.played, 'the hunter heard nothing of the hiding prop');
   expect(!(await chip(hunter).innerText()).includes('Speaking'), 'the hunter is not told the prop is speaking');
-  expect(propAfter.played > propBefore.played + 20, `the prop heard the waiting hunter from across the room (${propAfter.played - propBefore.played} packets)`);
+  expect(propAfter.played === propBefore.played, 'nor the prop of the waiting hunter, whom it is not shown');
 
   // ---- the hunt: now the hunter hears the prop, from where it is, without being told who it is
   await hunter.locator('.blindfold').waitFor({ state: 'hidden', timeout: 100_000 });

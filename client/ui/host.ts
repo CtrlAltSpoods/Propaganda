@@ -113,7 +113,7 @@ export function hostDialog(ctx: Ctx) {
 
   // ---- rules
   const rules = ruleControls(ctx, drawMap);
-  const match = h('section', {}, h('h3', {}, 'This match'), matchButtons, matchAsk.el, ...rules.rows('propNames'));
+  const match = h('section', {}, h('h3', {}, 'This match'), matchButtons, matchAsk.el, ...rules.rows('hideProps', 'propNames'));
   const map = h('select', { id: 'host-map', onchange: () => rules.change({ mapId: map.value }) });
   const next = h('section', {}, h('h3', {}, 'From the next round'),
     h('p', { class: 'hint' }, 'The round being played keeps its own map, mode and rules.'),

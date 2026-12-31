@@ -401,12 +401,18 @@ describe('a prop that pins itself and flies', () => {
   }
 
   it('shows the camera to the other props and never to a hunter', async () => {
-    const { s, hunter, prop, mate } = await aloft();
-    expect(mate.last('snap')!.cameras).toEqual([{ id: prop.id, p: [5, 6, 5], yaw: 0, pitch: 0 }]);
+    const { s, host, hunter, prop, mate } = await aloft();
+    host.say({ t: 'settings', settings: { hideProps: false } });
+    // Not while they hide: it would show where the prop is.
+    expect(mate.all('snap').every((m) => m.cameras.length === 0)).toBe(true);
     s.run(10_000);
     expect(hunter.room.phase).toBe('hunting');
-    expect(mate.last('snap')!.cameras).toHaveLength(1);
+    expect(mate.last('snap')!.cameras).toEqual([{ id: prop.id, p: [5, 6, 5], yaw: 0, pitch: 0 }]);
     expect(hunter.all('snap').every((m) => m.cameras.length === 0)).toBe(true);
+    // Nor in the hunt, when props are hidden from each other.
+    host.say({ t: 'settings', settings: { hideProps: true } });
+    s.run(100);
+    expect(mate.last('snap')!.cameras).toEqual([]);
   });
 
   it('shows spectators the camera only once it has left the prop', async () => {
@@ -414,7 +420,11 @@ describe('a prop that pins itself and flies', () => {
     host.say({ t: 'settings', settings: { allowSpectators: true } });
     const w = s.discord('wanda');
     w.watch(code);
+    prop.say({ t: 'camera', pos: [0, 6, 0], yaw: 0, pitch: 0 });
     s.run(100);
+    expect(w.last('snap')!.cameras).toEqual([]); // the props are still hiding
+    prop.say({ t: 'camera', pos: [0, 1, -9], yaw: 0, pitch: 0 });
+    s.run(10_000);
     expect(w.last('snap')!.cameras).toEqual([]);
     prop.say({ t: 'camera', pos: [0, 6, 0], yaw: 0, pitch: 0 });
     s.run(100);

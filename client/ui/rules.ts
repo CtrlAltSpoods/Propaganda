@@ -2,7 +2,7 @@
 import { MODES, modeInfo, type FixedRules, type ModeId } from '../../shared/modes/index.ts';
 import type { RoomSettings } from '../../shared/types.ts';
 import type { Ctx } from './context.ts';
-import { disable, h, show, text } from './dom.ts';
+import { disable, flag, h, show, text } from './dom.ts';
 import { settingText, stepSetting, type NumberSetting } from './format.ts';
 
 const NUMBERS: Record<NumberSetting, string> = {
@@ -11,7 +11,7 @@ const NUMBERS: Record<NumberSetting, string> = {
 const CHECKS = {
   isPublic: 'Anyone can join', locked: 'Lock the room to new players',
   allowSpectators: 'Allow spectators (Discord sign-in only)', caughtBecomeHunters: 'Caught props become hunters',
-  propNames: 'Props see each other\'s names',
+  hideProps: 'Hide props from each other', propNames: 'Props see each other\'s names',
 };
 type CheckSetting = keyof typeof CHECKS;
 let pickers = 0;
@@ -74,7 +74,14 @@ export function ruleControls(ctx: Ctx, onDraw: () => void = () => {}) {
   function check(key: CheckSetting): HTMLElement {
     const input = h('input', { type: 'checkbox', onchange: () => change({ [key]: input.checked }) });
     const row = h('label', { class: 'field-row check' }, h('span', {}, CHECKS[key]), input);
-    drawn.push((s, mine) => { show(row, !fixedBy(s, key)); input.checked = s[key]; disable(input, !mine); });
+    drawn.push((s, mine) => {
+      // Hidden props have no names either, so then there is nothing to choose.
+      const moot = key === 'propNames' && s.hideProps;
+      show(row, !fixedBy(s, key));
+      input.checked = s[key] && !moot;
+      disable(input, !mine || moot);
+      flag(row, 'moot', moot);
+    });
     return row;
   }
   /** Only modes that are built are offered. Whoever is not the host reads the name instead. */

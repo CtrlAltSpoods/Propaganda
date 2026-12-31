@@ -136,7 +136,7 @@ export class World {
   zoneOf: ((p: Vec3) => number) | null = null;
   private readonly marker = new THREE.Group();
   private readonly markerMat = new THREE.MeshBasicMaterial({ color: INK.mustard, side: THREE.BackSide, fog: false });
-  private marked = -1;
+  private marked: number | string = -1;
   private readonly ray = new THREE.Raycaster();
 
   /** `realistic` takes the lamps out of the map's file and lights them itself. */
@@ -667,12 +667,19 @@ export class World {
     }
   }
 
-  /** Rings the prop the player could turn into. -1 clears it. */
-  highlight(index: number): void {
-    if (index === this.marked) return;
-    this.marked = index;
+  /** Rings the prop the player could turn into, or a copy of one that stands at `at`. -1 clears it. */
+  highlight(index: number, at?: { prop: string; pos: Vec3; yaw: number }): void {
+    const key = at ? at.prop : index;
+    if (key === this.marked) {
+      if (at) {
+        this.marker.position.set(...at.pos);
+        this.marker.rotation.y = at.yaw;
+      }
+      return;
+    }
+    this.marked = key;
     this.marker.clear();
-    const p = this.placed.get(index);
+    const p = at ?? this.placed.get(index);
     const m = p && this.model(p.prop);
     if (!p || !m) {
       this.marker.visible = false;
