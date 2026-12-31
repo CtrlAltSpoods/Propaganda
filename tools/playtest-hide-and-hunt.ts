@@ -100,7 +100,7 @@ try {
   check('the lobby says what the mode is', (await lobby.innerText()).includes('The last prop standing wins'));
   check('and the number of hunters is no choice', !(await lobby.getByLabel('Hunters').isEnabled().catch(() => false)));
   await shot(ann, '0-lobby');
-  await say(ann, { t: 'settings', settings: { bots: 0, hideSeconds: 40, huntSeconds: 240, rounds: 1, mapId: BUILTIN_MAPS.find((m) => m.name === (process.env.MAP ?? 'Merriment Sands'))!.id } });
+  await say(ann, { t: 'settings', settings: { bots: 0, hideSeconds: 60, huntSeconds: 240, rounds: 1, mapId: BUILTIN_MAPS.find((m) => m.name === (process.env.MAP ?? 'Merriment Sands'))!.id } });
   const code = await ann.page.locator('strong.code').innerText();
   await Promise.all([bob, cat].map((p) => say(p, { t: 'join', code })));
   await ann.page.getByText('3 of').waitFor();
@@ -121,7 +121,7 @@ try {
   const near = objects.filter(middling).sort((p, q) => flat(p.pos, from) - flat(q.pos, from));
   const goals = [near[0]!, near.find((o) => flat(o.pos, near[0]!.pos) > 5)!];
   await Promise.all([ann, bob].map(async (p, i) => {
-    for (const close of [2, 1.5, 1.1]) {
+    for (const close of [2, 1.5, 1.1, 0.9, 1.3]) {
       await walk(p, () => goals[i]!.pos, close, 20);
       await say(p, { t: 'disguise', propIndex: goals[i]!.index });
       await p.page.waitForTimeout(400);
@@ -204,7 +204,13 @@ try {
   await shot(ann, '4-lurking');
 
   // Away from it, she has it taunt herself.
-  const far = objects.filter((o) => flat(o.pos, own.p) > 9).sort((p, q) => flat(p.pos, own.p) - flat(q.pos, own.p))[0]!;
+  // Somewhere on her side of it: the paths know the furniture, not the props left among it.
+  const here = self(ann).move.pos;
+  const behind = (o: { pos: number[] }) => (o.pos[0]! - here[0]) * (own.p[0] - here[0]) + (o.pos[2]! - here[2]) * (own.p[2] - here[2]) < 0;
+  const far = objects.filter((o) => flat(o.pos, own.p) > 9 && behind(o)).sort((p, q) => flat(p.pos, own.p) - flat(q.pos, own.p))[0]!;
+  await ann.page.keyboard.down('KeyS');
+  await ann.page.waitForTimeout(900);
+  await ann.page.keyboard.up('KeyS');
   await walk(ann, () => far.pos, 2.5);
   log(`Ann is ${flat(self(ann).move.pos, own.p).toFixed(1)} m from her prop`);
   await ann.page.waitForTimeout(6500);
