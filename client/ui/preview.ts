@@ -56,7 +56,7 @@ const room: RoomState = {
 const hud: Hud = {
   role: 'prop', alive: true, phase: 'hunting', secondsLeft: 143.2, round: 2, rounds: 4, hp: 74, maxHp: 98, propsLeft: 5, huntersLeft: 2,
   prop: { id: 'cafe_table', name: 'Café Table' }, target: 'Filing Cabinet', locked: false, flying: false, decoys: 2, leaflets: 1, tauntIn: 0, megaphoneIn: 0, autoTauntIn: 8,
-  blinded: 0, waiting: false, spectating: null, watching: false, pointerLocked: true, fps: 144, ping: 23,
+  blinded: 0, waiting: false, foldedFor: 0, spectating: null, watching: false, pointerLocked: true, fps: 144, ping: 23,
 };
 const hunter: Partial<Hud> = { role: 'hunter', prop: null, target: null, hp: 24, maxHp: 100, megaphoneIn: 21 };
 const game = (h: Partial<Hud> = {}, more: Partial<UiState> = {}): Partial<UiState> => ({ screen: 'game', hud: { ...hud, ...h }, ...more });

@@ -47,7 +47,11 @@ export interface ModePlayer {
   tauntReadyAt: number;
   megaphoneReadyAt: number;
   shootReadyAt: number;
+  /** When a prop is next made to taunt during the hunt; 0 for never. */
+  autoTauntAt: number;
   blindedUntil: number;
+  /** Blindfolded in the middle of the hunt until then. Set it with `ModeRoom.fold`. */
+  readonly foldedUntil: number;
   /** What they did this round, for experience. */
   tally: RoundTally;
 }
@@ -97,6 +101,11 @@ export interface ModeRoom {
    * disguise. By default they start again at one of that side's spawns; `stay` leaves them where they stand.
    */
   setRole(p: ModePlayer, role: 'prop' | 'hunter', stay?: boolean): void;
+  /**
+   * Blindfolds a hunter in the middle of the hunt for `ms`. They stand still, and are sent no props and none of
+   * the props' sounds, until it is over. `ModeHud.blindfold` in the page says why.
+   */
+  fold(hunter: ModePlayer, ms: number): void;
   /** Puts a player at one of their side's spawns, or at `spawn`. */
   respawn(p: ModePlayer, spawn?: Spawn): void;
   /** Ends the round now. Usually `winCheck` is the better place. */

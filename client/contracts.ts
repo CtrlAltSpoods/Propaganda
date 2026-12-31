@@ -202,8 +202,10 @@ export interface Hud {
   autoTauntIn: number;
   /** 0 - 1: how much of the view leaflets cover. */
   blinded: number;
-  /** Hunters wait blindfolded while props hide. */
+  /** Hunters wait blindfolded while props hide, and sometimes in the middle of the hunt. */
   waiting: boolean;
+  /** Seconds left of a blindfold in the middle of the hunt; 0 without one. */
+  foldedFor: number;
   spectating: string | null;
   /** Came only to watch, and flies a camera of their own. */
   watching: boolean;

@@ -2,7 +2,7 @@
 // No browser and no network: each player is a small program that sends what a page would send, through a
 // connection with lag, jitter and stalls. The map, the physics and the room are the real ones.
 //
-//   npx tsx tools/sim-cheats.ts [matches] [seed]
+//   npx tsx tools/sim-cheats.ts [matches] [seed]     (env MODE, a game mode such as hot_potato)
 //
 // Honest players differ in frame rate, lag, hitches and how fast their hand is. Cheats are:
 //   speed13, speed2  the page's clock runs 1.3 or 2 times too fast
@@ -16,11 +16,12 @@ import { Predictor } from '../client/net/predict.ts';
 import { DEFAULT_SETTINGS, DISGUISE_RANGE, EYE_HEIGHT, INTERP_MS, SHOT_COOLDOWN_MS, STEP, moveParams } from '../shared/constants.ts';
 import { forward } from '../shared/geometry.ts';
 import { activeProps, builtinMap } from '../shared/maps/index.ts';
+import type { ModeId } from '../shared/modes/index.ts';
 import { createCollisionWorld, type CollisionWorld } from '../shared/physics/index.ts';
 import { getProp } from '../shared/props/catalog.ts';
 import type { ClientMsg, PlayerSnap, SelfSnap, ServerMsg } from '../shared/protocol.ts';
 import { createRng } from '../shared/rng.ts';
-import type { ActiveProp, Ban, LoadedMap, Phase, Role, Vec3 } from '../shared/types.ts';
+import type { ActiveProp, Ban, LoadedMap, Phase, Role, RoomSettings, Vec3 } from '../shared/types.ts';
 import type { MapStore } from '../server/contracts.ts';
 import { createBot } from '../server/game/bots.ts';
 import { Room, type Link } from '../server/game/room.ts';
@@ -148,6 +149,8 @@ class Sim {
           if (mine) this.look = { yaw: mine.yaw, pitch: 0 };
           this.role = mine?.role ?? this.role;
         }
+        const role = msg.players.find((p) => p.id === this.id)?.role;
+        if (msg.self && role && role !== this.role) this.swap(role, msg.players.find((p) => p.id === this.id)!.yaw);
         this.self = msg.self;
         this.players = msg.players;
         if (msg.self && this.world) this.predictor.reconcile(this.world, msg.self.move, msg.self.ack, this.params(msg.self));
@@ -170,8 +173,24 @@ class Sim {
     }
   }
 
+  /** Caught, or caught someone, in a mode where that changes sides: a new body, as the real page treats it. */
+  private swap(role: Role, yaw: number): void {
+    this.role = role;
+    this.predictor.reset();
+    this.look = { yaw, pitch: 0 };
+    this.plan = null;
+    this.silentId = null;
+    this.disguised = false;
+    this.walkUntil = 0;
+  }
+
+  /** Blindfolded in the middle of the hunt. */
+  private folded(self: SelfSnap): boolean {
+    return this.role === 'hunter' && this.phase === 'hunting' && this.lastFrame < self.foldedUntil;
+  }
+
   private params(self: SelfSnap) {
-    return moveParams(this.role, getProp(this.map, self.prop), this.role === 'hunter' && this.phase === 'hiding');
+    return moveParams(this.role, getProp(this.map, self.prop), this.role === 'hunter' && (this.phase === 'hiding' || this.folded(self)));
   }
 
   private say(now: number, msg: ClientMsg): void {
@@ -201,7 +220,7 @@ class Sim {
       this.acc = 0;
       return;
     }
-    const hunting = this.phase === 'hunting' && this.role === 'hunter';
+    const hunting = this.phase === 'hunting' && this.role === 'hunter' && !this.folded(self);
     if (hunting) this.huntedMs += dt * 1000;
     let firing = false;
     let shotAt: Look | null = null;
@@ -425,7 +444,7 @@ export interface Outcome {
 }
 
 /** One match of 16 players on a built-in map. `cast` says who plays; the rest are honest. */
-export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: string; rounds?: number; huntSeconds?: number; profiles?: Profile[] } = {}): Promise<Outcome[]> {
+export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: string; rounds?: number; huntSeconds?: number; profiles?: Profile[]; settings?: Partial<RoomSettings> } = {}): Promise<Outcome[]> {
   const rng = createRng(seed);
   const def = builtinMap(opts.mapId ?? 'print_works')!;
   const loaded: LoadedMap = { def };
@@ -439,7 +458,7 @@ export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: stri
   const bans = new Map<string, Ban>();
   const settings = {
     ...DEFAULT_SETTINGS, mapId: def.id, maxPlayers: 16, rounds: opts.rounds ?? 6, hideSeconds: 10, huntSeconds: opts.huntSeconds ?? 90,
-    hunters: 8, caughtBecomeHunters: false, isPublic: false,
+    hunters: 8, caughtBecomeHunters: false, isPublic: false, ...opts.settings,
   };
   const room = new Room('SIMUL', settings, {
     maps, log: { info() {}, warn() {}, error(msg, extra) { console.error(msg, extra); } }, levels: createLevelBook({ now: () => t }),
@@ -482,6 +501,7 @@ export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: stri
 }
 
 if (process.argv[1]?.endsWith('sim-cheats.ts')) {
+  const MODE = process.env.MODE as ModeId | undefined;
   const matches = Number(process.argv[2] ?? 6), seed = Number(process.argv[3] ?? 1);
   const cheats: Kind[] = ['speed13', 'speed2', 'silent', 'snap', 'esp', 'eased', 'smart'];
   const all: Outcome[] = [];
@@ -489,7 +509,7 @@ if (process.argv[1]?.endsWith('sim-cheats.ts')) {
   for (let i = 0; i < matches; i++) {
     // Every other match has honest players only. In the others, cheats take the first places.
     const mapId = ['print_works', 'town', 'metro', 'showroom', 'harbour'][i % 5]!;
-    const out = await playMatch(seed * 1000 + i, i % 2 ? [] : cheats, { mapId });
+    const out = await playMatch(seed * 1000 + i, i % 2 ? [] : cheats, { mapId, ...(MODE && { settings: { mode: MODE } }) });
     all.push(...out);
     console.log(`match ${i + 1} on ${mapId}: ${out.filter((o) => o.banned).map((o) => o.kind).join(', ') || 'nobody'} banned (${Math.round((Date.now() - began) / 1000)} s)`);
   }

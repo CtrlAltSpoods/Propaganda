@@ -324,7 +324,7 @@ export class Game {
     if (this.role === 'hunter') {
       // Shooting is handled every frame while the button is held.
       if (action.a === 'ability') {
-        if (this.phase === 'hunting' && now >= self.megaphoneReadyAt) send({ t: 'megaphone' });
+        if (this.phase === 'hunting' && now >= self.megaphoneReadyAt && !this.folded(self)) send({ t: 'megaphone' });
         else refuse();
       }
       return;
@@ -515,7 +515,8 @@ export class Game {
       megaphoneIn: self ? secondsUntil(self.megaphoneReadyAt, now) : 0,
       autoTauntIn: self && self.autoTauntAt > 0 ? secondsUntil(self.autoTauntAt, now) : 0,
       blinded: clamp(blindMs / BLIND_FADE_MS, 0, 1),
-      waiting: this.role === 'hunter' && this.phase === 'hiding',
+      waiting: this.role === 'hunter' && (this.phase === 'hiding' || (!!self && this.folded(self))),
+      foldedFor: self && this.folded(self) ? secondsUntil(self.foldedUntil, now) : 0,
       spectating,
       watching,
       pointerLocked: input.locked,
@@ -578,8 +579,13 @@ export class Game {
 
   /** Must match what the server passes to step(), or prediction is corrected every snapshot. */
   private params(self: SelfSnap): MoveParams {
-    const frozen = this.role === 'hunter' && this.phase === 'hiding';
+    const frozen = this.role === 'hunter' && (this.phase === 'hiding' || this.folded(self));
     return moveParams(this.role, getProp(this.map, self.prop), frozen);
+  }
+
+  /** Blindfolded in the middle of the hunt. */
+  private folded(self: SelfSnap): boolean {
+    return this.role === 'hunter' && this.phase === 'hunting' && this.deps.clock.now() < self.foldedUntil;
   }
 
   private nameOf(id: string): string {
