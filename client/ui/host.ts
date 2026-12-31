@@ -11,6 +11,7 @@ import type { Ctx, Slice } from './context.ts';
 import { isHost } from './context.ts';
 import { attr, button, disable, flag, h, keyed, show, text } from './dom.ts';
 import { avatar } from './home.ts';
+import { MAP_KINDS, MAP_TAB_NAMES, mapsIn, mapTabs } from './map-tabs.ts';
 import { ruleControls } from './rules.ts';
 
 const ARM_MS = 500;
@@ -113,7 +114,7 @@ export function hostDialog(ctx: Ctx) {
 
   // ---- rules
   const rules = ruleControls(ctx, drawMap);
-  const match = h('section', {}, h('h3', {}, 'This match'), matchButtons, matchAsk.el, ...rules.rows('propNames'));
+  const match = h('section', {}, h('h3', {}, 'This match'), matchButtons, matchAsk.el, ...rules.rows('hideProps', 'propNames'));
   const map = h('select', { id: 'host-map', onchange: () => rules.change({ mapId: map.value }) });
   const next = h('section', {}, h('h3', {}, 'From the next round'),
     h('p', { class: 'hint' }, 'The round being played keeps its own map, mode and rules.'),
@@ -121,17 +122,21 @@ export function hostDialog(ctx: Ctx) {
     ...rules.rows('mode', 'bots', 'hunters', 'rounds', 'hideSeconds', 'huntSeconds', 'caughtBecomeHunters'));
   const room = h('section', {}, h('h3', {}, 'Who can come in'), ...rules.rows('locked', 'isPublic', 'allowSpectators', 'maxPlayers'));
 
+  const mapRow = map.parentElement!;
+  const tabs = mapTabs('host-maps', mapRow, drawMap);
+  mapRow.before(tabs.el);
   let listed = '';
   function drawMap() {
     const { maps } = ctx.state, { mapId } = rules.settings();
-    const key = maps.map((m) => `${m.id} ${m.name}`).join('\n');
+    const shown = mapsIn(tabs.current, maps);
+    // The list always holds the chosen map: looking through another kind must not seem to change it.
+    const chosen = shown.some((m) => m.id === mapId) ? undefined : maps.find((m) => m.id === mapId);
+    const key = [tabs.current, chosen?.id, ...maps.map((m) => `${m.id} ${m.name}`)].join('\n');
     if (listed !== key) {
       listed = key;
-      const group = (label: string, imported: boolean) => {
-        const some = maps.filter((m) => m.imported === imported);
-        return some.length ? [h('optgroup', { label }, ...some.map((m) => h('option', { value: m.id }, m.name)))] : [];
-      };
-      map.replaceChildren(...group('Built in', false), ...group('Imported', true));
+      const group = (label: string, some: typeof maps) => (some.length ? [h('optgroup', { label }, ...some.map((m) => h('option', { value: m.id }, m.name)))] : []);
+      map.replaceChildren(...group('Chosen now', chosen ? [chosen] : []), ...MAP_KINDS.flatMap((kind) => group(MAP_TAB_NAMES[kind], mapsIn(kind, shown))));
+      tabs.count(maps);
     }
     if (map.value !== mapId) map.value = mapId;
   }

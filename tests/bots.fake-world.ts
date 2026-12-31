@@ -234,7 +234,8 @@ export function createSim(
 
   const viewFor = (a: Actor, heard: { pos: Vec3; at: number }[]): BotView => {
     const hiddenFromMe = a.role === 'hunter' && sim.phase === 'hiding';
-    const others = actors.filter((o) => o !== a && o.hp > 0 && o.role !== 'spectator');
+    // Nobody is shown the others while they hide.
+    const others = sim.phase === 'hiding' ? [] : actors.filter((o) => o !== a && o.hp > 0 && o.role !== 'spectator');
     return {
       now: sim.now, phase: sim.phase, phaseEndsAt, selfId: a.id, role: a.role, move: a.move, hp: a.hp,
       prop: a.prop, locked: a.locked, decoysLeft: a.decoys, leafletsLeft: a.leaflets,

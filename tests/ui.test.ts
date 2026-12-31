@@ -4,7 +4,9 @@ import { GAME_NAME } from '../client/ui/brand.ts';
 import {
   clock, duration, fileProblem, nameFromFile, reasonText, roomCode, settingText, shareLink, stepSetting,
 } from '../client/ui/format.ts';
+import { mapKind, mapsIn } from '../client/ui/map-tabs.ts';
 import { MAX_GLB_BYTES, SETTING_LIMITS } from '../shared/constants.ts';
+import { BUILTIN_MAPS, summarise } from '../shared/maps/index.ts';
 
 describe('interface wording', () => {
   it('shows time rounded up, never negative', () => {
@@ -41,6 +43,23 @@ describe('map files', () => {
     expect(fileProblem('a.gltf', 10)).toContain('.glb');
     expect(fileProblem('a.fbx', 10)).toContain('.glb');
     expect(fileProblem('a.glb', 0)).toContain('empty');
+  });
+});
+
+describe('kinds of map', () => {
+  it('puts every map under one tab', () => {
+    expect(BUILTIN_MAPS.map((m) => mapKind(summarise(m)))).toEqual(BUILTIN_MAPS.map(() => 'poster'));
+    expect(mapKind({ imported: false, style: 'realistic' })).toBe('realistic');
+    // Lists saved before styles were recorded have none.
+    expect(mapKind({ imported: false })).toBe('poster');
+    for (const style of ['poster', 'natural', 'realistic', undefined] as const) expect(mapKind({ imported: true, style })).toBe('imported');
+  });
+
+  it('shows everything under All, in the order given', () => {
+    const [a, b] = BUILTIN_MAPS.map((m) => summarise(m));
+    const list = [{ ...a!, id: 'r', style: 'realistic' as const }, a!, { ...b!, id: 'm_1', imported: true }, b!];
+    expect(mapsIn('all', list)).toEqual(list);
+    expect((['poster', 'realistic', 'imported'] as const).map((t) => mapsIn(t, list).map((m) => m.id))).toEqual([[a!.id, b!.id], ['r'], ['m_1']]);
   });
 });
 
