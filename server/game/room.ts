@@ -220,7 +220,7 @@ const finite3 = (p: Vec3) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && N
  * tools/playtest-bait.ts checks it in a browser.
  */
 export function baitable(def: PropDef | null, a: ActiveProp): def is PropDef {
-  if (!def || def.parts.some((p) => p.surface === 'glass')) return false;
+  if (!def || def.glass || def.parts.some((p) => p.surface === 'glass')) return false;
   const moved = Math.hypot(a.pos[0] - r3(a.pos[0]), a.pos[1] - r3(a.pos[1]), a.pos[2] - r3(a.pos[2]));
   return moved + Math.abs(a.yaw - r3(a.yaw)) * Math.hypot(def.size[0], def.size[2]) / 2 < 0.00005;
 }

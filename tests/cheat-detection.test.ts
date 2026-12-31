@@ -294,6 +294,7 @@ describe('bait in a room', () => {
     expect(baitable(getProp({ def }, 'crate'), { prop: 'crate', pos: [1.0004, 0, 2], yaw: 0, index: 0 })).toBe(false);
     expect(baitable(getProp({ def }, 'crate'), { prop: 'crate', pos: [1, 0, 2], yaw: Math.PI / 2, index: 0 })).toBe(false);
     expect(baitable(getProp({ def }, 'crate'), { prop: 'crate', pos: [1, 0, 2.5], yaw: 0, index: 0 })).toBe(true);
+    expect(baitable({ ...getProp({ def }, 'crate')!, glass: true }, { prop: 'crate', pos: [1, 0, 2.5], yaw: 0, index: 0 })).toBe(false);
   });
 });
 

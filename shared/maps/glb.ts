@@ -294,6 +294,8 @@ function buildTriangles(json: Json, reader: GeometryReader, placed: Placed[], fr
   return n === out.length ? out : out.slice(0, n);
 }
 
+const seeThrough = (m: Json | undefined): boolean => m?.alphaMode === 'BLEND' || !!m?.extensions?.KHR_materials_transmission;
+
 function readProps(
   json: Json, reader: GeometryReader, found: Map<number, { world: Mat4; parts: Placed[] }>,
   defs: PropDef[], placements: PropPlacement[], warnings: string[],
@@ -355,7 +357,8 @@ function readProps(
       used.add(id);
       types.set(signature, id);
       if (types.size > MAX_PROP_TYPES) throw new MapImportError(`The map has more than ${MAX_PROP_TYPES} different kinds of prop. Give copies of an object the same name and shape.`);
-      defs.push({ id, name: cleanText(base.replace(/_/g, ' '), 30) || 'Prop', size, parts: [], glbNode: keys[index]! });
+      const glass = parts.some(({ mesh }) => json.meshes[mesh].primitives.some((p: Json) => seeThrough(json.materials?.[p.material])));
+      defs.push({ id, name: cleanText(base.replace(/_/g, ' '), 30) || 'Prop', size, parts: [], glbNode: keys[index]!, ...(glass && { glass }) });
     }
     place(id, pos);
   }
