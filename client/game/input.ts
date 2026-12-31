@@ -100,6 +100,8 @@ export function createInput(opts: InputOptions): Input {
     }
     if (isTyping(ev.target) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (ev.code === 'Tab') {
+      // In menus Tab moves from button to button, as in any page.
+      if (!opts.active()) return;
       ev.preventDefault();
       if (!ev.repeat) opts.onAction({ a: 'scoreboard', open: true });
       return;

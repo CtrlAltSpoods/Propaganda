@@ -394,6 +394,20 @@ describe('names on props', () => {
   });
 });
 
+describe('hiding props from each other', () => {
+  it('is on until the host turns it off, which counts at once', async () => {
+    const { h, ann, bob } = await match();
+    expect(bob.room.settings.hideProps).toBe(true);
+    expect(bob.tries({ t: 'settings', settings: { hideProps: false } })).toBe('not_host');
+    ann.say({ t: 'settings', settings: { hideProps: 0 as never } });
+    h.run(50);
+    expect(bob.room.settings.hideProps).toBe(true);
+    ann.say({ t: 'settings', settings: { hideProps: false } });
+    h.run(50);
+    expect(bob.room).toMatchObject({ phase: 'hiding', round: 1, settings: { hideProps: false, propNames: true } });
+  });
+});
+
 describe('a locked room', () => {
   it('lets nobody new in, by code, quick play or the public list, but keeps those who belong', async () => {
     const { h, ann, bob, code } = await match({ isPublic: true });

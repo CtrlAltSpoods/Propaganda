@@ -1606,7 +1606,7 @@ export class Room {
           if (m.flying || now < m.disguiseReadyAt) return;
           const target = this.activeByIndex.get(msg.propIndex);
           const def = target && getProp(this.map, target.prop);
-          if (!target || !def || dist(pos, target.pos) > DISGUISE_RANGE + 0.5) return;
+          if (!target || !def || !this.inReach(pos, target)) return;
           m.disguiseReadyAt = now + DISGUISE_COOLDOWN_MS;
           if (def === m.prop) return;
           const collider = colliderFor(def);
@@ -1677,6 +1677,18 @@ export class Room {
         this.shoot(m, msg.yaw, msg.pitch, msg.at, now);
       }
     }
+  }
+
+  /**
+   * Whether an object can be copied from here. In the hunt a disguised player or a decoy will do as well as
+   * the object itself, or trying to copy it would show which it is. Never before: it would find who hides here.
+   */
+  private inReach(pos: Vec3, target: ActiveProp): boolean {
+    const near = (at: Vec3) => dist(pos, at) <= DISGUISE_RANGE + 0.5;
+    if (near(target.pos)) return true;
+    if (this.phase !== 'hunting') return false;
+    return this.decoys.some((d) => d.prop === target.prop && near(d.pos))
+      || [...this.members.values()].some((o) => o.inRound && o.alive && o.role === 'prop' && o.prop?.id === target.prop && near(o.move.pos));
   }
 
   private taunt(m: Member, id: number, forced: boolean, now: number): void {
@@ -1880,14 +1892,15 @@ export class Room {
         },
       });
     }
-    // Props see every camera. Spectators and players who are out are not shown one that is still next to its prop.
+    // Props see every camera, or only the spectators' when they are hidden from each other. Spectators and players who are out are not shown one that is still next to its prop.
     // Hunters are sent none at all, not even once they are out: they could tell the others.
     // While players hide, the camera of a flying prop would show where it hides, so only spectators' cameras are sent.
-    const cameras: CameraSnap[] = [], clear: CameraSnap[] = [];
+    const cameras: CameraSnap[] = [], clear: CameraSnap[] = [], guests: CameraSnap[] = [];
     for (const w of [...this.watchers.values(), ...(hiding ? [] : this.members.values())]) {
       if (!w.cam) continue;
       const cam = { id: w.id, ...w.cam };
       cameras.push(cam);
+      if (!('move' in w)) guests.push(cam);
       if (!('move' in w) || dist(w.cam.p, w.move.pos) > CAMERA_CLEAR) clear.push(cam);
     }
     for (const m of this.members.values()) {
@@ -1919,9 +1932,10 @@ export class Room {
       const modeText = JSON.stringify(mode);
       const tell = this.modeSent.get(m.id) !== modeText;
       if (tell) this.modeSent.set(m.id, modeText);
+      const seen = m.inRound && m.alive ? (this.settings.hideProps ? guests : cameras) : clear;
       m.link.send({
         t: 'snap', now, self, players, decoys: blind ? [] : this.decoysFor(m), events,
-        cameras: blind || m.role === 'hunter' ? [] : m.inRound && m.alive ? cameras : clear, ...(tell && { mode }),
+        cameras: blind || m.role === 'hunter' ? [] : seen, ...(tell && { mode }),
       });
     }
     if (this.watchers.size) {
