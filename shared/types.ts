@@ -8,6 +8,8 @@
  *  - An entity's position is the centre of its FEET / BASE, not its middle.
  */
 
+import type { ModeId } from './modes/index.ts';
+
 export type Vec3 = [number, number, number];
 
 // ---------------------------------------------------------------- geometry
@@ -282,6 +284,8 @@ export type Phase = 'lobby' | 'loading' | 'hiding' | 'hunting' | 'roundEnd' | 'm
 
 export interface RoomSettings {
   mapId: string;
+  /** The game mode, from shared/modes. During a match it changes with the next round, like the map. */
+  mode: ModeId;
   isPublic: boolean;
   maxPlayers: number;
   rounds: number;
@@ -339,6 +343,8 @@ export interface RoomState {
   /** The map being played; in the lobby, the one chosen. */
   mapId: string;
   mapName: string;
+  /** The mode being played; in the lobby, the one chosen. */
+  mode: ModeId;
   phase: Phase;
   /** Server time (ms) when the current phase ends; 0 = open-ended. */
   phaseEndsAt: number;
@@ -351,6 +357,7 @@ export interface RoomSummary {
   code: string;
   hostName: string;
   mapName: string;
+  mode: ModeId;
   players: number;
   maxPlayers: number;
   phase: Phase;

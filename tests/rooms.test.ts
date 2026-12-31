@@ -395,7 +395,7 @@ describe('rooms', () => {
     expect(b.room.players.map((p) => p.name)).toEqual(['ann', 'bob']);
     c.say({ t: 'join', code });
     expect(c.last('error')!.code).toBe('room_full');
-    expect(h.hub.publicRooms()).toEqual([{ code, hostName: 'ann', mapName: 'Test Field', players: 2, maxPlayers: 2, phase: 'lobby', allowSpectators: false, watchers: 0 }]);
+    expect(h.hub.publicRooms()).toEqual([{ code, hostName: 'ann', mapName: 'Test Field', mode: 'classic', players: 2, maxPlayers: 2, phase: 'lobby', allowSpectators: false, watchers: 0 }]);
     expect(h.hub.stats()).toEqual({ rooms: 1, players: 3 });
 
     a.say({ t: 'leave' });
