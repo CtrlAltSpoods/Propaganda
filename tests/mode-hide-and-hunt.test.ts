@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { SCORE_SURVIVE } from '../shared/constants.ts';
+import { SCORE_SURVIVE, moveParams } from '../shared/constants.ts';
+import { starterMap } from '../shared/maps/starter.ts';
+import { createCollisionWorld, type CollisionWorld } from '../shared/physics/index.ts';
+import { getProp } from '../shared/props/catalog.ts';
 import { createRng } from '../shared/rng.ts';
-import type { ActiveProp, PropDef, Vec3 } from '../shared/types.ts';
+import { Button, type ActiveProp, type LoadedMap, type MoveState, type PropDef, type Vec3 } from '../shared/types.ts';
 import {
   GUARD_GRACE_MS, GUARD_RADIUS, GUARD_REPEAT_MS, HideAndHunt, SCORE_LAST, ghostId, nearestProp, winScore, type Hider,
 } from '../server/game/hide-and-hunt.ts';
@@ -132,5 +135,56 @@ describe('everyone hides, everyone hunts: the rules', () => {
     // An object the map has no shape for is passed over.
     expect(nearestProp([5, 0, 0], active, def)).toBe(lamp);
     expect(nearestProp([0, 0, 0], [], def)).toBeNull();
+  });
+});
+
+// ------------------------------------------------------------------ solids
+
+describe('disguises left standing are solid', () => {
+  const HUNTER = moveParams('hunter', null, false);
+  const flat = (): LoadedMap => {
+    const def = starterMap({ id: 't', name: 't', tagline: '', description: '' });
+    def.pieces = [{ shape: 'box', size: [60, 1, 60], pos: [0, -0.5, 0], color: '#888888' }];
+    def.props = [{ prop: 'crate', pos: [0, 0, -4], yaw: 0.5 }];
+    return { def };
+  };
+  const walk = (world: CollisionWorld, steps: number, jump = false) => {
+    const state: MoveState = { pos: [0.2, 0, 0], vel: [0, 0, 0], grounded: false };
+    for (let i = 0; i < steps; i++) world.step(state, { seq: i, mx: 0, mz: 1, yaw: 0, pitch: 0, buttons: jump && i > 150 && i < 156 ? Button.Jump : 0 }, HUNTER);
+    return state;
+  };
+
+  it('stops a player as the real object would, and lets rays through', () => {
+    const map = flat();
+    const size = getProp(map, 'crate')!.size;
+    const real = createCollisionWorld(map, [{ ...map.def.props[0]!, index: 0 }]);
+    const ghost = createCollisionWorld(map, []);
+    ghost.setSolids!([{ size, pos: [0, 0, -4], yaw: 0.5 }]);
+    // Sliding round it differs by a hair, as its faces are met after the map's and not among them.
+    for (const steps of [30, 60, 90, 200, 400]) {
+      const a = walk(ghost, steps, true), b = walk(real, steps, true);
+      expect(Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2])).toBeLessThan(0.1);
+      expect(a.grounded).toBe(b.grounded);
+    }
+    // The page and the server get the same answer to the last bit.
+    const twin = createCollisionWorld(map, []);
+    twin.setSolids!([{ size, pos: [0, 0, -4], yaw: 0.5 }]);
+    expect(walk(twin, 200, true)).toEqual(walk(ghost, 200, true));
+    // Jumping gets over it, as over the real one.
+    expect(walk(ghost, 400, true).pos[2]).toBeLessThan(-10);
+    // It is in the way, though at this angle a walker slides round it in the end.
+    expect(walk(ghost, 70).pos[2]).toBeGreaterThan(-4);
+    expect(ghost.fits([0, 0, -4], HUNTER.collider)).toBe(false);
+    expect(real.raycast([0, 0.5, 0], [0, 0, -1], 20)?.propIndex).toBe(0);
+    expect(ghost.raycast([0, 0.5, 0], [0, 0, -1], 20)).toBeNull();
+  });
+
+  it('lets them through again once it is taken away', () => {
+    const world = createCollisionWorld(flat(), []);
+    world.setSolids!([{ size: [1, 1, 1], pos: [0, 0, -4], yaw: 0 }]);
+    expect(walk(world, 400).pos[2]).toBeGreaterThan(-4);
+    world.setSolids!([]);
+    expect(walk(world, 400).pos[2]).toBeLessThan(-10);
+    expect(world.fits([0, 0, -4], HUNTER.collider)).toBe(true);
   });
 });

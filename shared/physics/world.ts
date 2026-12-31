@@ -20,7 +20,7 @@ import { MeshBVH, type ExtendedTriangle } from 'three-mesh-bvh';
 import { GRAVITY, MAX_SLOPE_COS, STEP, STEP_HEIGHT } from '../constants.ts';
 import { Button, type Collider, type InputCmd, type MoveParams, type MoveState, type RayHit, type Vec3 } from '../types.ts';
 import type { CollisionWorld } from './contract.ts';
-import type { Soup } from './soup.ts';
+import { solidPositions, type Solid, type Soup } from './soup.ts';
 import { sinCos } from './trig.ts';
 
 // ---- tuning that belongs to the movement feel, not to the game rules
@@ -50,6 +50,9 @@ type Mode = (typeof Mode)[keyof typeof Mode];
 export class World implements CollisionWorld {
   private bvh: MeshBVH | null;
   private geometry: BufferGeometry | null;
+  /** The solids of the moment: see setSolids. Movement meets them; rays do not. */
+  private extra: MeshBVH | null = null;
+  private extraGeometry: BufferGeometry | null = null;
   private readonly propIndex: Int32Array;
 
   // The capsule being moved: feet position, radius, height.
@@ -224,10 +227,24 @@ export class World implements CollisionWorld {
     return null;
   }
 
+  setSolids(solids: readonly Solid[]): void {
+    this.extraGeometry?.dispose();
+    this.extraGeometry = null;
+    this.extra = null;
+    if (!solids.length) return;
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(solidPositions(solids), 3));
+    this.extraGeometry = g;
+    this.extra = new MeshBVH(g);
+  }
+
   dispose(): void {
     this.geometry?.dispose();
     this.geometry = null;
     this.bvh = null;
+    this.extraGeometry?.dispose();
+    this.extraGeometry = null;
+    this.extra = null;
   }
 
   // -------------------------------------------------------------- movement
@@ -381,12 +398,15 @@ export class World implements CollisionWorld {
   private cast(mode: Mode): void {
     this.mode = mode;
     this.syncShape();
-    this.bvh!.shapecast(this.callbacks);
+    // Always the map first, so both sides meet the same contacts in the same order.
+    this.bvh?.shapecast(this.callbacks);
+    // The test stops at the first overlap.
+    if (this.extra && !(mode === Mode.Test && this.hit)) this.extra.shapecast(this.callbacks);
   }
 
   /** True when the capsule overlaps anything by more than `skin`. */
   private overlaps(skin: number): boolean {
-    if (!this.bvh) return false;
+    if (!this.bvh && !this.extra) return false;
     this.skin = skin;
     this.hit = false;
     this.cast(Mode.Test);
@@ -395,7 +415,7 @@ export class World implements CollisionWorld {
 
   /** Pushes the capsule out of whatever it overlaps. False if it could not get clear. */
   private resolve(): boolean {
-    if (!this.bvh) return true;
+    if (!this.bvh && !this.extra) return true;
     for (let i = 0; i < 8; i++) {
       this.hit = false;
       this.deferred = false;

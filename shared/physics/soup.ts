@@ -64,33 +64,60 @@ export function buildSoup(map: LoadedMap, active: readonly ActiveProp[]): Soup {
     for (let o = 0; o + 8 < imported.length; o += 9) pushTri(imported, o, -1);
   }
 
-  const sc: [number, number] = [0, 0];
-  const corners = new Float64Array(24);
-  const tri = new Float64Array(9);
   for (const placed of active) {
     const def = getProp(map, placed.prop);
-    if (!def) continue;
-    const [sx, sy, sz] = def.size;
-    sinCos(placed.yaw, sc);
-    const [s, c] = sc;
-    for (let i = 0; i < 8; i++) {
-      const lx = (i & 1 ? 0.5 : -0.5) * sx;
-      const lz = (i & 4 ? 0.5 : -0.5) * sz;
-      // Same rotation as yawOffset in shared/geometry.ts.
-      corners[i * 3] = placed.pos[0] + lx * c + lz * s;
-      corners[i * 3 + 1] = placed.pos[1] + (i & 2 ? sy : 0);
-      corners[i * 3 + 2] = placed.pos[2] - lx * s + lz * c;
-    }
-    for (let t = 0; t < BOX_TRIS.length; t += 3) {
-      for (let k = 0; k < 3; k++) {
-        const ci = BOX_TRIS[t + k]! * 3;
-        tri[k * 3] = corners[ci]!;
-        tri[k * 3 + 1] = corners[ci + 1]!;
-        tri[k * 3 + 2] = corners[ci + 2]!;
-      }
-      pushTri(tri, 0, placed.index);
-    }
+    if (def) boxTriangles(def.size, placed.pos, placed.yaw, (tri) => pushTri(tri, 0, placed.index));
   }
 
   return { positions: positions.subarray(0, count * 9), propIndex: propIndex.subarray(0, count), count };
+}
+
+const sc: [number, number] = [0, 0];
+const corners = new Float64Array(24);
+const tri = new Float64Array(9);
+
+/** The twelve triangles of a box standing on `pos` and turned by `yaw`, one at a time. `each` must copy what it keeps. */
+function boxTriangles(size: ArrayLike<number>, pos: ArrayLike<number>, yaw: number, each: (tri: Float64Array) => void): void {
+  const sx = size[0]!, sy = size[1]!, sz = size[2]!;
+  sinCos(yaw, sc);
+  const [s, c] = sc;
+  for (let i = 0; i < 8; i++) {
+    const lx = (i & 1 ? 0.5 : -0.5) * sx;
+    const lz = (i & 4 ? 0.5 : -0.5) * sz;
+    // Same rotation as yawOffset in shared/geometry.ts.
+    corners[i * 3] = pos[0]! + lx * c + lz * s;
+    corners[i * 3 + 1] = pos[1]! + (i & 2 ? sy : 0);
+    corners[i * 3 + 2] = pos[2]! - lx * s + lz * c;
+  }
+  for (let t = 0; t < BOX_TRIS.length; t += 3) {
+    for (let k = 0; k < 3; k++) {
+      const ci = BOX_TRIS[t + k]! * 3;
+      tri[k * 3] = corners[ci]!;
+      tri[k * 3 + 1] = corners[ci + 1]!;
+      tri[k * 3 + 2] = corners[ci + 2]!;
+    }
+    each(tri);
+  }
+}
+
+/** A box that is solid for a while: see CollisionWorld.setSolids. */
+export interface Solid {
+  /** Full extents. */
+  size: ArrayLike<number>;
+  /** Centre of the base. */
+  pos: ArrayLike<number>;
+  yaw: number;
+}
+
+/** World-space xyz of the boxes, 9 numbers per triangle, shaped exactly as a real prop of that size is. */
+export function solidPositions(solids: readonly Solid[]): Float32Array {
+  const out = new Float32Array(solids.length * 108);
+  let w = 0;
+  for (const solid of solids) {
+    boxTriangles(solid.size, solid.pos, solid.yaw, (t) => {
+      out.set(t, w);
+      w += 9;
+    });
+  }
+  return out;
 }
