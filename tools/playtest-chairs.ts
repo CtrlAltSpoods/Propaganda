@@ -16,11 +16,11 @@ const issues: string[] = [];
 const log = (...a: unknown[]) => console.log(((Date.now() - began) / 1000).toFixed(1).padStart(6), ...a);
 const browser = await launchChrome();
 
-/** Notes every sound of about 15 s that starts or stops: the tune is the only one that long that does not loop. */
+/** Notes when the tune starts and stops. It is known by its length. */
 const LISTEN = `(() => {
   window.tunes = [];
   const { start, stop } = AudioBufferSourceNode.prototype;
-  const mine = (n) => n.buffer && !n.loop && Math.abs(n.buffer.duration - 15) < 0.6;
+  const mine = (n) => n.buffer && Math.abs(n.buffer.duration - 15) < 0.05;
   AudioBufferSourceNode.prototype.start = function (...a) { if (mine(this)) window.tunes.push('on ' + this.context.state); return start.apply(this, a); };
   AudioBufferSourceNode.prototype.stop = function (...a) { if (mine(this)) window.tunes.push('off'); return stop.apply(this, a); };
 })()`;
@@ -44,8 +44,8 @@ try {
   const ann = await player('Ann', '/');
   await ann.getByRole('button', { name: 'Create a private room' }).click();
   await ann.locator('.lobby').waitFor();
-  await ann.getByLabel('Game mode').selectOption('musical_chairs');
-  const less = ann.getByRole('button', { name: 'Time to hide: less' });
+  await ann.locator('.lobby').getByLabel('Game mode').selectOption('musical_chairs');
+  const less = ann.locator('.lobby').getByRole('button', { name: 'Time to hide: less' });
   for (let i = 0; i < 40 && await less.isEnabled(); i++) await less.click();
   const code = await ann.locator('strong.code').innerText();
   const bob = await player('Bob', `/?room=${code}`, true), cat = await player('Cat', `/?room=${code}`);
@@ -77,8 +77,10 @@ try {
     await ann.keyboard.down('ShiftLeft');
     await ann.keyboard.down('KeyW');
     for (let n = 0, t = Date.now(); Date.now() - t < max && !(await until()); n++) {
-      if (x + way * 140 < 20 || x + way * 140 > 1260) way = -way;
-      x += way * (n % 3 === 2 ? 140 : 30);
+      // A long turn now and then, so that she does not stay in a corner.
+      const turn = n % 6 === 5 ? 560 : 60;
+      if (x + way * turn < 20 || x + way * turn > 1260) way = -way;
+      x += way * turn;
       await ann.mouse.move(x, 360 + (n % 2) * 14, { steps: 4 });
       await ann.keyboard.press('KeyE');
       if (n % 3 === 1) await ann.keyboard.press('Space');
@@ -91,6 +93,8 @@ try {
   const card = ann.locator('.chairs');
   await card.filter({ hasText: 'Music in' }).waitFor({ timeout: 30_000 });
   await snap('2-waiting');
+  // Out of the stairwell, to where there are things to copy.
+  await run(() => ann.locator('.chairs.playing').isVisible(), 50_000);
   await ann.locator('.chairs.playing').waitFor({ timeout: 60_000 });
   log('the music plays');
   await ann.waitForTimeout(1200);

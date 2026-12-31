@@ -17,7 +17,14 @@
 .ui.touch .chairs.playing { padding: 5px 12px 10px; font-size: 14px; min-width: 0; }
 .ui.touch .chairs.playing .chairs-head { font-size: 17px; }
 .ui.touch .chairs p { display: none; }
-.ui.touch .game:has(.chairs:not([hidden])) .corner { top: 122px; }
-.ui.touch .game:has(.chairs.playing:not([hidden])) .corner { top: 172px; }
+/* Under the sheet music the line over it says the same. */
+.ui.touch .game:has(.papers:not([hidden])) .chairs { z-index: auto; }
+@media (orientation: landscape) {
+  .ui.touch .game:has(.chairs:not([hidden])) .corner { top: 122px; }
+  .ui.touch .game:has(.chairs.playing:not([hidden])) .corner { top: 172px; }
+}
+@media (orientation: portrait) {
+  .ui.touch .game:has(.chairs.playing:not([hidden])) .status-card { top: 170px; }
+}
 /* It is only to read: a tap on it belongs to the game underneath. */
 .ui .mode-layer > .chairs-layer { pointer-events: none; }

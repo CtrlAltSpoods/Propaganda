@@ -70,7 +70,7 @@ export const mode: ClientMode = {
     const c = chairsOf(hud, view);
     return {
       tune: c?.playing ? 'on' : hud.phase === 'hiding' ? 'ready' : 'off',
-      ...(hud.phase === 'hiding' && { note: 'Every 45 seconds music plays, and every prop must change object and move.' }),
+      ...(hud.phase === 'hiding' && { note: 'Every 45 seconds, props must change object and move.' }),
       // The card is under the sheet music; this line is over it.
       ...(c?.playing && hud.role === 'hunter' && hud.blinded > 0 && { note: 'Music! The props are changing places.' }),
     };
