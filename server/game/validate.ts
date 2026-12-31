@@ -1,5 +1,6 @@
 /** Everything a client sends is checked here before the game sees it. */
 import { MAX_CHAT, SETTING_LIMITS, TAUNT_COUNT } from '../../shared/constants.ts';
+import { isBuiltMode } from '../../shared/modes/index.ts';
 import type { ClientMsg } from '../../shared/protocol.ts';
 import type { InputCmd, RoomSettings } from '../../shared/types.ts';
 
@@ -105,6 +106,25 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (!num(m.yaw) || !num(m.pitch) || !num(m.at) || Math.abs(m.yaw) > MAX_ANGLE) return null;
       return { t: 'shoot', yaw: m.yaw, pitch: clamp(m.pitch, -MAX_PITCH, MAX_PITCH), at: m.at };
     case 'megaphone': return { t: 'megaphone' };
+    case 'mode': {
+      // A mode's own message. The mode gives the fields their meaning, and checks them against the game.
+      if (typeof m.kind !== 'string' || !m.kind || m.kind.length > 32) return null;
+      const out: Extract<ClientMsg, { t: 'mode' }> = { t: 'mode', kind: m.kind };
+      if (m.n !== undefined) {
+        if (!num(m.n) || Math.abs(m.n) > MAX_COORD) return null;
+        out.n = m.n;
+      }
+      if (m.id !== undefined) {
+        if (typeof m.id !== 'string' || m.id.length > 64) return null;
+        out.id = m.id;
+      }
+      if (m.pos !== undefined) {
+        const { pos } = m;
+        if (!Array.isArray(pos) || pos.length !== 3 || !pos.every((v) => num(v) && Math.abs(v) <= MAX_COORD)) return null;
+        out.pos = [pos[0], pos[1], pos[2]];
+      }
+      return out;
+    }
     case 'tampered': return m.what === 'blindfold' || m.what === 'leaflets' ? { t: 'tampered', what: m.what } : null;
     default: return null;
   }
@@ -124,6 +144,8 @@ export function mergeSettings(
       if (typeof partial.mapId === 'string' && partial.mapId.length <= 128 && hasMap(partial.mapId)) s.mapId = partial.mapId;
       else badMap = true;
     }
+    // A mode that is not built is not taken: the room keeps the one it has.
+    if (isBuiltMode(partial.mode)) s.mode = partial.mode;
     if (typeof partial.isPublic === 'boolean') s.isPublic = partial.isPublic;
     if (typeof partial.locked === 'boolean') s.locked = partial.locked;
     if (typeof partial.allowSpectators === 'boolean') s.allowSpectators = partial.allowSpectators;

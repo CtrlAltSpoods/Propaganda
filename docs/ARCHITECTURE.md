@@ -33,6 +33,52 @@ lobby -> loading -> hiding -> hunting -> roundEnd -> (loading | matchEnd -> lobb
   side in the lobby: preferring hunter makes their turn come round three times
   as often, preferring prop a third as often. It never changes how many hunt.
 
+## Game modes
+
+`RoomSettings.mode` is the room's game mode, one of `MODE_IDS` in `shared/modes/index.ts`. The host
+picks it in the lobby and the host menu, with a line that says what it is; during a match it counts
+from the next round, like the map, so `RoomState.mode` is the one being played. `classic` is the
+default and plays as the game always has. Only modes marked `built` are offered, and the server takes
+no other.
+
+A mode is three files with its id as their name, and the lists that join them already name all six:
+
+| File | Holds |
+| --- | --- |
+| `shared/modes/<id>.ts` | `info`: name, the host's one line, `built`, the rules it sets itself (`fixed`, which the lobby then hides) and `minPlayers`. Also the shape of its HUD state and any numbers both sides need. |
+| `server/game/modes/<id>.ts` | `mode.create(room)`, called at the start of every round. It returns the hooks, and keeps the round's state in its closure. |
+| `client/modes/<id>.ts` | What the HUD shows differently (`hud`), the wording and sounds of its events (`event`), and one panel of its own if it needs one (`panel`). |
+
+To build one, write those three files and set `built: true`. Nothing else has to change, so modes
+built side by side do not collide.
+
+`server/game/modes/api.ts` lists the hooks, all optional, with what each is told and may answer:
+
+| Hook | When `Room` calls it |
+| --- | --- |
+| `roles` | Sides are drawn: the mode may choose them itself, from the fair rotation it is handed. |
+| `hideSeconds`, `huntSeconds` | The length of each phase, in place of the settings. |
+| `roundStart`, `huntStart`, `tick` | Hiding begins, the hunt begins, and every tick of both. |
+| `mayShoot`, `hit`, `catch`, `caught`, `hunterDown`, `taunted`, `tauntFrom` | A stamp is fired, strikes a player, takes their last health (`catch` replaces the usual outcome and points, `caught` follows it), a hunter runs out of health, a prop taunts. |
+| `winCheck`, `roundEnd` | Whether the round is over, in place of the usual check, and the last word on a result however it was decided. |
+| `view` | The mode's state for one player's HUD, sent in `snap.mode` when it changes. |
+| `act` | A `mode` message from a player: `{ t: 'mode', kind, n?, id?, pos? }`, checked for shape in `validate.ts` and for sense by the mode. |
+| `bot` | A bot is about to act; the mode may have it do something else. `BotView` carries `mode` and `modeView`. |
+
+A mode touches the room only through `ModeRoom` (clock, players, `setClock`, `emit`, `setRole`,
+`respawn`, `endRound`) and players through `ModePlayer`. A result may name its winners one by one
+(`RoundResult.winners`), for modes where players win and not sides, and bring its own `headline` and
+`text`; experience follows `winners`. Mode events travel as `{ e: 'mode', mode, kind, ... }`. If a mode
+needs more, add an optional hook or method there, call it from `room.ts`, and add it to this table.
+`tests/game-modes.test.ts` tries the hooks with a made-up mode.
+
+**Outbreak** (`outbreak`): one hunter starts and everyone caught joins the hunt. The clock counts
+its own seconds, which pass faster with every catch, up to three a second with one survivor left
+(`outbreakRate`); the server shortens the phase to match, so the time shown never jumps. Survivors
+win when it runs out, and a sole survivor is named the winner. If nobody survives, the first hunter
+and everyone who caught somebody win. A hunter who stamps away their health starts again at the
+hunters' spawn and cannot stamp for a few seconds, so the hunt cannot end by itself.
+
 ## Spectators
 
 The host turns on `RoomSettings.allowSpectators`, which is off by default and may be

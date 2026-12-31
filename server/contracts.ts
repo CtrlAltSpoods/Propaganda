@@ -5,6 +5,7 @@ import type {
   ActiveProp, Ban, BanRecord, Decoy, Identity, InputCmd, LoadedMap, MapSummary, MoveState, Phase, PropChoices, Role, RoomSummary,
   ServerSettings,
 } from '../shared/types.ts';
+import type { ModeId, ModeView } from '../shared/modes/index.ts';
 import type { ClientMsg } from '../shared/protocol.ts';
 import type { CustomSounds, SoundId } from '../shared/sounds.ts';
 
@@ -156,6 +157,9 @@ export interface BotView {
    * beside it until it changes, hiding in between. Null while there is none; absent in modes without errands.
    */
   errand?: readonly [number, number, number] | null;
+  /** The game mode, and what it shows a person in this bot's place (`snap.mode`). */
+  mode: ModeId;
+  modeView: ModeView | null;
 }
 
 export interface BotBrain {
