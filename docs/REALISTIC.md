@@ -153,6 +153,14 @@ realistic stamp for the hunter's first-person view. Glass in windows. Hold 60
 frames a second on a mid-range phone on Low: measure, then cut. Must not
 change a single pixel of poster or natural maps.
 
+**Moving pictures.** A material in a baked map may carry `anim` in its extras,
+and the renderer then moves its pictures (`findMoving` in
+`client/render/world.ts`): `{ frames, fps }` steps down a sheet of that many
+pictures stacked top to bottom, at most four a second; `{ scroll: [u, v] }`
+slides the picture that many repeats a second. Players who ask their device
+for less motion see them still. Hyperglow Arcade's screens and running lamps
+use it (`tools/realistic/arcade_paint.ts`).
+
 **Realistic people.** About eight characters: guests of both sexes for
 undisguised props, security guards of both sexes for hunters. Clips shared
 between characters instead of copied into each file. Jump and fall. The hunter

@@ -216,13 +216,13 @@ export function tilt(g: Geometry, a: number, by: V3 = [0, 0, 0]): Geometry {
 
 // ------------------------------------------------------------------ pictures
 
-const svg = async (w: number, h: number, body: string): Promise<Png> =>
+export const svg = async (w: number, h: number, body: string): Promise<Png> =>
   new Uint8Array(await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`)).png().toBuffer());
 
-const path = (strokes: Stroke[], x: number, y: number, colour: string, width: number): string =>
+export const path = (strokes: Stroke[], x: number, y: number, colour: string, width: number): string =>
   `<path fill="none" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" d="${strokes.map((s) => `M${s.map(([a, b]) => `${(x + a).toFixed(1)} ${(y - b).toFixed(1)}`).join('L')}`).join('')}"/>`;
 /** Words no wider than `most`. */
-const say = (text: string, x: number, y: number, size: number, colour: string, most = Infinity, weight = 0.17): string => {
+export const say = (text: string, x: number, y: number, size: number, colour: string, most = Infinity, weight = 0.17): string => {
   const s = Math.min(size, (size * most) / widthOf(text, size, 0.28));
   return path(word(text, s, 0.28), x, y, colour, s * weight);
 };
@@ -230,8 +230,8 @@ const say = (text: string, x: number, y: number, size: number, colour: string, m
 const PINK = '#ff5fa8', TEAL = '#24c3bf', SUN = '#ffc244', PLUM = '#4a2a86', CREAM = '#fff1dc', INK = '#1d1438', SKY = '#6fb8ff', RED = '#e8383a';
 
 /** Every picture is laid out on a sheet of eight by eight squares: left, top, right, bottom. */
-const cells = <T extends Record<string, Rect>>(t: T): T => Object.fromEntries(Object.entries(t).map(([k, r]) => [k, r.map((v) => v / 8)])) as T;
-const sheet = async (table: Record<string, Rect>, size: number, bodies: Record<string, (w: number, h: number) => string>, ground = '#000'): Promise<Png> =>
+export const cells = <T extends Record<string, Rect>>(t: T): T => Object.fromEntries(Object.entries(t).map(([k, r]) => [k, r.map((v) => v / 8)])) as T;
+export const sheet = async (table: Record<string, Rect>, size: number, bodies: Record<string, (w: number, h: number) => string>, ground = '#000'): Promise<Png> =>
   svg(size, size, `<rect width="${size}" height="${size}" fill="${ground}"/>` + Object.entries(table).map(([k, r]) => {
     const [w, h] = [Math.round((r[2] - r[0]) * 8) * 128, Math.round((r[3] - r[1]) * 8) * 128];
     if (!bodies[k]) throw new Error(`Nothing drawn for ${k}`);
@@ -263,11 +263,11 @@ export const PRINT = cells({
   sale: [0, 7, 2, 8], cuts: [2, 7, 4, 8], carton: [4, 7, 5, 8], cup: [5, 7, 6, 8], board: [6, 7, 8, 8],
 } satisfies Record<string, Rect>);
 
-const star = (x: number, y: number, r: number, c: string) => `<path fill="${c}" d="M${Array.from({ length: 10 }, (_, i) => `${(x + Math.sin((i * Math.PI) / 5) * r * (i % 2 ? 0.45 : 1)).toFixed(1)} ${(y - Math.cos((i * Math.PI) / 5) * r * (i % 2 ? 0.45 : 1)).toFixed(1)}`).join('L')}z"/>`;
-const grid = (w: number, y0: number, h: number, c: string) => Array.from({ length: 15 }, (_, i) => `<path d="M${w / 2} ${y0}L${w / 2 + (i - 7) * w * 0.22} ${h}" stroke="${c}" stroke-width="2"/>`).join('') + [0, 1, 2, 3, 4, 5].map((i) => `<path d="M0 ${y0 + ((h - y0) * i * i) / 26}h${w}" stroke="${c}" stroke-width="2"/>`).join('');
-const sunset = (id: string, w: number, h: number, r: number, y: number) => `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1060"/><stop offset="1" stop-color="#ff5f9a"/></linearGradient><linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe26a"/><stop offset="1" stop-color="#ff5a7a"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#${id})"/><circle cx="${w / 2}" cy="${y}" r="${r}" fill="url(#${id}s)"/>${[0, 1, 2, 3].map((i) => `<rect x="${w / 2 - r}" y="${y + r * (0.1 + i * 0.24)}" width="${r * 2}" height="${r * (0.04 + i * 0.03)}" fill="#a03a88"/>`).join('')}`;
+export const star = (x: number, y: number, r: number, c: string) => `<path fill="${c}" d="M${Array.from({ length: 10 }, (_, i) => `${(x + Math.sin((i * Math.PI) / 5) * r * (i % 2 ? 0.45 : 1)).toFixed(1)} ${(y - Math.cos((i * Math.PI) / 5) * r * (i % 2 ? 0.45 : 1)).toFixed(1)}`).join('L')}z"/>`;
+export const grid = (w: number, y0: number, h: number, c: string) => Array.from({ length: 15 }, (_, i) => `<path d="M${w / 2} ${y0}L${w / 2 + (i - 7) * w * 0.22} ${h}" stroke="${c}" stroke-width="2"/>`).join('') + [0, 1, 2, 3, 4, 5].map((i) => `<path d="M0 ${y0 + ((h - y0) * i * i) / 26}h${w}" stroke="${c}" stroke-width="2"/>`).join('');
+export const sunset = (id: string, w: number, h: number, r: number, y: number) => `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1060"/><stop offset="1" stop-color="#ff5f9a"/></linearGradient><linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe26a"/><stop offset="1" stop-color="#ff5a7a"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#${id})"/><circle cx="${w / 2}" cy="${y}" r="${r}" fill="url(#${id}s)"/>${[0, 1, 2, 3].map((i) => `<rect x="${w / 2 - r}" y="${y + r * (0.1 + i * 0.24)}" width="${r * 2}" height="${r * (0.04 + i * 0.03)}" fill="#a03a88"/>`).join('')}`;
 /** Little shapes thrown about, the pattern of the time. */
-const confetti = (w: number, h: number, n: number, seed: number, colours: string[], size = 14) => {
+export const confetti = (w: number, h: number, n: number, seed: number, colours: string[], size = 14) => {
   const roll = dice(seed);
   return Array.from({ length: n }, (_, i) => {
     const x = roll() * w, y = roll() * h, c = colours[i % colours.length]!, s = size * (0.6 + roll() * 0.8), a = Math.round(roll() * 360), kind = i % 4;
@@ -277,7 +277,7 @@ const confetti = (w: number, h: number, n: number, seed: number, colours: string
         : kind === 1 ? `<path d="M0 ${-s}L${s} ${s * 0.7}L${-s} ${s * 0.7}z" fill="${c}"/>` : kind === 2 ? `<circle r="${s * 0.6}" fill="none" stroke="${c}" stroke-width="${s * 0.35}"/>` : `<rect x="${-s}" y="${-s * 0.2}" width="${s * 2}" height="${s * 0.4}" rx="${s * 0.2}" fill="${c}"/>`}</g>`).join('');
   }).join('');
 };
-const icon = (d: Drawing, x: number, y: number, size: number, c: string, width = size * 0.07) => path(drawing(d, size), x, y, c, width);
+export const icon = (d: Drawing, x: number, y: number, size: number, c: string, width = size * 0.07) => path(drawing(d, size), x, y, c, width);
 
 export const signSheet = (): Promise<Png> => sheet(SIGNS, 1024, (() => {
   const band = (name: string, pic: Drawing, back: string, ink: string, extra = '') => (w: number, h: number) => `<rect width="${w}" height="${h}" fill="${back}"/>${extra}${icon(pic, 66, 106, 86, ink)}${say(name, 304, 90, 56, ink, 370)}`;

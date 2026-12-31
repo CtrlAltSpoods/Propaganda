@@ -99,11 +99,13 @@ const HEAD = 2.45;
 /** Half the length and width of the opening in the upper floor. */
 const VX = 12.5, VZ = 3.6;
 
-interface Hole { a: number; b: number; y0: number; y1: number; /** Glazed: solid, though open to see through. */ glass?: true }
-type Paint = [surface: SurfaceId, tint: V3];
-type Face = [group: string, ...Paint] | null;
+export interface Hole { a: number; b: number; y0: number; y1: number; /** Glazed: solid, though open to see through. */ glass?: true }
+export type Paint = [surface: SurfaceId, tint: V3];
+export type Face = [group: string, ...Paint] | null;
 
-class Plan {
+export class Plan {
+  /** The colour of skirting boards and mouldings on plastered walls, or null for none. */
+  skirt: V3 | null = T.white;
   readonly m: Mall = {
     rooms: [], boxes: [], wedges: [], shapes: [], solids: [], solidWedges: [], tops: [], flights: [], doorways: [], fittings: [], palms: [], lamps: [], spawns: { props: [], hunters: [] }, extras: {},
   };
@@ -178,8 +180,8 @@ class Plan {
         if (neg) this.box(neg[0], neg[1], neg[2], ...area(p, q, ya, yb, -H, 0));
         if (pos) this.box(pos[0], pos[1], pos[2], ...area(p, q, ya, yb, 0, H));
         // A skirting board along the foot of painted walls, and a moulding under their ceiling.
-        for (const [face, out] of [[neg, -1], [pos, 1]] as const) if (face?.[1] === 'plaster') {
-          const strip = (lo: number, hi: number, deep: number) => this.box(face[0], 'paint', T.white, ...area(p, q, lo, hi, out < 0 ? -H - deep : H, out < 0 ? -H : H + deep));
+        for (const [face, out] of [[neg, -1], [pos, 1]] as const) if (face?.[1] === 'plaster' && this.skirt) {
+          const skirt = this.skirt, strip = (lo: number, hi: number, deep: number) => this.box(face[0], 'paint', skirt, ...area(p, q, lo, hi, out < 0 ? -H - deep : H, out < 0 ? -H : H + deep));
           if (ya === y0) strip(ya, ya + 0.13, 0.016);
           if (yb === y1) strip(yb - 0.07, yb, 0.03);
         }
@@ -367,9 +369,9 @@ class Plan {
   }
 }
 
-const door = (at: number, w = 1.6, y = 0, h = HEAD): Hole => ({ a: at - w / 2, b: at + w / 2, y0: y, y1: y + h });
-const pane = (a: number, b: number, y = 0, lo = 0.45): Hole => ({ a, b, y0: y + lo, y1: y + 2.8, glass: true });
-const open = (a: number, b: number, y = 0): Hole => ({ a, b, y0: y, y1: y + 2.8 });
+export const door = (at: number, w = 1.6, y = 0, h = HEAD): Hole => ({ a: at - w / 2, b: at + w / 2, y0: y, y1: y + h });
+export const pane = (a: number, b: number, y = 0, lo = 0.45): Hole => ({ a, b, y0: y + lo, y1: y + 2.8, glass: true });
+export const open = (a: number, b: number, y = 0): Hole => ({ a, b, y0: y, y1: y + 2.8 });
 
 export function planMall(): Mall {
   const p = new Plan();
@@ -728,7 +730,7 @@ function fountain(p: Plan): void {
   for (const s of [-1, 1]) p.lamp([s * 1.2, 2.6, 0], 'warm', 6, 9);
 }
 
-const flipped = (g: Geometry): Geometry => {
+export const flipped = (g: Geometry): Geometry => {
   const up = g.nor[1]! > 0;
   if (up) return g;
   const out: Geometry = { ...g, nor: g.nor.map((v) => -v), idx: [] };
@@ -739,7 +741,7 @@ const flipped = (g: Geometry): Geometry => {
   }
   return out;
 };
-function torus(r: number, y: number, t: number, at: [number, number] = [0, 0]): Geometry {
+export function torus(r: number, y: number, t: number, at: [number, number] = [0, 0]): Geometry {
   return pipe(Array.from({ length: 41 }, (_, i): V3 => [at[0] + Math.cos((i / 40) * Math.PI * 2) * r, y, at[1] + Math.sin((i / 40) * Math.PI * 2) * r]), t, 6, false);
 }
 
