@@ -67,6 +67,7 @@ export const GLB_LIMITS = {
 
 export const DEFAULT_SETTINGS: RoomSettings = {
   mapId: 'print_works',
+  mode: 'classic',
   isPublic: true,
   maxPlayers: 12,
   rounds: 4,

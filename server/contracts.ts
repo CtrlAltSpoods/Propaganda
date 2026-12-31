@@ -5,6 +5,7 @@ import type {
   ActiveProp, Ban, BanRecord, Decoy, Identity, InputCmd, LoadedMap, MapSummary, MoveState, Phase, PropChoices, Role, RoomSummary,
   ServerSettings,
 } from '../shared/types.ts';
+import type { ModeId, ModeView } from '../shared/modes/index.ts';
 import type { ClientMsg } from '../shared/protocol.ts';
 import type { CustomSounds, SoundId } from '../shared/sounds.ts';
 
@@ -151,6 +152,9 @@ export interface BotView {
   /** The real props a prop player may copy. */
   props: readonly ActiveProp[];
   decoys: readonly Decoy[];
+  /** The game mode, and what it shows a person in this bot's place (`snap.mode`). */
+  mode: ModeId;
+  modeView: ModeView | null;
 }
 
 export interface BotBrain {

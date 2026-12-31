@@ -193,6 +193,7 @@ const actions: UiActions = {
   mute: (id, muted) => request({ t: 'mute', id, muted }),
   makeHost: (id) => request({ t: 'makeHost', id }),
   matchControl: (what, round) => request({ t: 'matchControl', what, round }),
+  modeAction: (msg) => void send({ ...msg, t: 'mode' }),
   chat: (text) => {
     const trimmed = text.trim();
     if (trimmed) request({ t: 'chat', text: trimmed });
@@ -457,14 +458,17 @@ function onMessage(msg: ServerMsg): void {
       break;
     case 'roundEnd': {
       const role = game.currentRole;
-      const youWon = role === 'prop' ? msg.winner === 'props' : role === 'hunter' && msg.winner === 'hunters';
-      const reason = {
+      // A game mode may name the winners one by one, and word the result itself.
+      const youWon = msg.winners ? msg.winners.includes(selfId)
+        : role === 'prop' ? msg.winner === 'props' : role === 'hunter' && msg.winner === 'hunters';
+      const reason = msg.text ?? {
         time: 'Time ran out with furniture still at large.',
         allCaught: 'Every last prop was stamped.',
         huntersOut: 'The hunters stamped themselves out of a job.',
         left: 'The other side left the building.',
+        mode: '',
       }[msg.reason];
-      result = { winner: msg.winner, survivors: msg.survivors, reason, youWon };
+      result = { winner: msg.winner, survivors: msg.survivors, reason, youWon, ...(msg.headline && { headline: msg.headline }) };
       ui.set({ result });
       if (role !== 'spectator') audio.play(youWon ? 'win' : 'lose');
       break;
