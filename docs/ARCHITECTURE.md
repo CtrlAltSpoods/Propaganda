@@ -79,6 +79,24 @@ win when it runs out, and a sole survivor is named the winner. If nobody survive
 and everyone who caught somebody win. A hunter who stamps away their health starts again at the
 hunters' spawn and cannot stamp for a few seconds, so the hunt cannot end by itself.
 
+**Hot Potato** (`hot_potato`): there is always exactly one hunter, and whoever is caught takes over.
+Every player has a clock (`StampClock`) that runs while they hunt, and the shortest time wins, level
+on whole seconds going to whoever taunted most of their own accord. The numbers are in `HOT_POTATO`.
+
+- After a catch the old hunter is a prop where they stand, and cannot be caught back for `safeMs`. The
+  new one starts at a hunters' spawn, blindfolded for `foldMs` while their clock already runs.
+- A hunter without health is never out: they wait `deskMs` under the blindfold and carry on.
+- A hunter who leaves, loses the connection for `awayMs` or does nothing for `idleMs` drops the stamp.
+  It goes to whoever has hunted least, and a player who dropped it has `quitCostMs` added.
+- When one turn drags on, props are made to taunt more often (`quietFor`).
+
+`ModeRoom.fold(hunter, ms)` is that blindfold, for any mode. Until `ModePlayer.foldedUntil`
+(`SelfSnap.foldedUntil` in the page) the hunter can neither move, stamp nor use the megaphone, and
+**the server sends them no props and no events that would give one away** (`PROP_EVENTS`), as while
+hiding. `ModeHud.blindfold` words it. `ModePlayer.autoTauntAt` is when a prop is next made to taunt.
+`tools/sim-hot-potato.ts` plays rounds with bots and prints the turns; `MODE=hot_potato npx tsx
+tools/sim-cheats.ts` tries the cheat checks in the mode, and `tools/playtest-hot-potato.ts` plays a
+round in Chrome.
 ## Spectators
 
 The host turns on `RoomSettings.allowSpectators`, which is off by default and may be

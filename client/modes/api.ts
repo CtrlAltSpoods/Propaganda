@@ -26,6 +26,8 @@ export interface ModeHud {
   right?: { n: number | string; word: string };
   /** The player's own card: what they are, and what to do. */
   title?: string;
+  /** What the blindfold says in place of the usual, when it is on in the middle of the hunt. */
+  blindfold?: string;
   detail?: string;
 }
 

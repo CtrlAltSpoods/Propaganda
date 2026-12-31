@@ -74,6 +74,8 @@ const COOLDOWN_SLACK_MS = 20;
 /** A flying prop's camera sets out from the prop, so those who may not know which object that is see it from here on. */
 const CAMERA_CLEAR = 4;
 const MAX_DECOYS = 40;
+/** Events that say where a prop is or was. A hunter with a blindfold on in the middle of the hunt is not sent them. */
+const PROP_EVENTS: ReadonlySet<GameEvent['e']> = new Set(['taunt', 'disguise', 'leaflets', 'decoyBroken']);
 /** How often each preference hunts, next to a player without one. */
 const HUNTER_SHARE: Record<RolePreference, number> = { any: 1, hunter: 3, prop: 1 / 3 };
 /** A report of a hidden cover may arrive this long after the cover was due to go. */
@@ -200,8 +202,6 @@ interface Queued {
   only?: string[];
   /** Made by a prop while hunters are blindfolded. */
   hidden: boolean;
-  /** Made by a prop, so a hunter with a blindfold of their own is not told. */
-  prop: boolean;
 }
 
 type BotObject = BotView['objects'][number];
@@ -765,7 +765,7 @@ export class Room {
   }
 
   private emit(ev: GameEvent, only?: string[], fromProp = false): void {
-    this.events.push({ ev, ...(only && { only }), hidden: fromProp && this.phase === 'hiding', prop: fromProp });
+    this.events.push({ ev, ...(only && { only }), hidden: fromProp && this.phase === 'hiding' });
   }
 
   /** A message from a member's socket, already parsed and validated. */
@@ -981,6 +981,7 @@ export class Room {
       emit: (kind, data, only) => room.emit({ ...data, e: 'mode', mode: room.modeId, kind }, only),
       say: (text) => room.system(text),
       setRole: (p, role, stay) => room.setRole(p as Member, role, stay),
+      fold: (p, ms) => room.fold(p as Member, room.deps.now(), ms),
       respawn(p, spawn) {
         if (!room.world || !p.inRound) return;
         if (spawn) room.place(p as Member, spawn);
@@ -1007,7 +1008,7 @@ export class Room {
     m.autoTauntAt = role === 'prop' && this.phase === 'hunting' ? now + AUTO_TAUNT_MS : 0;
     m.megaphoneReadyAt = 0;
     m.shootReadyAt = now + 1000;
-    m.blindedUntil = 0;
+    m.blindedUntil = m.foldedUntil = 0;
     if (stay) this.place(m, { pos: v3(m.move.pos), yaw: m.yaw });
     else this.respawn(m);
     this.dirty = true;
@@ -1289,7 +1290,7 @@ export class Room {
       t.won = winners ? winners.includes(m.id) : winner !== 'nobody' && m.role === (winner === 'props' ? 'prop' : 'hunter');
       // Caught props who did not join the hunters keep their role, but are out.
       t.survived = m.role === 'prop' && m.alive && winner === 'props';
-      if (m.role === 'prop' && m.alive) t.hid = 1;
+      if (m.role === 'prop' && m.alive && t.hid === 0) t.hid = 1;
       const alone = people.length < 2;
       const gain = roundXp(t, hunted, !alone);
       if (!gain) continue;
@@ -1455,6 +1456,8 @@ export class Room {
     m.shootReadyAt = Math.max(m.shootReadyAt, m.foldedUntil);
     m.held = null;
     m.heard = [];
+    // They may have been a prop a moment ago, who is sent no bait, and so could tell the old bait from players.
+    if (this.phase === 'hunting') this.layBait(now);
   }
 
   private simulate(dt: number, now: number): void {
@@ -1644,7 +1647,7 @@ export class Room {
               h.blindedUntil = now + LEAFLET_BLIND_MS;
             }
           }
-          this.emit({ e: 'leaflets', by: m.id, pos: v3(pos) }, undefined, true);
+          this.emit({ e: 'leaflets', by: m.id, pos: v3(pos) });
           return;
         default:
           return;
@@ -1876,7 +1879,7 @@ export class Room {
       }
       const events: GameEvent[] = [];
       for (const q of this.events) {
-        if (q.prop && this.folded(m, now)) continue;
+        if (PROP_EVENTS.has(q.ev.e) && this.folded(m, now)) continue;
         if (q.only ? q.only.includes(m.id) : !(q.hidden && !(m.inRound && m.role === 'prop'))) events.push(q.ev);
       }
       const self: SelfSnap | null = m.inRound && m.alive ? {
