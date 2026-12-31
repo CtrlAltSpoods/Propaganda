@@ -22,6 +22,8 @@ export const XP = {
   catchBot: 5,
   taunt: 2,
   tauntMax: 10,
+  /** A golden egg stolen in Prop Heist. */
+  egg: 10,
   /** Share kept when nobody else in the round was a person, and the most of that in a day. */
   botsShare: 0.25,
   botsPerDay: 100,
@@ -40,9 +42,11 @@ export interface RoundTally {
   bots: number;
   /** Taunts of their own accord during the hunt. */
   taunts: number;
+  /** Golden eggs stolen, in Prop Heist. */
+  eggs?: number;
 }
 
-export type XpReason = 'part' | 'win' | 'hiding' | 'survive' | 'catch' | 'taunt';
+export type XpReason = 'part' | 'win' | 'hiding' | 'survive' | 'catch' | 'taunt' | 'egg';
 
 export interface XpGain {
   total: number;
@@ -75,6 +79,7 @@ export function roundXp(t: RoundTally, huntedSeconds: number, company: boolean):
     ['hiding', Math.round(XP.hiding * Math.min(1, Math.max(0, t.hid)))],
     ['catch', t.people * XP.catch + t.bots * XP.catchBot],
     ['taunt', Math.min(XP.tauntMax, t.taunts * XP.taunt)],
+    ['egg', (t.eggs ?? 0) * XP.egg],
   ];
   const parts = all.filter(([, xp]) => xp > 0).map(([why, xp]) => ({ why, xp }));
   const sum = parts.reduce((n, p) => n + p.xp, 0);

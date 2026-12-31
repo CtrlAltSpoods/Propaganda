@@ -7,7 +7,7 @@ import { project } from '../client/game/markers.ts';
 import { buildNav } from '../server/game/bots.ts';
 import { eggSpots, Heist, type EggSpot, type Thief } from '../server/game/heist.ts';
 import { createMapStore } from '../server/maps/store.ts';
-import { EGG_BACK_MS, eggGoal, eggsOut, GUARD_MS, ROCK_RANGE, STEAL_MS } from '../shared/heist.ts';
+import { EGG_BACK_MS, eggGoal, eggsOut, GUARD_MS, ROCK_RANGE, STEAL_MS } from '../shared/modes/heist.ts';
 import { activeProps, BUILTIN_MAPS } from '../shared/maps/index.ts';
 import { createCollisionWorld, type CollisionWorld } from '../shared/physics/index.ts';
 import { createRng } from '../shared/rng.ts';

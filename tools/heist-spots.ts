@@ -5,7 +5,7 @@
  *   npx tsx tools/heist-spots.ts [map id] [layouts] [folder of imported maps]
  */
 import { PERSON } from '../shared/constants.ts';
-import { eggsOut } from '../shared/heist.ts';
+import { eggsOut } from '../shared/modes/heist.ts';
 import { activeProps } from '../shared/maps/index.ts';
 import { createCollisionWorld } from '../shared/physics/index.ts';
 import { createRng } from '../shared/rng.ts';

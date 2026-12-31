@@ -7,7 +7,7 @@ import type { CollisionWorld } from '../shared/physics/contract.ts';
 import type { Progress } from '../shared/levels.ts';
 import type { ModeId, ModeView } from '../shared/modes/index.ts';
 import type { ClientMsg, GameEvent } from '../shared/protocol.ts';
-import type { ModeHud } from './modes/api.ts';
+import type { ModeHud, PlacedMark } from './modes/api.ts';
 import type { CustomSounds, SoundId } from '../shared/sounds.ts';
 
 // ------------------------------------------------------------------ render
@@ -115,7 +115,7 @@ export interface GlbVisual {
 export type Sfx =
   | 'ui_hover' | 'ui_click' | 'ui_error' | 'countdown' | 'round_start' | 'hunt_start'
   | 'win' | 'lose' | 'shot' | 'shot_wrong' | 'hit' | 'hurt' | 'caught' | 'hunter_down'
-  | 'disguise' | 'decoy' | 'decoy_break' | 'leaflets' | 'megaphone' | 'footstep' | 'jump' | 'land' | 'lock' | 'cheater';
+  | 'disguise' | 'decoy' | 'decoy_break' | 'leaflets' | 'megaphone' | 'footstep' | 'jump' | 'land' | 'lock' | 'cheater' | 'egg';
 
 export interface AudioEngine {
   /** Call from the first user gesture. */
@@ -222,6 +222,8 @@ export interface Hud {
   mode?: ModeId;
   /** What the mode shows in place of the usual, from its file in client/modes. */
   modeHud?: ModeHud | null;
+  /** The places the mode points out, and where on the screen they are now. */
+  modeMarks?: PlacedMark[];
   /** What the server last sent this player of the mode's state. */
   modeView?: ModeView | null;
 }

@@ -30,6 +30,7 @@ const SOUNDS: Record<SoundId, [name: string, when: string]> = {
   disguise: ['Disguise', 'A prop changes shape.'],
   decoy: ['Decoy placed', 'You leave a decoy.'],
   decoy_break: ['Decoy broken', 'A decoy is stamped.'],
+  egg: ['Egg stolen', 'A golden egg goes missing in Prop Heist. Everyone hears where.'],
   leaflets: ['Leaflets', 'A prop throws leaflets.'],
   megaphone: ['Megaphone', 'A hunter orders props to taunt.'],
   lock: ['Lock in place', 'You lock or unlock your disguise.'],

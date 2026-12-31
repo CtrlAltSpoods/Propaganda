@@ -7,7 +7,7 @@ const SECONDS = {
   taunt_1: 5, taunt_2: 5, taunt_3: 5, taunt_4: 5, taunt_5: 5, taunt_6: 5, taunt_7: 5, taunt_8: 5,
   round_start: 12, hunt_start: 12, win: 12, lose: 12, cheater: 12, countdown: 1,
   shot: 3, shot_wrong: 3, hit: 3, hurt: 3, caught: 5, hunter_down: 5,
-  disguise: 3, decoy: 3, decoy_break: 3, leaflets: 3, megaphone: 5, lock: 3,
+  disguise: 3, decoy: 3, decoy_break: 3, leaflets: 3, megaphone: 5, lock: 3, egg: 5,
   footstep: 1, jump: 1, land: 1,
   ui_hover: 1, ui_click: 1, ui_error: 1,
   bed_wind: 30, bed_hum: 30, bed_rain: 30,

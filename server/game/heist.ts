@@ -4,7 +4,7 @@
  */
 import {
   EGG_BACK_MS, GUARD_MS, GUARD_RANGE, ROCK_RANGE, STEAL_HEIGHT, STEAL_MS, STEAL_REACH, type EggSnap, type HeistSnap,
-} from '../../shared/heist.ts';
+} from '../../shared/modes/heist.ts';
 import type { CollisionWorld } from '../../shared/physics/index.ts';
 import type { ActiveProp, LoadedMap, Vec3 } from '../../shared/types.ts';
 import type { NavGrid } from '../contracts.ts';

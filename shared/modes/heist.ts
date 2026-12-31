@@ -1,10 +1,65 @@
-/** Heist. Everything both sides need to know about this mode lives in this file. */
-import type { ModeInfo } from './index.ts';
+/** Prop Heist: the rules both sides need. The props steal the Gander's golden eggs while the hunters look for them. */
+import type { Vec3 } from '../types.ts';
+import type { ModeInfo, ModeView } from './index.ts';
 
 export const info: ModeInfo = {
   id: 'heist',
-  name: 'Heist',
-  blurb: 'Not built yet.',
-  // Turn this on once the mode can be played; until then no host is offered it and the server refuses it.
-  built: false,
+  name: 'Prop Heist',
+  blurb: 'Props win by stealing golden eggs, so nobody can sit still all round. Stay beside an egg to take it.',
+  built: true,
+  // A caught thief starts again as a prop, so the clock decides the round and nobody sits out.
+  fixed: { caughtBecomeHunters: false },
 };
+
+/** How long a prop must stay beside an egg to steal it. */
+export const STEAL_MS = 3000;
+/** How close, from the middle of the prop to the egg along the floor, beyond the prop's own radius. */
+export const STEAL_REACH = 1.3;
+/** An egg on a floor above or below is out of reach. */
+export const STEAL_HEIGHT = 1.1;
+/** An egg that is being stolen is seen to rock from this near. Nobody further off is told. */
+export const ROCK_RANGE = 12;
+/** A hunter this near an egg is guarding it. */
+export const GUARD_RANGE = 6;
+/** An egg that has been guarded for this long is moved somewhere else, so standing beside one does not pay. */
+export const GUARD_MS = 15_000;
+/** A new egg appears this long after one was stolen or moved. */
+export const EGG_BACK_MS = 3000;
+/** How long the place of a theft stays marked for the hunters. */
+export const ALARM_MS = 6000;
+export const SCORE_EGG = 50;
+
+/** Thefts asked of each prop in a hunt of the usual length. */
+export const EGGS_PER_PROP = 2;
+const USUAL_HUNT = 210;
+
+/** How many eggs the props must steal between them. A longer hunt asks for more. */
+export const eggGoal = (props: number, huntSeconds: number): number =>
+  Math.max(3, Math.round((props * EGGS_PER_PROP * huntSeconds) / USUAL_HUNT));
+
+/** How many eggs lie on the map at once: always more than the hunters can well guard. */
+export const eggsOut = (props: number): number => Math.min(6, Math.max(3, Math.ceil(props / 2) + 1));
+
+/** One egg as a player is told of it. */
+export interface EggSnap {
+  id: number;
+  p: Vec3;
+  /** It rocks, because someone near the receiver is stealing it. */
+  busy?: true;
+  /** The receiver is stealing it, and has it at this server time (ms). */
+  mine?: number;
+}
+
+/** The state of a heist. */
+export interface HeistSnap {
+  stolen: number;
+  goal: number;
+  eggs: EggSnap[];
+}
+
+/** The state of a heist as one player is told it. */
+export interface HeistView extends ModeView, HeistSnap {
+  id: 'heist';
+  /** For hunters: where an egg was just stolen, marked until this server time (ms). */
+  alarm?: { p: Vec3; until: number };
+}

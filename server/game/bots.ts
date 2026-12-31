@@ -184,6 +184,7 @@ class PropMind {
   private askedAt = 0;
   private spotYaw = 0;
   private lastHp = -1;
+  private dressed = false;
   private senseAt = 0;
   private hiddenSince = 0;
   private moveOnAt = 0;
@@ -352,7 +353,13 @@ class PropMind {
     const hurt = this.lastHp >= 0 && view.hp < this.lastHp;
     this.lastHp = view.hp;
 
-    if (hurt && this.stage !== 'flee') this.startFlee(c);
+    // Put back at the start by the game mode: it needs a new disguise.
+    if (this.dressed && !view.prop) {
+      this.mover.stop();
+      this.stage = 'choose';
+      this.tries = 0;
+    } else if (hurt && this.stage !== 'flee') this.startFlee(c);
+    this.dressed = view.prop !== null;
     const moving = this.stage === 'toProp' || this.stage === 'toSpot' || this.stage === 'flee' || this.stage === 'errand';
     if (moving && view.locked) this.send(actions, { t: 'lock', locked: false }, now);
 
