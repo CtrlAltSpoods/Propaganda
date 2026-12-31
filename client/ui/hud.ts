@@ -147,10 +147,11 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
     text(time, clock(seconds));
     flag(time, 'late', seconds <= 10 && inPlay);
     text(round, `Round ${v.round} of ${v.rounds}`);
-    text(props, m?.left?.n ?? v.propsLeft);
-    text(propsWord, m?.left?.word ?? (v.propsLeft === 1 ? 'prop left' : 'props left'));
-    text(hunters, m?.right?.n ?? v.huntersLeft);
-    text(huntersWord, m?.right?.word ?? (v.huntersLeft === 1 ? 'hunter' : 'hunters'));
+    const sum = m ?? (v.modeHud?.keep ? v.modeHud : null);
+    text(props, sum?.left?.n ?? v.propsLeft);
+    text(propsWord, sum?.left?.word ?? (v.propsLeft === 1 ? 'prop left' : 'props left'));
+    text(hunters, sum?.right?.n ?? v.huntersLeft);
+    text(huntersWord, sum?.right?.word ?? (v.huntersLeft === 1 ? 'hunter' : 'hunters'));
     show(modeNote, !!m?.note && !over && !waiting);
     if (m?.note) text(modeNote, m.note);
     flag(modeNote, 'alert', !!m?.alert);

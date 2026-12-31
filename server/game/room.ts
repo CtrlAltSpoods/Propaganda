@@ -932,7 +932,7 @@ export class Room {
       : m.blindedUntil > 0 && now < m.blindedUntil + TAMPER_LATE_MS;
     if (!covered) return;
     this.deps.log.info('A player was caught cheating', { room: this.code, player: m.id, what });
-    this.ban(m.id, 'cheating', what === 'blindfold' ? 'Hid the blindfold' : 'Cleared the leaflets off their screen');
+    this.ban(m.id, 'cheating', what === 'blindfold' ? `Hid the blindfold${this.phase === 'hiding' ? ' while the props were hiding' : ''}` : 'Cleared the leaflets off their screen');
   }
 
   /** Acts on what a check found: detail is its sentence for the ban list, or null. True when the player is gone. */

@@ -18,7 +18,8 @@ export const mode: ClientMode = {
     const leading = !!mine && !!least && Math.floor(mine.ms / 1000) <= Math.floor(least.ms / 1000);
     return {
       ...(mine && { left: { n: time(mine.ms), word: 'you hunted' } }),
-      ...(least && { right: { n: time(least.ms), word: 'least so far' } }),
+      ...(least && { right: { n: time(least.ms), word: hud.phase === 'hiding' || hud.phase === 'hunting' ? 'least so far' : 'the least' } }),
+      keep: true,
       note: hud.phase === 'hiding' ? 'The least time spent hunting wins.'
         : holding ? 'Catch anyone to swap places with them.'
           : v.safe?.id === ctx.selfId && ctx.now < v.safe.until ? `Nobody can catch you for ${Math.ceil((v.safe.until - ctx.now) / 1000)} s. Find a disguise.`

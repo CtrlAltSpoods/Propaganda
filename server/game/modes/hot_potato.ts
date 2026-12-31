@@ -67,12 +67,13 @@ export const mode: ModeDef = {
       const ids = clock.winners(all.map((p) => p.id), now, (id) => room.player(id)?.tally.taunts ?? 0);
       const best = ids.length ? seconds(clock.of(ids[0]!, now)) : 0;
       const names = ids.map((id) => room.player(id)!.name);
+      const level = all.filter((p) => seconds(clock.of(p.id, now)) === best).length > ids.length ? ', and nobody level with them taunted more' : '';
       return {
         winner: 'nobody', reason, scored: true, winners: ids,
-        headline: names.length > 3 ? `${names.length} players share the win` : `${nameList(names)} ${names.length === 1 ? 'wins' : 'win'}`,
+        headline: names.length > 2 ? `${names.length} players share the win` : `${nameList(names)} ${names.length === 1 ? 'wins' : 'win'}`,
         text: reason === 'left' ? 'There is nobody left to pass the stamp to.'
-          : best === 0 ? names.length === 1 ? 'They never had to hunt.' : 'None of them had to hunt.'
-          : `${names.length === 1 ? 'They' : 'Each'} hunted for only ${best} s.`,
+          : best === 0 ? names.length === 1 ? `They never had to hunt${level}.` : `None of them had to hunt${level}.`
+          : `${names.length === 1 ? 'They' : 'Each'} hunted for only ${best} s${level}.`,
       };
     }
 

@@ -24,6 +24,8 @@ export interface ModeHud {
   /** The count on each side of the clock: usually props left, and hunters. */
   left?: { n: number | string; word: string };
   right?: { n: number | string; word: string };
+  /** Keeps those two up once the round is over. */
+  keep?: boolean;
   /** The player's own card: what they are, and what to do. */
   title?: string;
   /** What the blindfold says in place of the usual, when it is on in the middle of the hunt. */
