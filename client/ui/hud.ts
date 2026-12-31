@@ -187,7 +187,7 @@ export function gameScreen(ctx: Ctx, chat: ReturnType<typeof chatLog>) {
 
     show(blindfold, waiting);
     needCover('blindfold', waiting, blindfold);
-    if (waiting) text(waitTime, clock(v.secondsLeft));
+    if (waiting) text(waitTime, clock(v.foldedFor || v.secondsLeft));
     show(paper, v.blinded > 0);
     needCover('leaflets', v.blinded >= 1, paper, papers);
     if (v.blinded > 0) papers.forEach((p, i) => flag(p, 'gone', ((i * 7) % papers.length) / papers.length >= v.blinded));

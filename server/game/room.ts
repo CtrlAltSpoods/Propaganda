@@ -147,6 +147,8 @@ interface Member {
   disguiseReadyAt: number;
   autoTauntAt: number;
   blindedUntil: number;
+  /** Blindfolded and frozen until then, in the middle of the hunt. 0 when they were not. */
+  foldedUntil: number;
   history: History;
   heard: { pos: Vec3; at: number }[];
   botSeq: number;
@@ -194,6 +196,8 @@ interface Queued {
   only?: string[];
   /** Made by a prop while hunters are blindfolded. */
   hidden: boolean;
+  /** Made by a prop, so a hunter with a blindfold of their own is not told. */
+  prop: boolean;
 }
 
 type BotObject = BotView['objects'][number];
@@ -645,7 +649,7 @@ export class Room {
       tally: newTally(), inRound: false, move: { pos: [0, 0, 0], vel: [0, 0, 0], grounded: false }, yaw: 0, pitch: 0,
       ack: 0, lastSeq: 0, queue: [], tokens: 0, lastCmdAt: 0,
       hp: 0, maxHp: 0, prop: null, locked: false, lockedYaw: 0, flying: false, cam: null, moves: new Bucket(20, 40), decoys: 0, leaflets: 0,
-      tauntReadyAt: 0, megaphoneReadyAt: 0, shootReadyAt: 0, disguiseReadyAt: 0, autoTauntAt: 0, blindedUntil: 0,
+      tauntReadyAt: 0, megaphoneReadyAt: 0, shootReadyAt: 0, disguiseReadyAt: 0, autoTauntAt: 0, blindedUntil: 0, foldedUntil: 0,
       history: new History(), heard: [], botSeq: 0, suspect: new Suspect(), held: null,
     };
   }
@@ -748,7 +752,7 @@ export class Room {
   }
 
   private emit(ev: GameEvent, only?: string[], fromProp = false): void {
-    this.events.push({ ev, ...(only && { only }), hidden: fromProp && this.phase === 'hiding' });
+    this.events.push({ ev, ...(only && { only }), hidden: fromProp && this.phase === 'hiding', prop: fromProp });
   }
 
   /** A message from a member's socket, already parsed and validated. */
@@ -894,6 +898,7 @@ export class Room {
     let near: Uint8Array | null = null;
     for (const m of [...this.members.values(), ...this.watchers.values()]) {
       if (m === speaker || !m.link || m.link.congested()) continue;
+      if ('inRound' in m && this.folded(m, this.deps.now()) && speaker.role === 'prop') continue;
       const route = voiceRoute(this.phase, from, party(m));
       if (route === 'flat') m.link.binary(flat ??= packVoiceDown(true, id, frame));
       else if (route === 'near') m.link.binary(near ??= packVoiceDown(false, id, frame));
@@ -909,10 +914,11 @@ export class Room {
     if (m.brain || !m.inRound || !m.alive || m.role !== 'hunter') return;
     const covered = what === 'blindfold'
       ? this.phase === 'hiding' || (this.phase === 'hunting' && now - this.huntingSince < TAMPER_LATE_MS)
+        || (m.foldedUntil > 0 && now < m.foldedUntil + TAMPER_LATE_MS)
       : m.blindedUntil > 0 && now < m.blindedUntil + TAMPER_LATE_MS;
     if (!covered) return;
     this.deps.log.info('A player was caught cheating', { room: this.code, player: m.id, what });
-    this.ban(m.id, 'cheating', what === 'blindfold' ? 'Hid the blindfold while the props were hiding' : 'Cleared the leaflets off their screen');
+    this.ban(m.id, 'cheating', what === 'blindfold' ? 'Hid the blindfold' : 'Cleared the leaflets off their screen');
   }
 
   /** Acts on what a check found: detail is its sentence for the ban list, or null. True when the player is gone. */
@@ -1110,7 +1116,7 @@ export class Room {
       m.leaflets = side === 'prop' ? LEAFLETS_PER_ROUND : 0;
       m.tauntReadyAt = m.megaphoneReadyAt = m.shootReadyAt = m.disguiseReadyAt = 0;
       m.autoTauntAt = 0;
-      m.blindedUntil = 0;
+      m.blindedUntil = m.foldedUntil = 0;
       m.queue.length = 0;
       m.tokens = 0;
       m.lastCmdAt = now;
@@ -1340,6 +1346,19 @@ export class Room {
     while (m.queue.length > MAX_QUEUE) m.ack = m.queue.shift()!.seq;
   }
 
+  /** Has a blindfold of their own on, in the middle of the hunt. */
+  private folded(m: Member, now: number): boolean {
+    return m.role === 'hunter' && this.phase === 'hunting' && now < m.foldedUntil;
+  }
+
+  /** Blindfolds a hunter who is already in the hunt. They stand still, and are sent no props, until it is over. */
+  private fold(m: Member, now: number, ms: number): void {
+    m.foldedUntil = now + ms;
+    m.shootReadyAt = Math.max(m.shootReadyAt, m.foldedUntil);
+    m.held = null;
+    m.heard = [];
+  }
+
   private simulate(dt: number, now: number): void {
     if (!this.world) return;
     let objects: BotObject[] | null = null;
@@ -1380,7 +1399,7 @@ export class Room {
   }
 
   private step(m: Member, cmd: InputCmd): void {
-    const frozen = this.phase === 'hiding' && m.role === 'hunter';
+    const frozen = m.role === 'hunter' && (this.phase === 'hiding' || this.folded(m, this.deps.now()));
     // The body of a flying prop stays put, whatever its page sends.
     this.world!.step(m.move, m.flying ? { ...cmd, mx: 0, mz: 0, buttons: 0 } : cmd, moveParams(m.role, m.prop, frozen));
     m.yaw = cmd.yaw;
@@ -1417,7 +1436,8 @@ export class Room {
   }
 
   private botView(m: Member, now: number, objects: BotObject[]): BotView {
-    const blind = m.role === 'hunter' && (this.phase === 'hiding' || now < m.blindedUntil);
+    const folded = this.folded(m, now);
+    const blind = folded || (m.role === 'hunter' && (this.phase === 'hiding' || now < m.blindedUntil));
     const people: BotView['people'] = [];
     if (!blind) {
       for (const o of this.members.values()) {
@@ -1426,13 +1446,13 @@ export class Room {
       }
     }
     const ownKey = m.role === 'prop' && m.prop ? this.objectKey(`m${m.id}`) : null;
-    const sounds = this.phase === 'hiding' && m.role === 'hunter' ? [] : m.heard;
+    const sounds = folded || (this.phase === 'hiding' && m.role === 'hunter') ? [] : m.heard;
     m.heard = [];
     return {
       now, phase: this.phase, phaseEndsAt: this.phaseEndsAt, selfId: m.id, role: m.role,
       move: m.move, hp: m.hp, prop: m.prop?.id ?? null, locked: m.locked, decoysLeft: m.decoys,
       leafletsLeft: m.leaflets, tauntReadyAt: m.tauntReadyAt, megaphoneReadyAt: m.megaphoneReadyAt,
-      shootReadyAt: m.shootReadyAt, blindedUntil: m.blindedUntil, people,
+      shootReadyAt: m.shootReadyAt, blindedUntil: Math.max(m.blindedUntil, folded ? m.foldedUntil : 0), people,
       objects: blind ? [] : ownKey ? objects.filter((o) => o.key !== ownKey) : objects,
       sounds, props: this.active, decoys: m.role === 'prop' ? this.decoys : [],
     };
@@ -1520,14 +1540,14 @@ export class Room {
               h.blindedUntil = now + LEAFLET_BLIND_MS;
             }
           }
-          this.emit({ e: 'leaflets', by: m.id, pos: v3(pos) });
+          this.emit({ e: 'leaflets', by: m.id, pos: v3(pos) }, undefined, true);
           return;
         default:
           return;
       }
     }
 
-    if (m.role === 'hunter' && hunting) {
+    if (m.role === 'hunter' && hunting && !this.folded(m, now)) {
       if (msg.t === 'megaphone') {
         if (now < m.megaphoneReadyAt - COOLDOWN_SLACK_MS) return;
         m.megaphoneReadyAt = now + MEGAPHONE_COOLDOWN_MS;
@@ -1738,7 +1758,7 @@ export class Room {
       // While props hide, only props may see them. This covers late joiners too.
       // Under leaflets nothing is sent either, so that clearing them away in the page shows no one.
       const blind = hiding ? !(m.inRound && m.role === 'prop')
-        : m.inRound && m.alive && m.role === 'hunter' && now < m.blindedUntil - LEAFLET_CLEAR_MS;
+        : m.inRound && m.alive && m.role === 'hunter' && (now < m.blindedUntil - LEAFLET_CLEAR_MS || this.folded(m, now));
       const players: PlayerSnap[] = [];
       // The receiver is in the list too: the client reads its own facing and role from it.
       for (const e of all) if (!blind || e.m.role === 'hunter') players.push(e.snap);
@@ -1748,13 +1768,14 @@ export class Room {
       }
       const events: GameEvent[] = [];
       for (const q of this.events) {
+        if (q.prop && this.folded(m, now)) continue;
         if (q.only ? q.only.includes(m.id) : !(q.hidden && !(m.inRound && m.role === 'prop'))) events.push(q.ev);
       }
       const self: SelfSnap | null = m.inRound && m.alive ? {
         move: m.move, ack: m.ack, hp: m.hp, maxHp: m.maxHp, prop: m.prop?.id ?? null, locked: m.locked,
         lockedYaw: m.lockedYaw, flying: m.flying, decoys: m.decoys, leaflets: m.leaflets, tauntReadyAt: m.tauntReadyAt,
         megaphoneReadyAt: m.megaphoneReadyAt, shootReadyAt: m.shootReadyAt, autoTauntAt: m.autoTauntAt,
-        blindedUntil: m.blindedUntil,
+        blindedUntil: m.blindedUntil, foldedUntil: m.foldedUntil,
       } : null;
       m.link.send({ t: 'snap', now, self, players, decoys: blind ? [] : this.decoys, events, cameras: blind || m.role === 'hunter' ? [] : m.inRound && m.alive ? cameras : clear });
     }

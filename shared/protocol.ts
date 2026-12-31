@@ -117,6 +117,8 @@ export interface SelfSnap {
   autoTauntAt: number;
   /** Hunter's view is covered by leaflets until this time. */
   blindedUntil: number;
+  /** A hunter is blindfolded and frozen until this time, in the middle of the hunt; 0 when they were not. */
+  foldedUntil: number;
 }
 
 export type GameEvent =
