@@ -21,7 +21,7 @@
 .ui [hidden] { display: none !important; }
 .ui :is(h1, h2, h3, p, ul, dl, dd, figure) { margin: 0; padding: 0; }
 .ui ul { list-style: none; }
-.ui :is(h1, h2, h3, .btn, .tabs button, .chip, .code, .time, .wait-time, .poster strong) { font-family: Ministry, Impact, sans-serif; font-weight: 400; line-height: 1; }
+.ui :is(h1, h2, h3, .btn, .tabs button, .map-tabs button, .chip, .code, .time, .wait-time, .poster strong) { font-family: Ministry, Impact, sans-serif; font-weight: 400; line-height: 1; }
 .ui h2 { font-size: 28px; color: var(--navy); }
 .ui h3 { font-size: 21px; color: var(--navy); }
 .ui :is(.hint, .facts) { font-size: 14px; color: #5a4632; }
@@ -121,7 +121,7 @@
 .ui .account .who { padding-right: 14px; background: var(--navy); color: var(--cream); }
 .ui .account .btn { flex: none; white-space: nowrap; }
 .ui .account .avatar { background: var(--mustard); color: var(--navy); }
-.ui .pages { overflow: auto; padding: 28px; }
+.ui .pages { --edge: 28px; overflow: auto; padding: var(--edge); }
 .ui .credits { margin: 14px 0 -14px; font-size: 14px; text-align: right; }
 .ui .credits a { display: inline-block; padding: 13px 0; color: var(--navy); }
 .ui .tabs { flex: none; display: flex; background: var(--navy); padding-left: 16px; }
@@ -152,6 +152,14 @@
 .ui .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ui .chip { border: 0; padding: 9px 14px 8px; background: var(--paper); color: var(--navy); font-size: 18px; cursor: pointer; }
 .ui .chip[aria-pressed='true'] { background: var(--navy); color: var(--cream); }
+/* Smaller than the tabs of a window, which these stand under, and in reach however far the list is scrolled. */
+.ui .map-tabs { display: flex; gap: 4px; border-bottom: 4px solid var(--navy); }
+.ui .map-tabs button { border: 0; padding: 11px 16px 9px; background: var(--paper); color: var(--navy); font-size: 20px; white-space: nowrap; cursor: pointer; }
+.ui .map-tabs button:hover { background: #dcc490; }
+.ui .map-tabs button[aria-selected='true'] { background: var(--navy); color: var(--cream); }
+.ui .tab-count { margin-left: 4px; font-size: .8em; font-variant-numeric: tabular-nums; }
+.ui .library .map-tabs { position: sticky; top: calc(-1 * var(--edge)); z-index: 1; padding-top: 8px; background: var(--cream); }
+.ui .map-list { min-width: 0; scroll-margin-top: 74px; }
 .ui .maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
 .ui .map { display: flex; flex-direction: column; background: var(--paper); min-width: 0; }
 .ui .map svg { display: block; width: 100%; height: 120px; }
@@ -278,7 +286,7 @@
 .ui .bans li > div:first-child { flex: 1 1 280px; display: grid; min-width: 0; overflow-wrap: anywhere; }
 .ui .bans strong { font-size: 18px; }
 .ui .bans .who-id { user-select: text; }
-.ui .picker { width: 1000px; }
+.ui .picker { --edge: 24px; width: 1000px; }
 .ui .picker .head { margin-bottom: 16px; }
 
 /* ---- the host menu */
@@ -299,6 +307,7 @@
 .ui .host-ask .actions { justify-content: flex-end; }
 .ui .host-bans li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; }
 .ui .host-menu .field-row:not(.check) { grid-template-columns: 1fr auto; }
+.ui .host-menu .map-tabs { margin-top: 12px; }
 .ui .host-menu .host-map { grid-template-columns: auto minmax(0, 1fr); margin-top: 8px; }
 @media (max-width: 760px) {
   .ui .host-grid { grid-template-columns: minmax(0, 1fr); }
@@ -307,6 +316,7 @@
   /* All four of a player's buttons on one line. */
   .ui .host-people li > .actions { flex-wrap: nowrap; gap: 6px; }
   .ui .host-people li > .actions .btn { flex: 1 1 auto; padding-inline: 8px; white-space: nowrap; }
+  .ui .map-tabs button { flex: 1 1 auto; padding-inline: 6px; font-size: 18px; }
 }
 
 /* ---- loading */
@@ -456,7 +466,7 @@
   .ui .loading-poster { display: none; }
   .ui .strip { flex-wrap: wrap; padding: 10px 14px; }
   .ui .strip h1 { flex: 1 0 100%; font-size: 14vw; }
-  .ui .pages { padding: 18px; }
+  .ui .pages { --edge: 18px; }
   .ui .play, .ui .import { grid-template-columns: 1fr; }
   .ui .tabs { padding: 0; }
   .ui .tabs button { flex: 1; padding: 14px 6px 12px; font-size: 20px; }
@@ -519,6 +529,7 @@
 .ui .touch-help ul { display: grid; gap: 8px; list-style: disc; padding-left: 20px; }
 .ui.touch .btn.small { padding: 13px 15px 11px; }
 .ui.touch .chip { padding: 13px 16px 12px; }
+.ui.touch .map-tabs button { padding-block: 14px 12px; }
 .ui.touch .step { width: 44px; height: 44px; }
 .ui.touch input[type='checkbox'] { width: 30px; height: 30px; }
 .ui.touch .asset input { width: 34px; height: 34px; }
