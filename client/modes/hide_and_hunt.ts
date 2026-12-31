@@ -28,7 +28,7 @@ export const mode: ClientMode = {
             : out ? 'You are out of stamps.' : 'One stamp finds a prop. Furniture costs you health.',
       alert: v.lurking,
       ...(hud.role === 'hunter' && {
-        title: v.mine ? 'Hunter, and still hidden' : 'Hunter',
+        title: v.mine ? 'Hidden hunter' : 'Hunter',
         detail: v.mine ? 'Find the other props. Keep away from yours' : 'Stamp the props the others left',
         ...(v.mine && { taunt: 'Your prop' }),
       }),

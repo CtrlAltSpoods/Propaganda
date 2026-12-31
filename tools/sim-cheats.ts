@@ -2,7 +2,7 @@
 // No browser and no network: each player is a small program that sends what a page would send, through a
 // connection with lag, jitter and stalls. The map, the physics and the room are the real ones.
 //
-//   npx tsx tools/sim-cheats.ts [matches] [seed]
+//   npx tsx tools/sim-cheats.ts [matches] [seed] [game mode]
 //
 // Honest players differ in frame rate, lag, hitches and how fast their hand is. Cheats are:
 //   speed13, speed2  the page's clock runs 1.3 or 2 times too fast
@@ -16,6 +16,7 @@ import { Predictor } from '../client/net/predict.ts';
 import { DEFAULT_SETTINGS, DISGUISE_RANGE, EYE_HEIGHT, INTERP_MS, SHOT_COOLDOWN_MS, STEP, moveParams } from '../shared/constants.ts';
 import { forward } from '../shared/geometry.ts';
 import { activeProps, builtinMap } from '../shared/maps/index.ts';
+import type { ModeId } from '../shared/modes/index.ts';
 import { createCollisionWorld, type CollisionWorld } from '../shared/physics/index.ts';
 import { getProp } from '../shared/props/catalog.ts';
 import type { ClientMsg, PlayerSnap, SelfSnap, ServerMsg } from '../shared/protocol.ts';
@@ -147,6 +148,14 @@ class Sim {
           const mine = msg.players.find((p) => p.id === this.id);
           if (mine) this.look = { yaw: mine.yaw, pitch: 0 };
           this.role = mine?.role ?? this.role;
+        }
+        // A mode may move a player to the other side in the middle of a round: a new body in a new place, as in the page.
+        const now = msg.players.find((p) => p.id === this.id);
+        if (msg.self && this.self && now && now.role !== this.role) {
+          this.role = now.role;
+          this.look = { yaw: now.yaw, pitch: 0 };
+          this.plan = null;
+          this.predictor.reset();
         }
         this.self = msg.self;
         this.players = msg.players;
@@ -425,7 +434,7 @@ export interface Outcome {
 }
 
 /** One match of 16 players on a built-in map. `cast` says who plays; the rest are honest. */
-export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: string; rounds?: number; huntSeconds?: number; profiles?: Profile[] } = {}): Promise<Outcome[]> {
+export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: string; rounds?: number; huntSeconds?: number; profiles?: Profile[]; mode?: ModeId } = {}): Promise<Outcome[]> {
   const rng = createRng(seed);
   const def = builtinMap(opts.mapId ?? 'print_works')!;
   const loaded: LoadedMap = { def };
@@ -439,7 +448,7 @@ export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: stri
   const bans = new Map<string, Ban>();
   const settings = {
     ...DEFAULT_SETTINGS, mapId: def.id, maxPlayers: 16, rounds: opts.rounds ?? 6, hideSeconds: 10, huntSeconds: opts.huntSeconds ?? 90,
-    hunters: 8, caughtBecomeHunters: false, isPublic: false,
+    hunters: 8, caughtBecomeHunters: false, isPublic: false, mode: opts.mode ?? DEFAULT_SETTINGS.mode,
   };
   const room = new Room('SIMUL', settings, {
     maps, log: { info() {}, warn() {}, error(msg, extra) { console.error(msg, extra); } }, levels: createLevelBook({ now: () => t }),
@@ -482,14 +491,14 @@ export async function playMatch(seed: number, cast: Kind[], opts: { mapId?: stri
 }
 
 if (process.argv[1]?.endsWith('sim-cheats.ts')) {
-  const matches = Number(process.argv[2] ?? 6), seed = Number(process.argv[3] ?? 1);
+  const matches = Number(process.argv[2] ?? 6), seed = Number(process.argv[3] ?? 1), mode = (process.argv[4] ?? DEFAULT_SETTINGS.mode) as ModeId;
   const cheats: Kind[] = ['speed13', 'speed2', 'silent', 'snap', 'esp', 'eased', 'smart'];
   const all: Outcome[] = [];
   const began = Date.now();
   for (let i = 0; i < matches; i++) {
     // Every other match has honest players only. In the others, cheats take the first places.
     const mapId = ['print_works', 'town', 'metro', 'showroom', 'harbour'][i % 5]!;
-    const out = await playMatch(seed * 1000 + i, i % 2 ? [] : cheats, { mapId });
+    const out = await playMatch(seed * 1000 + i, i % 2 ? [] : cheats, { mapId, mode });
     all.push(...out);
     console.log(`match ${i + 1} on ${mapId}: ${out.filter((o) => o.banned).map((o) => o.kind).join(', ') || 'nobody'} banned (${Math.round((Date.now() - began) / 1000)} s)`);
   }

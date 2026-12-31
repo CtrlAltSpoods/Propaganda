@@ -2,7 +2,7 @@
 //
 //   npx tsx tools/playtest-hide-and-hunt.ts [output folder]     (env URL, default http://localhost:3000)
 //
-// Ann and Bob each become an object, Cat does not choose one. In the hunt Ann stamps her own prop, which
+// Ann and Bob each become an object, Cat does not choose one and is on a touch screen. In the hunt Ann stamps her own prop, which
 // must do nothing, stands by it until it taunts, has it taunt herself, and finds Bob's. Bob then finds
 // hers, which leaves Cat's the last one standing. Saves screenshots and exits 1 on problems.
 import { mkdirSync } from 'node:fs';
@@ -29,8 +29,8 @@ const browser = await launchChrome();
 
 interface Player { name: string; page: Page; sent: any[]; got: any[] }
 
-async function player(name: string): Promise<Player> {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+async function player(name: string, touch = false): Promise<Player> {
+  const context = await browser.newContext(touch ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } });
   await context.addInitScript(`{ const W = WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); window.gameSocket = this; } }; }`);
   // Every name tag is written on a canvas when it first appears.
   await context.addInitScript('{ const P = CanvasRenderingContext2D.prototype, f = P.fillText; window.written = []; P.fillText = function (t, ...a) { window.written.push(t); return f.call(this, t, ...a); }; }');
@@ -45,7 +45,7 @@ async function player(name: string): Promise<Player> {
   });
   await page.goto(base);
   await page.getByLabel('Your name').fill(name);
-  await enterAsGuest(page);
+  await enterAsGuest(page, touch ? 'tap' : 'click');
   await page.locator('.home').waitFor();
   return { name, page, sent, got };
 }
@@ -90,7 +90,7 @@ async function walk(p: Player, to: () => any, close: number, tries = 40): Promis
 }
 
 try {
-  const [ann, bob, cat] = await Promise.all(['Ann', 'Bob', 'Cat'].map(player)) as [Player, Player, Player];
+  const [ann, bob, cat] = await Promise.all(['Ann', 'Bob', 'Cat'].map((name) => player(name, name === 'Cat'))) as [Player, Player, Player];
   const all = [ann, bob, cat];
   await ann.page.getByRole('button', { name: 'Create a private room' }).click();
   const lobby = ann.page.locator('.lobby');
@@ -107,7 +107,7 @@ try {
   await ann.page.getByRole('button', { name: 'Start' }).click();
   await Promise.all(all.map((p) => p.page.waitForFunction(() => !document.querySelector<HTMLElement>('.clock')?.hidden && !!document.querySelector('.screen.game')?.checkVisibility(), null, { timeout: 60_000 })));
   await ann.page.waitForTimeout(800);
-  await Promise.all(all.map((p) => p.page.mouse.click(640, 360)));
+  await Promise.all([ann, bob].map((p) => p.page.mouse.click(640, 360)));
 
   check('everyone hides', all.every((p) => last(p, 'round').role === 'prop'));
   check('nobody is blindfolded', !(await Promise.all(all.map((p) => p.page.locator('.blindfold').isVisible()))).some(Boolean));
@@ -149,9 +149,28 @@ try {
   await shot(ann, '2-hunt');
   check('the page counts the props', /3\s*props standing/.test(await hudText(ann)));
 
+  // Cat, by touch.
+  await shot(cat, '2-touch-before');
+  const button = cat.page.locator('.touch-pad [data-touch="taunt"]');
+  check('on a touch screen a hunter has the taunt button', await button.isVisible());
+  const before = snaps(ann).length;
+  await button.tap();
+  await cat.page.locator('.tp-taunts [data-taunt="2"]').tap();
+  await cat.page.waitForTimeout(600);
+  await shot(cat, '2-touch');
+  check('which has their prop taunt', cat.sent.some((m) => m.t === 'mode' && m.kind === 'taunt' && m.n === 2) && events(ann, before).some((e) => e.e === 'taunt' && e.by === id(cat) && e.id === 2));
+
+  /** The same until the statue is gone: something may stand in the way of the first try. */
+  const find = async (p: Player, s: any) => {
+    for (const close of [2.6, 2, 1.5, 3.5]) {
+      await stamp(p, s, close);
+      if (!last(p, 'snap').players.some((o: any) => o.id === s.id) || last(p, 'roundEnd')) return;
+      log(`${p.name} missed from ${close} m`);
+    }
+  };
   /** Walks up to a statue, looks at its middle and presses the button. */
-  const stamp = async (p: Player, s: any) => {
-    await walk(p, () => s.p, 2.6);
+  const stamp = async (p: Player, s: any, close = 2.6) => {
+    await walk(p, () => s.p, close);
     const at = self(p).move.pos, h = sizeOf(s.prop)[1];
     await look(p, Math.atan2(at[0] - s.p[0], at[2] - s.p[2]), Math.atan2(s.p[1] + h / 2 - at[1] - EYE_HEIGHT, flat(at, s.p)));
     await p.page.waitForTimeout(300);
@@ -196,14 +215,14 @@ try {
 
   // Ann finds Bob's.
   mark = snaps(bob).length;
-  await stamp(ann, statue(bob, ann));
+  await find(ann, statue(bob, ann));
   check('one stamp finds Bob\'s prop', events(bob, mark).some((e) => e.e === 'caught' && e.victim === id(bob) && e.by === id(ann)) && mode(bob).found && mode(cat).standing === 2);
   check('Bob goes on hunting', self(bob).hp === 100 && (await hudText(bob)).includes('Your prop was found'));
   await bob.page.waitForTimeout(300);
   await shot(bob, '5-found');
 
   // Bob finds Ann's, and Cat's is the last.
-  await stamp(bob, own);
+  await find(bob, own);
   await cat.page.waitForTimeout(1000);
   const end = last(cat, 'roundEnd');
   check('the last prop standing wins', end?.reason === 'mode' && end.winners?.join() === id(cat) && end.headline === 'Cat wins');
